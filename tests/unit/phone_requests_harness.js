@@ -139,7 +139,7 @@ const stubs = `
   var voiceDialogRows = noop, renderPicker = noop, claimPending = noop, attachWhenReady = noop,
       updateDot = noop, restartOnPoll = noop, updateActions = noop, updatePlanCard = noop,
       updateFlightCard = noop, updateVerifyCard = noop, updateSetupCard = noop, voiceOnPoll = noop,
-      askOnPoll = noop, smartKeysSync = noop, renderApprovals = noop, pollFailed = noop, pollAnswered = noop;
+      askOnPoll = noop, computersOnPoll = noop, smartKeysSync = noop, renderApprovals = noop, pollFailed = noop, pollAnswered = noop;
   function rzChip() { return null; }
   function attnRank() { return 0; }
   function sessionState() { return { label: "" }; }

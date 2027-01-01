@@ -4,7 +4,7 @@
  *   title · branch · [chips] · tabs · ⋯
  *
  *  - title: 600, one line; the branch beside it in mono 11, muted, ellipsis
- *    (a General session, which has no branch, reads "General" there);
+ *    (a General session, which has no branch, reads "no repo" there);
  *  - chips (`PaneChips`): only when something is not the default — the
  *    device it runs on when that is not this one, the account when it was
  *    switched, and who drives it when someone else is here;
@@ -60,7 +60,7 @@ export interface PaneHeadProps {
   /** The session's name (a MidName). */
   title: ReactNode;
   nameTip: string;
-  /** The branch, or "General" for a session with no repo. */
+  /** The branch, or "no repo" for a General session. */
   branch: string;
   /** `PaneChips`, or nothing. */
   chips?: ReactNode;

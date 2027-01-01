@@ -160,6 +160,12 @@ def state_words(state: dict, count: dict, now: float) -> Dict[str, str]:
             "reason": "The finish line is agreed and no session is on it yet. "
             "Your move: start one.",
         }
+    if word == "you" and why == "agreed":
+        return {
+            "label": "Waiting on you · %s" % age(now - since),
+            "reason": "The finish line is agreed and no session has worked on it "
+            "since. Your move: send one on it.",
+        }
     if word == "you":
         if why == "agree":
             return {
@@ -294,6 +300,13 @@ def in_the_way_words(state: dict, count: dict, now: float) -> str:
             return (
                 "Every proposed point is true; the finish line waits for you to agree."
             )
+        if why == "start":
+            return "In the way: no session is on it yet. Your move: start one."
+        if why == "agreed":
+            return (
+                "In the way: no session has worked on it since the finish line "
+                "was agreed %s ago. Your move: send one on it." % age(now - since)
+            )
         return "In the way: %s. Your move, waiting %s." % (
             card_words(state.get("card")),
             age(now - since),
@@ -317,6 +330,12 @@ def in_the_way_box(state: dict, count: dict, now: float) -> str:
     the whole sentence once — whole-day judge, fault 13)."""
     word = state.get("word")
     since = float(state.get("since") or 0.0)
+    if word == "you" and state.get("why") == "start":
+        return "No session is on it yet."
+    if word == "you" and state.get("why") == "agreed":
+        return "No session has worked on it since it was agreed, %s ago." % age(
+            now - since
+        )
     if word == "you" and state.get("why") != "agree":
         return "%s, waiting %s." % (card_words(state.get("card")), age(now - since))
     if word == "other":

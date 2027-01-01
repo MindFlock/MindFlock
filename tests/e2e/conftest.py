@@ -132,6 +132,7 @@ def mf_server(request, tmp_path):
         tmp_path,
         onboarded=bool(kwargs.get("onboarded", True)),
         stub_agent=bool(kwargs.get("stub_agent", True)),
+        env=kwargs.get("env"),
     )
     try:
         yield srv

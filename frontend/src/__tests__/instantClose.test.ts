@@ -114,18 +114,18 @@ describe("Delete keeps a branch whose commits are nowhere else (judge 10 daily 5
     const { deleteConfirmText, deleteManyConfirmText } = await import("../lib/sessionActions");
     const { boxLabel, keptBranchText } = await import("../lib/deleteCheck");
     expect(deleteConfirmText({ branch: "me/a" }, check.sessions[0])).toBe(
-      "Deletes the folder, including uncommitted changes. Its branch “me/a” has 2 commits that are not merged or pushed, so it stays unless you tick the box. This can't be undone — use Close to keep it."
+      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” has 2 commits that are not merged or pushed, so it stays unless you tick the box. The session itself can't be brought back: use Close to keep it."
     );
     expect(boxLabel(check.sessions)).toBe("Also delete its branch (2 commits are nowhere else)");
     expect(keptBranchText(check.sessions, false)).toBe("its branch stays (2 commits are nowhere else)");
     expect(keptBranchText(check.sessions, true)).toBe("");
     // Not known yet: it never promises the branch goes.
     expect(deleteConfirmText({ branch: "me/a" }, "checking")).toBe(
-      "Deletes the folder, including uncommitted changes. Its branch “me/a” goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it."
+      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” goes too, unless it has commits that are not merged or pushed. The session itself can't be brought back: use Close to keep it."
     );
     const two = [check.sessions[0], { title: "b", branch: "me/b", commits: 3 }];
     expect(deleteManyConfirmText([{}, {}], two)).toBe(
-      "Deletes their folders, including uncommitted changes. 2 of their branches have 5 commits that are not merged or pushed, so they stay unless you tick the box. This can't be undone — use Close to keep them."
+      "Ends these sessions and moves their folders to Left over, uncommitted changes and all; Put back there returns them. 2 of their branches have 5 commits that are not merged or pushed, so they stay unless you tick the box. The sessions themselves can't be brought back: use Close to keep them."
     );
     expect(boxLabel(two, true)).toBe("Also delete those 2 branches (5 commits are nowhere else)");
     expect(boxLabel([{ title: "a", branch: "me/a", commits: 1 }])).toBe("Also delete its branch (1 commit is nowhere else)");
@@ -144,11 +144,11 @@ describe("Delete keeps a branch whose commits are nowhere else (judge 10 daily 5
     instApi.mockResolvedValue({ ok: true, wiped: true });
     await deleteSession("a", true, { deleteBranch: false, risks: check.sessions });
     expect(instApi).toHaveBeenLastCalledWith("a", "/cleanup", { method: "POST" });
-    expect(toast).toHaveBeenCalledWith("Deleted a — its branch stays (2 commits are nowhere else)");
+    expect(toast).toHaveBeenCalledWith("Deleted a: its folder is in Left over; its branch stays (2 commits are nowhere else)", expect.objectContaining({ action: expect.objectContaining({ label: "Open Left over" }) }));
     server = [row("b"), row("c")];
     await deleteSession("b", true, { deleteBranch: true, risks: [{ title: "b", branch: "me/b", commits: 1 }] });
     expect(instApi).toHaveBeenLastCalledWith("b", "/cleanup", { method: "POST", json: { delete_branch: true } });
-    expect(toast).toHaveBeenCalledWith("Deleted b — removing its worktree and branch");
+    expect(toast).toHaveBeenCalledWith("Deleted b: its folder is in Left over", expect.objectContaining({ action: expect.objectContaining({ label: "Open Left over" }) }));
   });
 
   it("the bulk Delete carries the word only when it was ticked", async () => {
@@ -353,7 +353,12 @@ describe("Delete, once confirmed", () => {
     expect(instApi).toHaveBeenCalledWith("a", "/cleanup", { method: "POST" });
     expect(titles()).toEqual(["b", "c"]);
     expect(releaseTerms).toHaveBeenCalledWith("a");
-    expect(toast).toHaveBeenCalledWith("Deleted a — removing its worktree and branch");
+    // Where the folder went, and a button that opens Left over.
+    expect(toast).toHaveBeenCalledWith("Deleted a: its folder is in Left over", expect.objectContaining({ action: expect.objectContaining({ label: "Open Left over" }) }));
+    const opened = vi.spyOn(useUi.getState(), "openDecisions");
+    (toast.mock.calls.at(-1)![1] as { action: { onClick(): void } }).action.onClick();
+    expect(opened).toHaveBeenCalledWith({ tab: "leftovers" });
+    opened.mockRestore();
     req.resolve({ ok: true, wiped: true });
     server = [row("b"), row("c")];
     expect(await deleting).toBe("done");
@@ -370,7 +375,7 @@ describe("Delete, once confirmed", () => {
     instApi.mockRejectedValueOnce(new ApiError(409, "folder in use", { error: "folder in use", sessions: ["b"] }));
     expect(await deleteSession("a", true)).toEqual({ inUse: ["b"] });
     expect(titles()).toEqual(["a", "b", "c"]);
-    expect(retractToast).toHaveBeenCalledWith("Deleted a — removing its worktree and branch");
+    expect(retractToast).toHaveBeenCalledWith("Deleted a: its folder is in Left over");
     expect(errorPop).not.toHaveBeenCalled(); // the menu that asked shows it
   });
 

@@ -11,13 +11,6 @@
   gap: 10px;
 }
 
-/* With the Needs-you rail on (a wide window) the view drops its left
-   padding for the rail's edge: Left over's text then touched the window's
-   edge, under tabs that start 12px in. */
-body.needs-you-rail #decisions-view > .tidy-body {
-  padding-left: var(--sp-5, 12px);
-}
-
 .tidy-head {
   display: flex;
   align-items: baseline;

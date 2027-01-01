@@ -910,6 +910,10 @@ the pushed commit, account folders with plan-usage readings (no token in
 them), and small fake MindFlocks on 127.0.0.1 that the sandbox's tailnet
 document points at. In `v1-fleet` the asleep session's wake, asked for by a
 view that opens its terminal, waits behind that cap, so it stays asleep.
+A session you start in the preview with a first prompt shows that prompt
+and works on it a few seconds, then settles idle ("nothing was really
+changed"), so a walk sees its prompt go in; a session whose role names a
+screen plays that screen.
 
 **Views** (`--view`): `sky` (the All tab), `sky/<session>`, `grid`, `decisions`,
 `settings`, `settings/<screen>`, `intake`, `schedule`, `new`, `hub`, `phone`, or a

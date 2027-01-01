@@ -1421,7 +1421,14 @@ def _compute_one(
         )
         statements.append(F.statement_view(st, i + 1, sess, now, agreed, deployed_at))
     count = F.count(statements, agreed)
-    state = F.project_state(statements, agreed, sfacts, now, had_work=bool(mine))
+    state = F.project_state(
+        statements,
+        agreed,
+        sfacts,
+        now,
+        had_work=bool(mine),
+        agreed_at=float(fin.get("agreed_at") or 0.0) if agreed else 0.0,
+    )
     touched = max(
         [s["touched_at"] for s in sfacts]
         + [float((p.get("made") or {}).get("at") or 0.0)]
@@ -1642,7 +1649,9 @@ def _stuck_act(c: dict, rows: List[dict]) -> dict:
     """The button a Stuck project's "In the way" box carries: ``{label,
     hash}``. Nobody's move, so the person's: open the session the work
     stopped in (the one whose deploy is late, else the last one touched)
-    while it is still open here, else start a new one."""
+    while it is still open here, else start a new one. An agreed finish
+    line no session has moved on since (or that none is on yet) carries the
+    same button: the move is to send one on it."""
     live = {_lid(r): r for r in rows if _lid(r)}
     late = c["state"].get("late") or {}
     lids = [str(late.get("lineage_id") or "")] + [
@@ -1688,7 +1697,10 @@ def _project_view(pid: str) -> dict:
             "hash": card["hash"],
             "if_no_answer": "it waits",
         }
-    if c["state"].get("word") == "stuck":
+    if c["state"].get("word") == "stuck" or c["state"].get("why") in (
+        "agreed",
+        "start",
+    ):
         in_the_way["act"] = _stuck_act(c, b["rows"])
     working = [s for s in c["facts"] if s.get("working")]
     others = {

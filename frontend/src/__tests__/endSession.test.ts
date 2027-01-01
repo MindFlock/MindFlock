@@ -319,7 +319,8 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(STOP_LINES.sleep).toMatch(/free memory\. Wakes on your next message$/);
     expect(STOP_LINES.close).toMatch(/Recently closed/);
     // Delete keeps a branch whose commits are nowhere else (judge 10 daily 5).
-    expect(STOP_LINES.delete).toMatch(/folder.*unsaved work too.*Unmerged commits stay/);
+    // Since Left over, its folder moves there whole (Put back returns it).
+    expect(STOP_LINES.delete).toBe("Ends it for good. Its folder and unsaved work go to Left over");
     // A session working in place keeps its folder: Delete never says otherwise.
     expect(danger({ in_place: true })[1].sub).toBe(STOP_LINES.deleteInPlace);
     // Short enough for the menu's width; drawn as the row's second line.
@@ -344,10 +345,12 @@ describe("the row menu ends a session in exactly two ways", () => {
     const del = danger()[1];
     expect(del.label).toBe("Delete…");
     expect(del.danger).toBe(true);
-    // Round 5: names the branch, says uncommitted work goes, and that it
-    // can't be undone — Close is the keeping alternative.
-    expect(del.confirm).toContain("Deletes the folder and branch");
-    expect(del.confirm).toContain("including uncommitted changes. This can't be undone — use Close to keep it.");
+    // Round 5, since Left over: says the folder moves there with its
+    // uncommitted work, Put back returns it, the branch goes, and only the
+    // session can't come back — Close is the keeping alternative.
+    expect(del.confirm).toContain("Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.");
+    expect(del.confirm).toContain("goes too. The session itself can't be brought back: use Close to keep it.");
+    expect(del.confirm).not.toContain("can't be undone");
     // Already asked (the strip): it deletes for real.
     expect(read("lib/sessionMenu.ts")).toContain("run: (how?: DeleteHow) => deleteSession(title, true, how)");
     // It asks in a ui/Confirm (T-024): the question names the session, the
@@ -488,7 +491,7 @@ describe("Delete that 409s: folder in use", () => {
     await expect(deleteSession("foo", true)).resolves.toEqual({ inUse: ["foo-copy"] });
     expect(client.instApi).toHaveBeenCalledWith("foo", "/cleanup", { method: "POST" });
     expect(popped).toEqual([]);
-    expect(retracted).toEqual(["Deleted foo — removing its worktree and branch"]);
+    expect(retracted).toEqual(["Deleted foo: its folder is in Left over"]);
     vi.doUnmock("../api/client");
     vi.doUnmock("../lib/errorPop");
     vi.doUnmock("../lib/toast");

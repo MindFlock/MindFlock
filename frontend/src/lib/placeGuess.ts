@@ -32,6 +32,12 @@ export interface PlaceChip {
 export const GENERAL_LABEL = "General";
 /** What General means, on its chip and in its tooltip. */
 export const GENERAL_SAYS = "Ask or do anything on this computer";
+/** A General session's place where a session's branch goes (its tile head,
+ * its ⋯ menu): the branch slot's own question, answered. A bare "General"
+ * there read like a branch of that name (whole-day walk). */
+export const GENERAL_SLOT = "no repo";
+/** Its tooltip: the Where row's words for the same place. */
+export const GENERAL_TIP = "General: " + GENERAL_SAYS.toLowerCase() + " — no repo, no branch, a folder of its own";
 
 /** Under this many characters a prompt is not worth guessing from. */
 export const GUESS_MIN_CHARS = 8;

@@ -3776,10 +3776,16 @@ box, a terminal, any field) never opens its tab over your typing: a new tab
 takes the keyboard, and the letters typed next went to it. The toast says
 *… — click to open* instead (`offerUrl`).
 After a ✕ the next row slides up under the pointer, so the row's ✕ ignores a
-second click within 400 ms. **Delete…** removes the worktree and its branch; the
-first click turns the item into an inline strip — *Deletes the folder and
-branch “<branch>”, including uncommitted changes. This can't be undone — use
-Close to keep it.* (an in-place session: *Removes this session. Its folder and
+second click within 400 ms. **Delete…** ends the session for good and moves its
+worktree whole to [Left over](#tidy-up-left-over-sessions) (Put back there returns it; its
+branch goes too, unless it has commits that are nowhere else); the
+first click turns the item into an inline strip — *Ends the session and moves
+its folder to Left over, uncommitted changes and all; Put back there returns
+it. Its branch “<branch>” goes too. The session itself can't be brought back:
+use Close to keep it.* The toast after it says where the folder went —
+*Deleted <name>: its folder is in Left over* (and a branch that stays, when
+one does) — and its **Open Left over** button opens that tab (a session of
+another computer: *… in Left over on <computer>*, no button). (an in-place session: *Removes this session. Its folder and
 branch stay as they are…*) with **Delete** and **Cancel** (focus lands on
 Cancel, so a second Enter never deletes). The pane's ⋯ is named *Actions for
 this session* and the row's ⋮ *Session menu for <name>*, so a screen reader
@@ -6433,6 +6439,8 @@ its own under `~/.mindflock/general/` (see
 picked, the form shows a short note in place of the Folder field and leaves
 out every git choice: Works in, base branch, Goes as far as, workers,
 provisioning.
+Its tile head says *no repo* where a session's branch goes (and in its ⋯
+menu's heading), with the Where row's words as the tooltip.
 
 The form's **Where** row (`newSession/WhereRow.tsx`, `lib/placeGuess.ts`) sits
 above the Folder field. Its chips are General, the repo MindFlock guesses for
@@ -14095,8 +14103,9 @@ phone waking the tab, reopens on that session and tab, without its ask sheet.
 Browser Forward after Back reopens the session. On phones in landscape the tabs share
 the header row and Home uses the width: two columns of cards, the first
 Needs-you card beside the next ones; headings, the summary line and **Show N
-more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,
-the sheets and Chat sit in one centred column.
+more** span both. The Diff tab is monospace. On screens 760 px and wider, Home
+(its head, its thread and the say-it bar under it), the sheets and Chat sit in
+one centred column.
 
 **One session at a time.** `?layout=one`, or ⋯ → *One session at a time*
 on the Flock layout's Home, gives the page described below, element for

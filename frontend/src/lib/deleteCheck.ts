@@ -162,8 +162,12 @@ export function deleteLoses(
   if (row.in_place) return out;
   const files = Number(row.diff_stat?.uncommitted?.files) || 0;
   if (files > 0) out.push(files + (files === 1 ? " file" : " files") + " nobody committed");
-  if (row.stage === "committed") out.push("commits never pushed");
-  else if ((row.stage === "pushed" || row.stage === "pr") && !row.pr_merged) out.push("pushed work not merged yet");
+  // One fact once: the branch check's count ("1 commit is nowhere else",
+  // "1 commit made off its branch") says what "commits never pushed" says,
+  // more exactly.
+  if (row.stage === "committed") {
+    if (!o.risk) out.push("commits never pushed");
+  } else if ((row.stage === "pushed" || row.stage === "pr") && !row.pr_merged) out.push("pushed work not merged yet");
   if (o.risk) out.push(onlyLoose(o.risk) ? commitsWord(o.risk.commits || 0) + " made off its branch" : nowhereElse(o.risk.commits));
   else if (o.unchecked) out.push("its computer can't check its branch");
   return out;

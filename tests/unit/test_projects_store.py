@@ -449,6 +449,11 @@ def test_a_stuck_project_opens_the_session_the_work_stopped_in(rows):
         name="Invoice export", sessions=["l1", "l2"], from_prompt="Fix the CSV"
     )
     P.edit_statements(pid, {"agree": True}, person=True)
+
+    def agreed_before_the_work(d):  # invoice-pdf worked after it, then stopped
+        d["projects"][pid]["finish"]["agreed_at"] = 4000.0
+
+    P._mutate(agreed_before_the_work)
     P._bump()
     view = P.project_view(pid)
     assert view["state"]["word"] == "stuck"
@@ -460,6 +465,32 @@ def test_a_stuck_project_opens_the_session_the_work_stopped_in(rows):
     rows[1] = row("l2", "invoice-pdf", activity="working")
     P._bump()
     assert "act" not in P.project_view(pid)["in_the_way"]
+
+
+def test_a_finish_line_just_agreed_waits_on_you_to_send_a_session_on_it(rows):
+    """Agreeing tells no session to start: with its open session idle since
+    before the agreement, the project waits on you (never red Stuck), says
+    what is in the way, and offers the session to send on it."""
+    rows += [row("l1", "invoice-csv", activity_since=5000.0)]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix the CSV")
+    P.edit_statements(pid, {"agree": True}, person=True)
+    P._bump()
+    view = P.project_view(pid)
+    assert view["state"]["word"] == "you"
+    assert view["state"]["whose_move"]["move"] == "send"
+    assert view["state"]["label"].startswith("Waiting on you")
+    assert view["in_the_way"]["text"].startswith(
+        "No session has worked on it since it was agreed, "
+    )
+    assert view["in_the_way"]["act"] == {
+        "label": "Open the last session",
+        "hash": "#needs-you/invoice-csv",
+    }
+    # the session goes to work on it: On track, no button
+    rows[0] = row("l1", "invoice-csv", activity="working")
+    P._bump()
+    again = P.project_view(pid)
+    assert again["state"]["word"] == "track" and "act" not in again["in_the_way"]
 
 
 def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows):

@@ -428,6 +428,9 @@ export function NeedsYouPagesItem(_: BarItemProps) {
   );
 }
 
+/** "Not done": the label's words before " yet", all a narrow bar shows. */
+const NOT_DONE_SHORT = NOT_DONE.replace(/ yet$/, "");
+
 /** Not done yet with its count: its own item, which never folds (judge 10,
  * newcomer 8: at 1024 the middle folded it under ⌄ › Your list ›, three
  * clicks deep and without its count). */
@@ -445,7 +448,10 @@ export function NotDoneItem(_: BarItemProps) {
         aria-current={page === "notdone" ? "page" : undefined}
         title="Work you started that is not done yet: being built, waiting for the deploy, checked live"
         onClick={() => useUi.getState().openDecisions({ tab: "notdone" })}>
-        {NOT_DONE}
+        {NOT_DONE_SHORT}
+        {/* Dropped when the bar has folded all it can (bars.css): "Not done
+            8" fits at 390 px where "Not done yet 8" was cut off. */}
+        <span className="lb-yet">{NOT_DONE.slice(NOT_DONE_SHORT.length)}</span>
         {notDone > 0 && (
           <span className="lb-n" aria-label={notDone + " not done"}>
             {notDone}

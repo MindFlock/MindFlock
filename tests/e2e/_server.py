@@ -136,8 +136,16 @@ def _without_agents(path_dirs: List[str], mirror_root: Path) -> List[str]:
 class SandboxServer:
     """One booted server. Use :func:`boot`; call :meth:`stop` when done."""
 
-    def __init__(self, scratch: Path, onboarded: bool, stub_agent: bool = True) -> None:
+    def __init__(
+        self,
+        scratch: Path,
+        onboarded: bool,
+        stub_agent: bool = True,
+        env: Optional[Dict[str, str]] = None,
+    ) -> None:
         self.scratch = scratch
+        #: More of the server's environment, from the test (its marker).
+        self.extra_env: Dict[str, str] = dict(env or {})
         self.onboarded = onboarded
         # False = a machine with no agent CLI at all (the first-run story):
         # no stub on PATH and no login file. Either way the developer's own
@@ -343,6 +351,7 @@ class SandboxServer:
                 "LOGNAME": "stranger",
             }
         )
+        env.update(self.extra_env)
         (self.scratch / "extensions").mkdir(exist_ok=True)
         self.env = env
 
@@ -352,7 +361,8 @@ def boot(
     onboarded: bool = True,
     stub_agent: bool = True,
     timeout: float = 60.0,
+    env: Optional[Dict[str, str]] = None,
 ) -> SandboxServer:
-    srv = SandboxServer(scratch, onboarded=onboarded, stub_agent=stub_agent)
+    srv = SandboxServer(scratch, onboarded=onboarded, stub_agent=stub_agent, env=env)
     srv.start(timeout=timeout)
     return srv

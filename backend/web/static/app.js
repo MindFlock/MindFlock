@@ -37236,8 +37236,9 @@ function deleteLoses(row, o) {
 	if (row.in_place) return out;
 	const files = Number(row.diff_stat?.uncommitted?.files) || 0;
 	if (files > 0) out.push(files + (files === 1 ? " file" : " files") + " nobody committed");
-	if (row.stage === "committed") out.push("commits never pushed");
-	else if ((row.stage === "pushed" || row.stage === "pr") && !row.pr_merged) out.push("pushed work not merged yet");
+	if (row.stage === "committed") {
+		if (!o.risk) out.push("commits never pushed");
+	} else if ((row.stage === "pushed" || row.stage === "pr") && !row.pr_merged) out.push("pushed work not merged yet");
 	if (o.risk) out.push(onlyLoose(o.risk) ? commitsWord(o.risk.commits || 0) + " made off its branch" : nowhereElse(o.risk.commits));
 	else if (o.unchecked) out.push("its computer can't check its branch");
 	return out;
@@ -37278,6 +37279,155 @@ function deleteAskButtons(n, safe) {
 		all: null,
 		keep,
 		safeOnly: false
+	};
+}
+//#endregion
+//#region src/components/tidy/useLeftovers.ts
+var LEFTOVERS_KEY = ["leftovers"];
+var POLL_MS$6 = 6e4;
+var EMPTY$2 = {
+	items: [],
+	count: 0,
+	safe: 0
+};
+async function fetchList$3() {
+	try {
+		const r = await api("/api/leftovers");
+		return r && Array.isArray(r.items) ? r : EMPTY$2;
+	} catch (e) {
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
+		throw e;
+	}
+}
+function useLeftovers() {
+	return useQuery({
+		queryKey: LEFTOVERS_KEY,
+		queryFn: fetchList$3,
+		refetchInterval: POLL_MS$6
+	});
+}
+async function refreshLeftovers() {
+	const fresh = await fetchFresh();
+	queryClient.setQueryData(LEFTOVERS_KEY, fresh);
+}
+async function fetchFresh() {
+	const r = await api("/api/leftovers?fresh=true");
+	return r && Array.isArray(r.items) ? r : EMPTY$2;
+}
+function leftoversChanged() {
+	refreshLeftovers().catch(() => void 0);
+	for (const ms of [800, 4e3]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
+}
+async function retryTeardown(id) {
+	await api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" });
+	for (const ms of [800, 4e3]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
+}
+async function endLeftRunning(pid, start) {
+	await api("/api/left-running/" + encodeURIComponent(String(pid)) + "/end", { json: { start } });
+	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
+}
+async function dismissTeardown(id) {
+	await api("/api/teardowns/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
+	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
+}
+async function closeLeftovers(titles) {
+	const r = await api("/api/leftovers/close", { json: { titles } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		closed: r?.closed ?? [],
+		refused: r?.refused ?? {},
+		left: r?.left ?? []
+	};
+}
+async function saveKeptWork(id) {
+	await api("/api/kept-work/" + encodeURIComponent(id) + "/save", { method: "POST" });
+	refreshLeftovers().catch(() => void 0);
+}
+async function putAwayKeptWork(id) {
+	await api("/api/kept-work/" + encodeURIComponent(id) + "/put-away", { method: "POST" });
+	refreshLeftovers().catch(() => void 0);
+}
+async function discardKeptWork(id) {
+	const r = await api("/api/kept-work/" + encodeURIComponent(id) + "/discard", { json: { confirm: true } });
+	refreshLeftovers().catch(() => void 0);
+	return r?.saved ?? "";
+}
+async function putBackHeld(ids) {
+	const r = await api("/api/leftovers/put-back", { json: { ids } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		back: r?.back ?? [],
+		kept: r?.kept ?? {}
+	};
+}
+async function emptyHeld(ids, seen = {}, anyway = false) {
+	const r = await api("/api/leftovers/empty", { json: {
+		...ids === "all" ? {
+			all: true,
+			seen
+		} : {
+			ids,
+			seen
+		},
+		...anyway ? { anyway: true } : {}
+	} });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		emptied: r?.emptied ?? [],
+		kept: r?.kept ?? {},
+		bytes: r?.bytes ?? 0
+	};
+}
+async function dropKeptPin(ref, seen) {
+	await api("/api/leftovers/drop-pin", { json: {
+		ref,
+		seen: Math.max(0, seen)
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function dropKeptGroup(group, seen) {
+	await api("/api/leftovers/drop-pin", { json: {
+		group,
+		seen: Math.max(0, seen)
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function trashStray(id, seen, anyway = false) {
+	await api("/api/leftovers/stray-trash", { json: {
+		id,
+		seen,
+		...anyway ? { anyway: true } : {}
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function dropKeptNote(note, seen) {
+	await api("/api/leftovers/drop-note", { json: {
+		note,
+		seen
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function forgetLost(ids, seen) {
+	const r = await api("/api/leftovers/forget", { json: ids === "all" ? {
+		all: true,
+		seen
+	} : {
+		ids,
+		seen
+	} });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		forgot: r?.forgot ?? [],
+		kept: r?.kept ?? {}
+	};
+}
+async function removeReady(ids) {
+	const r = await api("/api/leftovers/remove", { json: { ids } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		removed: r?.removed ?? [],
+		kept: r?.kept ?? {},
+		bytes: r?.bytes ?? 0
 	};
 }
 //#endregion
@@ -37769,24 +37919,25 @@ function closedToastText(name, kept) {
 	return "Closed “" + name + "”" + (kept ? " · " + kept : "");
 }
 var CLOSED_UNDO_HINT = "Reopen it — click to Undo (Ctrl+Shift+T)";
+var MOVES_ONE = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
 function deleteConfirmText(inst, risk) {
 	if (inst?.in_place) return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
 	const branch = inst?.branch ? " “" + inst.branch + "”" : "";
-	if (risk === "checking") return "Deletes the folder, including uncommitted changes. Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it.";
-	if (risk) return "Deletes the folder, including uncommitted changes. " + riskLine([risk]) + " This can't be undone — use Close to keep it.";
-	return "Deletes the folder and branch" + branch + ", including uncommitted changes. This can't be undone — use Close to keep it.";
+	if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. The session itself can't be brought back: use Close to keep it.";
+	if (risk) return MOVES_ONE + " " + riskLine([risk]) + " The session itself can't be brought back: use Close to keep it.";
+	return MOVES_ONE + " Its branch" + branch + " goes too. The session itself can't be brought back: use Close to keep it.";
 }
 function deleteMenuTitle(inst) {
-	return inst?.in_place ? "Removes it from MindFlock; its folder and branch stay (asks first)" : "Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
+	return inst?.in_place ? "Removes it from MindFlock; its folder and branch stay (asks first)" : "Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
 }
 function deleteManyConfirmText(insts, risks) {
 	if (insts.length <= 1) return deleteConfirmText(insts[0], risks === "checking" ? "checking" : risks ? risks[0] || null : void 0);
 	const inPlace = insts.filter((i) => i.in_place).length;
 	if (inPlace === insts.length) return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
-	const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
-	if (risks === "checking") return "Deletes their folders, including uncommitted changes" + where + ". Their branches go too, unless they have commits that are not merged or pushed. This can't be undone — use Close to keep them.";
-	if (risks && risks.length) return "Deletes their folders, including uncommitted changes" + where + ". " + riskLine(risks, true) + " This can't be undone — use Close to keep them.";
-	return "Deletes their folders and branches, including uncommitted changes" + where + ". This can't be undone — use Close to keep them.";
+	const moves = "Ends these sessions and moves their folders to Left over" + (inPlace ? " (the " + inPlace + " working in place keep theirs)" : "") + ", uncommitted changes and all; Put back there returns them.";
+	if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed. The sessions themselves can't be brought back: use Close to keep them.";
+	if (risks && risks.length) return moves + " " + riskLine(risks, true) + " The sessions themselves can't be brought back: use Close to keep them.";
+	return moves + " Their branches go too. The sessions themselves can't be brought back: use Close to keep them.";
 }
 var askDeleteNow = null;
 function setAskDelete(ask) {
@@ -37816,10 +37967,19 @@ async function deleteSession(title, confirmed = false, how = {}) {
 }
 async function deleteNow(title, how = {}) {
 	const name = displayName(title);
-	const inPlace = !!instances$2().find((i) => i.title === title)?.in_place;
+	const row = instances$2().find((i) => i.title === title);
+	const inPlace = !!row?.in_place;
+	const elsewhere = row && (row.device || row.title.includes("::")) ? row.device_label || row.device || row.title.split("::")[0] : "";
 	const before = beginEnd([title]);
-	const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch));
-	toast(said);
+	const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch), elsewhere);
+	const openLeftOver = () => {
+		leftoversChanged();
+		useUi.getState().openDecisions({ tab: "leftovers" });
+	};
+	toast(said, inPlace || elsewhere ? void 0 : { action: {
+		label: OPEN_LEFT_OVER,
+		onClick: openLeftOver
+	} });
 	let r = null;
 	try {
 		const json = {
@@ -37862,12 +38022,14 @@ async function deleteNow(title, how = {}) {
 	}
 	const kept = keptRunningText(r);
 	if (kept) toast(kept, { duration: 5e3 });
+	if (!inPlace && !elsewhere) leftoversChanged();
 	await endSettled([title]);
 	return "done";
 }
-function deletedToastText(name, inPlace, kept, branchKept) {
-	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : branchKept ? " — " + branchKept : " — removing its worktree and branch") + (kept ? " · " + kept : "");
+function deletedToastText(name, inPlace, kept, branchKept, elsewhere) {
+	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : ": its folder is in Left over" + (elsewhere ? " on " + elsewhere : "") + (branchKept ? "; " + branchKept : "")) + (kept ? " · " + kept : "");
 }
+var OPEN_LEFT_OVER = "Open Left over";
 var closedWhen = (x) => {
 	const n = typeof x.closed_at === "number" ? x.closed_at : Date.parse(x.closed_at);
 	return isNaN(n) ? 0 : n;
@@ -55491,6 +55653,27 @@ function useMiddleHolder(drawn) {
 	const get = () => middleHolder(holders);
 	return (0, import_react.useSyncExternalStore)(subscribe, get, get);
 }
+function useZoneEdges(ref, key) {
+	(0, import_react.useEffect)(() => {
+		const zone = ref.current?.querySelector(".mf-bar-zone[data-zone=\"middle\"]");
+		if (!zone) return;
+		const edges = () => {
+			const less = zone.scrollLeft > 1;
+			const more = zone.scrollLeft + zone.clientWidth < zone.scrollWidth - 1;
+			const v = less && more ? "both" : more ? "end" : less ? "start" : "";
+			if ((zone.dataset.more || "") !== v) zone.dataset.more = v;
+		};
+		edges();
+		zone.addEventListener("scroll", edges, { passive: true });
+		const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(edges);
+		ro?.observe(zone);
+		for (const c of Array.from(zone.children)) ro?.observe(c);
+		return () => {
+			zone.removeEventListener("scroll", edges);
+			ro?.disconnect();
+		};
+	}, [ref, key]);
+}
 function Bar$1({ name, ctx, className, children }) {
 	const ref = (0, import_react.useRef)(null);
 	const pref = useBarsPref();
@@ -55499,6 +55682,7 @@ function Bar$1({ name, ctx, className, children }) {
 	const steps = foldSteps(drawn);
 	const level = foldLevel(steps, useFoldTaken(ref, steps.length, drawn.map((it) => it.id).join(" ") + "|" + (holder || "")));
 	const { targetProps, menu } = useBarMenu(name);
+	useZoneEdges(ref, drawn.map((it) => it.id).join(" ") + "|" + level + "|" + (holder || ""));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref,
 		className: "mf-bar mf-bar--" + name + (className ? " " + className : ""),
@@ -68280,7 +68464,7 @@ function SharedPeople({ drawn }) {
 	}) });
 }
 var GUESTS_ITEM_ID = "bottom.guests";
-var POLL_MS$6 = 1e4;
+var POLL_MS$5 = 1e4;
 function guestLinksText(links, tunnel) {
 	if (links > 0) return links === 1 ? "1 guest link" : links + " guest links";
 	if (tunnel?.state === "up") return "Public link up";
@@ -68316,7 +68500,7 @@ function GuestLinksItem() {
 			feedGuestFocus(r.links || []);
 		}).catch(() => {});
 		tick();
-		const stop = pollWhileVisible(() => void tick(), POLL_MS$6);
+		const stop = pollWhileVisible(() => void tick(), POLL_MS$5);
 		return () => {
 			live = false;
 			stop();
@@ -73786,7 +73970,7 @@ function refreshAnswers() {
 	setTimeout(() => void queryClient.invalidateQueries({ queryKey: ANSWERS_KEY }), ANSWERS_AGAIN_MS);
 }
 var ANSWERED_HOLD_MS$1 = 15e3;
-async function fetchList$3() {
+async function fetchList$2() {
 	try {
 		return parseList(await api("/api/decisions"));
 	} catch {
@@ -73813,7 +73997,7 @@ function useOneList() {
 	(0, import_react.useEffect)(bridgeEvents$3, []);
 	return useQuery({
 		queryKey: ONE_LIST_KEY,
-		queryFn: fetchList$3,
+		queryFn: fetchList$2,
 		staleTime: 5e3,
 		refetchInterval: 6e4
 	}).data || null;
@@ -77464,7 +77648,7 @@ function mayLand(inst) {
 	return !w || !w.id || w.stage === "done";
 }
 var WORK_OPEN_KEY = ["work-open"];
-var POLL_MS$5 = 3e4;
+var POLL_MS$4 = 3e4;
 var EMPTY_WORK = {
 	items: [],
 	counts: {
@@ -77538,7 +77722,7 @@ function useWorkOpen() {
 		queryKey: WORK_OPEN_KEY,
 		queryFn: fetchWork,
 		staleTime: 5e3,
-		refetchInterval: POLL_MS$5
+		refetchInterval: POLL_MS$4
 	});
 	return {
 		data: q.data || EMPTY_WORK,
@@ -80340,7 +80524,7 @@ function slowLevel(prev, level, dtMs) {
 }
 var HEARING_HOLD_MS = 700;
 var STALE_MS = 250;
-var POLL_MS$4 = 85;
+var POLL_MS$3 = 85;
 function noiseFloor(floor, rms) {
 	return floor === 0 ? rms : Math.min(rms, floor * 1.05 + .001);
 }
@@ -80394,7 +80578,7 @@ function paint() {
 function frame(t) {
 	raf = 0;
 	const now = Date.now();
-	if (poll$1 && now - lastPoll >= POLL_MS$4) {
+	if (poll$1 && now - lastPoll >= POLL_MS$3) {
 		lastPoll = now;
 		meterFeed(poll$1(), now);
 	}
@@ -90047,7 +90231,7 @@ function whatsNewCovers(releases, to, from) {
 //#region src/lib/updateRestart.ts
 var EXPECT_MAX_MS = 27e5;
 var BACK_WAIT_MS = 18e4;
-var POLL_MS$3 = 2e3;
+var POLL_MS$2 = 2e3;
 var expected = null;
 var dropped = false;
 var listeners$10 = /* @__PURE__ */ new Set();
@@ -90106,7 +90290,7 @@ function watchForNewBuild() {
 		if (restartLanded(c)) return reload();
 		if (c.state === "failed" || c.state === "rolled_back") return clearUpdateRestart();
 		stopPoll();
-	}, POLL_MS$3);
+	}, POLL_MS$2);
 }
 function installUpdateRecovery(ev) {
 	return ev.onStatus((s) => {
@@ -90192,7 +90376,7 @@ function followOldServerRun() {
 			clearUpdateRestart();
 			toast(runFailText(st), { error: true });
 		}
-	}, POLL_MS$3);
+	}, POLL_MS$2);
 }
 //#endregion
 //#region src/lib/whatMoved.ts
@@ -96296,7 +96480,7 @@ function asList(b) {
 		knows: o.knows
 	};
 }
-async function fetchList$2() {
+async function fetchList$1() {
 	const list = asList(await api("/api/projects"));
 	keep(list);
 	return list;
@@ -96321,7 +96505,7 @@ function useProjectsList() {
 	(0, import_react.useEffect)(bridgeEvents$1, []);
 	const q = useQuery({
 		queryKey: LIST_KEY,
-		queryFn: fetchList$2,
+		queryFn: fetchList$1,
 		initialData: cachedList,
 		initialDataUpdatedAt: 0,
 		staleTime: 2e3,
@@ -136271,6 +136455,7 @@ function NeedsYouPagesItem(_) {
 		})]
 	});
 }
+var NOT_DONE_SHORT = NOT_DONE.replace(/ yet$/, "");
 function NotDoneItem(_) {
 	const page = useNeedsYouPage();
 	const notDone = openCount$1(useWorkOpen().data);
@@ -136284,11 +136469,18 @@ function NotDoneItem(_) {
 			"aria-current": page === "notdone" ? "page" : void 0,
 			title: "Work you started that is not done yet: being built, waiting for the deploy, checked live",
 			onClick: () => useUi.getState().openDecisions({ tab: "notdone" }),
-			children: [NOT_DONE, notDone > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "lb-n",
-				"aria-label": notDone + " not done",
-				children: notDone
-			})]
+			children: [
+				NOT_DONE_SHORT,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "lb-yet",
+					children: NOT_DONE.slice(NOT_DONE_SHORT.length)
+				}),
+				notDone > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "lb-n",
+					"aria-label": notDone + " not done",
+					children: notDone
+				})
+			]
 		})
 	});
 }
@@ -138505,7 +138697,7 @@ var STOP_LINES = {
 	pause: "Stops the agent until you press Resume. Messages wait for it",
 	sleep: "Stops the agent to free memory. Wakes on your next message",
 	close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
-	delete: "Deletes its folder, unsaved work too. Unmerged commits stay",
+	delete: "Ends it for good. Its folder and unsaved work go to Left over",
 	deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
 	workers: "Helper sessions this one starts, each on its own branch",
 	couldntDo: "Puts it on a list of work to try again later"
@@ -148224,6 +148416,57 @@ async function undoMove(here, to, text, at) {
 	}
 }
 //#endregion
+//#region src/lib/placeGuess.ts
+var GENERAL_LABEL = "General";
+var GENERAL_SAYS = "Ask or do anything on this computer";
+var GENERAL_SLOT = "no repo";
+var GENERAL_TIP = "General: " + GENERAL_SAYS.toLowerCase() + " — no repo, no branch, a folder of its own";
+var GUESS_MIN_CHARS = 8;
+var GUESS_DEBOUNCE_MS = 450;
+function shouldGuess(prompt) {
+	return prompt.trim().length >= GUESS_MIN_CHARS;
+}
+function base(path) {
+	return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+}
+function placeChips(guess, max = 3) {
+	const chips = [{
+		kind: "general",
+		path: "",
+		label: GENERAL_LABEL,
+		why: guess?.kind === "general" ? guess.why : GENERAL_SAYS,
+		guessed: guess?.kind === "general"
+	}];
+	if (!guess) return chips;
+	const seen = /* @__PURE__ */ new Set();
+	const add = (g, guessed) => {
+		if (g.kind !== "repo" || !g.path || seen.has(g.path)) return;
+		seen.add(g.path);
+		chips.push({
+			kind: "repo",
+			path: g.path,
+			label: g.name || base(g.path),
+			why: g.why,
+			guessed
+		});
+	};
+	if (guess.kind === "repo") add(guess, true);
+	for (const alt of guess.alternatives || []) {
+		if (chips.length > max) break;
+		add(alt, false);
+	}
+	return chips;
+}
+function selectedChip(chips, general, folder) {
+	if (general) return chips.find((c) => c.kind === "general");
+	const f = folder.replace(/[\\/]+$/, "");
+	return chips.find((c) => c.kind === "repo" && c.path.replace(/[\\/]+$/, "") === f);
+}
+function guessMayApply(touched, guess) {
+	if (touched || !guess) return false;
+	return guess.kind === "general" ? !!guess.confident : !!guess.path;
+}
+//#endregion
 //#region src/lib/paneHistory.ts
 function fetchPaneHistory(title, pane) {
 	return apiText(`/api/instances/${encodeURIComponent(title)}/history?pane=${pane}`);
@@ -154566,8 +154809,8 @@ function triesLabel(tries) {
 }
 var COULDNT_DO_KEY = ["couldnt-do"];
 var COULDNT_DO_TODO_TARGET = "couldnt-do";
-var POLL_MS$2 = 6e4;
-var EMPTY$2 = {
+var POLL_MS$1 = 6e4;
+var EMPTY$1 = {
 	items: [],
 	counts: {
 		unclear: 0,
@@ -154577,20 +154820,20 @@ var EMPTY$2 = {
 	},
 	open: 0
 };
-async function fetchList$1() {
+async function fetchList() {
 	try {
 		const r = await api("/api/couldnt-do");
-		return r && Array.isArray(r.items) ? r : EMPTY$2;
+		return r && Array.isArray(r.items) ? r : EMPTY$1;
 	} catch (e) {
-		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$1;
 		throw e;
 	}
 }
 function useCouldntDo() {
 	return useQuery({
 		queryKey: COULDNT_DO_KEY,
-		queryFn: fetchList$1,
-		refetchInterval: POLL_MS$2
+		queryFn: fetchList,
+		refetchInterval: POLL_MS$1
 	});
 }
 function refreshCouldntDo() {
@@ -154760,55 +155003,6 @@ function FlagChips({ provider, value, onChange }) {
 			}, p.flag);
 		})
 	});
-}
-//#endregion
-//#region src/lib/placeGuess.ts
-var GENERAL_LABEL = "General";
-var GENERAL_SAYS = "Ask or do anything on this computer";
-var GUESS_MIN_CHARS = 8;
-var GUESS_DEBOUNCE_MS = 450;
-function shouldGuess(prompt) {
-	return prompt.trim().length >= GUESS_MIN_CHARS;
-}
-function base(path) {
-	return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
-}
-function placeChips(guess, max = 3) {
-	const chips = [{
-		kind: "general",
-		path: "",
-		label: GENERAL_LABEL,
-		why: guess?.kind === "general" ? guess.why : GENERAL_SAYS,
-		guessed: guess?.kind === "general"
-	}];
-	if (!guess) return chips;
-	const seen = /* @__PURE__ */ new Set();
-	const add = (g, guessed) => {
-		if (g.kind !== "repo" || !g.path || seen.has(g.path)) return;
-		seen.add(g.path);
-		chips.push({
-			kind: "repo",
-			path: g.path,
-			label: g.name || base(g.path),
-			why: g.why,
-			guessed
-		});
-	};
-	if (guess.kind === "repo") add(guess, true);
-	for (const alt of guess.alternatives || []) {
-		if (chips.length > max) break;
-		add(alt, false);
-	}
-	return chips;
-}
-function selectedChip(chips, general, folder) {
-	if (general) return chips.find((c) => c.kind === "general");
-	const f = folder.replace(/[\\/]+$/, "");
-	return chips.find((c) => c.kind === "repo" && c.path.replace(/[\\/]+$/, "") === f);
-}
-function guessMayApply(touched, guess) {
-	if (touched || !guess) return false;
-	return guess.kind === "general" ? !!guess.confident : !!guess.path;
 }
 //#endregion
 //#region src/lib/linePlaces.ts
@@ -163977,9 +164171,9 @@ function read() {
 	}
 	return cache;
 }
-var EMPTY$1 = [];
+var EMPTY = [];
 function dismissedFor(title) {
-	return read()[title] || EMPTY$1;
+	return read()[title] || EMPTY;
 }
 function dismissMapSituation(title, key) {
 	const s = { ...read() };
@@ -164246,7 +164440,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		} : null;
 	})();
 	const deviceName = inst.device ? inst.device_label || inst.device : "";
-	const nameTip = (displayName !== title ? title + "  ·  " : "") + (inst.branch || title) + (deviceName ? "  ·  on " + deviceName : "");
+	const nameTip = (displayName !== title ? title + "  ·  " : "") + (inst.general ? GENERAL_TIP : inst.branch || title) + (deviceName ? "  ·  on " + deviceName : "");
 	const kindTag = !alias && label.kind ? "(" + label.kind + ") " : "";
 	const titleText = kindTag && displayName.startsWith(kindTag) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "title-kind",
@@ -164816,7 +165010,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			decorative: true
 		}),
 		title: displayName,
-		sub: [inst.general ? "General" : displayBranch(inst), agentName(inst.provider || inst.program || "")].filter(Boolean).join(" · ")
+		sub: [inst.general ? GENERAL_SLOT : displayBranch(inst), agentName(inst.provider || inst.program || "")].filter(Boolean).join(" · ")
 	};
 	const fitKeyNow = [
 		notesUnsent,
@@ -165066,7 +165260,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneHead, {
 				title: titleText,
 				nameTip,
-				branch: inst.general ? "General" : displayBranch(inst),
+				branch: inst.general ? GENERAL_SLOT : displayBranch(inst),
 				chips: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneChips, {
 					inst,
 					me,
@@ -172329,7 +172523,7 @@ function snoozeChoices(now = /* @__PURE__ */ new Date()) {
 }
 //#endregion
 //#region src/components/dialogs/TodoReminder.tsx
-var POLL_MS$1 = 3e4;
+var POLL_MS = 3e4;
 var CLOSE_HIDE_MS = 6e5;
 function canNotify() {
 	return typeof Notification !== "undefined" && Notification.permission === "granted";
@@ -172348,7 +172542,7 @@ function TodoReminder() {
 	}, []);
 	(0, import_react.useEffect)(() => {
 		load();
-		const t = setInterval(() => void load(), POLL_MS$1);
+		const t = setInterval(() => void load(), POLL_MS);
 		const off = (window.mindflock?.events)?.subscribe?.("todo.due", () => void load());
 		const onFocus = () => void load();
 		window.addEventListener("focus", onFocus);
@@ -178562,151 +178756,6 @@ function outcomeWord(o) {
 	if (o === "failed") return "failed";
 	if (o === "blocked") return "blocked";
 	return "started";
-}
-//#endregion
-//#region src/components/tidy/useLeftovers.ts
-var LEFTOVERS_KEY = ["leftovers"];
-var POLL_MS = 6e4;
-var EMPTY = {
-	items: [],
-	count: 0,
-	safe: 0
-};
-async function fetchList() {
-	try {
-		const r = await api("/api/leftovers");
-		return r && Array.isArray(r.items) ? r : EMPTY;
-	} catch (e) {
-		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY;
-		throw e;
-	}
-}
-function useLeftovers() {
-	return useQuery({
-		queryKey: LEFTOVERS_KEY,
-		queryFn: fetchList,
-		refetchInterval: POLL_MS
-	});
-}
-async function refreshLeftovers() {
-	const fresh = await fetchFresh();
-	queryClient.setQueryData(LEFTOVERS_KEY, fresh);
-}
-async function fetchFresh() {
-	const r = await api("/api/leftovers?fresh=true");
-	return r && Array.isArray(r.items) ? r : EMPTY;
-}
-async function retryTeardown(id) {
-	await api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" });
-	for (const ms of [800, 4e3]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
-}
-async function endLeftRunning(pid, start) {
-	await api("/api/left-running/" + encodeURIComponent(String(pid)) + "/end", { json: { start } });
-	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
-}
-async function dismissTeardown(id) {
-	await api("/api/teardowns/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
-	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
-}
-async function closeLeftovers(titles) {
-	const r = await api("/api/leftovers/close", { json: { titles } });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		closed: r?.closed ?? [],
-		refused: r?.refused ?? {},
-		left: r?.left ?? []
-	};
-}
-async function saveKeptWork(id) {
-	await api("/api/kept-work/" + encodeURIComponent(id) + "/save", { method: "POST" });
-	refreshLeftovers().catch(() => void 0);
-}
-async function putAwayKeptWork(id) {
-	await api("/api/kept-work/" + encodeURIComponent(id) + "/put-away", { method: "POST" });
-	refreshLeftovers().catch(() => void 0);
-}
-async function discardKeptWork(id) {
-	const r = await api("/api/kept-work/" + encodeURIComponent(id) + "/discard", { json: { confirm: true } });
-	refreshLeftovers().catch(() => void 0);
-	return r?.saved ?? "";
-}
-async function putBackHeld(ids) {
-	const r = await api("/api/leftovers/put-back", { json: { ids } });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		back: r?.back ?? [],
-		kept: r?.kept ?? {}
-	};
-}
-async function emptyHeld(ids, seen = {}, anyway = false) {
-	const r = await api("/api/leftovers/empty", { json: {
-		...ids === "all" ? {
-			all: true,
-			seen
-		} : {
-			ids,
-			seen
-		},
-		...anyway ? { anyway: true } : {}
-	} });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		emptied: r?.emptied ?? [],
-		kept: r?.kept ?? {},
-		bytes: r?.bytes ?? 0
-	};
-}
-async function dropKeptPin(ref, seen) {
-	await api("/api/leftovers/drop-pin", { json: {
-		ref,
-		seen: Math.max(0, seen)
-	} });
-	refreshLeftovers().catch(() => void 0);
-}
-async function dropKeptGroup(group, seen) {
-	await api("/api/leftovers/drop-pin", { json: {
-		group,
-		seen: Math.max(0, seen)
-	} });
-	refreshLeftovers().catch(() => void 0);
-}
-async function trashStray(id, seen, anyway = false) {
-	await api("/api/leftovers/stray-trash", { json: {
-		id,
-		seen,
-		...anyway ? { anyway: true } : {}
-	} });
-	refreshLeftovers().catch(() => void 0);
-}
-async function dropKeptNote(note, seen) {
-	await api("/api/leftovers/drop-note", { json: {
-		note,
-		seen
-	} });
-	refreshLeftovers().catch(() => void 0);
-}
-async function forgetLost(ids, seen) {
-	const r = await api("/api/leftovers/forget", { json: ids === "all" ? {
-		all: true,
-		seen
-	} : {
-		ids,
-		seen
-	} });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		forgot: r?.forgot ?? [],
-		kept: r?.kept ?? {}
-	};
-}
-async function removeReady(ids) {
-	const r = await api("/api/leftovers/remove", { json: { ids } });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		removed: r?.removed ?? [],
-		kept: r?.kept ?? {},
-		bytes: r?.bytes ?? 0
-	};
 }
 //#endregion
 //#region src/components/todo/TodoDialog.tsx
@@ -187250,4 +187299,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { sessionsOnWorktree as $, stepRetry as $_, planNoteFor as $a, pageShown as $b, SB_ADVICE as $c, useAccountLoginWatch as $d, FAR_REACHABLE_HINT as $f, lerpCamera as $g, CAM_EASE_MS as $h, newRouteWhy as $i, showWelcome as $l, fiveHourOf as $m, CodeTreeRow as $n, savedWords as $o, reducedMotion$2 as $p, agentRowFor as $r, setExempt as $s, clickSelect as $t, quoted as $u, refreshAuthProfiles as $v, teardownHead as $y, autoMode as A, trapTab as A_, agentSwapLine as Aa, planForSession as Ab, summaryLine as Ac, loadUserPresets as Ad, pasteJoinBody as Af, SKY_MARGIN as Ag, Bird as Ah, TakeoffDialog as Ai, sbShare as Al, sameCombo as Am, batchTasks as An, chainRunFor as Ao, mirrorStatusText as Ap, tookWords as Ar, oneLine$1 as As, useChainEntry as At, runFailText as Au, SettingsCtx as Av, stateWord$1 as Ax, dropGroupBody as Ay, guardPill as B, getIntakeDefault as B_, homeOrAbove as Ba, topBoxDraft as Bb, wakeSwitchLabel as Bc, checkLabel as Bd, rolloutRowText as Bf, closeSkyWindows as Bg, birdPerch as Bh, NEW_PURPOSE as Bi, workBasisNote as Bl, openDoor as Bm, shouldGuess as Bn, groundedShown as Bo, UsageHistoryBody as Bp, rowHead as Br, scheduledLine as Bs, useChainMenu as Bt, loadVoicePrefs as Bu, platformKeys as Bv, lacksWords as Bx, keptHead as By, CoachTour as C, OverflowMenu as C_, START_LABEL as Ca, remoteItems as Cb, nextPassText as Cc, useProseQuestions as Cd, joinedToast as Cf, PALETTE_MIN as Cg, peerHeadline as Ch, AutomationSwitch as Ci, paceWords as Cl, keyOverridesSnapshot as Cm, MANY_PURPOSE as Cn, catalogMatch as Co, isCutOffInvite as Cp, mergeEntries as Cr, withBrowserValues as Cs, withSteps as Ct, withdrawPeerSession as Cu, SettingNumberRow as Cv, canFixStep as Cx, useUsage as Cy, JoinFlock as D, Dialog as D_, agentModelChoices as Da, behaviorSummary as Db, sessionLabel as Dc, serverNow as Dd, matchText as Df, ROUTE_FIT_MIN as Dg, Popover as Dh, useCardWordSet as Di, prsFailingCell as Dl, resetChordOverride as Dm, overMaxWords as Dn, ROUTE_EDITS_KEY as Do, jointPath as Dp, replyLine as Dr, closePastSession as Ds, handoffWires as Dt, UPDATE_MODES as Du, storedOn as Dv, laneOfRoute as Dx, TIDY_EMPTY as Dy, openJoinFlock as E, Confirm as E_, agentMissingReason as Ea, useHubUi as Eb, scanNote as Ec, markCodemapSeen as Ed, liveInvite as Ef, QUICK_ADD_SIZE as Eg, revealInSettings as Eh, useAutosave as Ei, projectsCsv as El, resetAllOverrides as Em, manyTitle as En, toggleShelf as Eo, joinedText as Ep, placeWords$1 as Er, ageText$1 as Es, SkyWires as Et, expectUpdateRestart as Eu, savedAt as Ev, LANE_ORDER as Ex, KIND_LABEL$2 as Ey, currentBreaches as F, attachGrounded as F_, effectiveProfileId as Fa, SERVER_NO_TOGETHER as Fb, talkHotkey as Fc, useAct as Fd, removalLines as Ff, boundsOf as Fg, prefersReducedMotion as Fh, nameClashText as Fi, stackPieces as Fl, addsText as Fm, GENERAL_SAYS as Fn, editorTitle as Fo, roleText as Fp, openRoutes as Fr, defaultSchedule as Fs, groupByDevice as Ft, vLabel as Fu, Picker as Fv, relTime as Fx, emptyAllLabel as Fy, liveAllowState as G, savePlan as G_, mayTakeOpeningFocus as Ga, copyText as Gb, useOptimizer as Gc, closeLoginTerminal as Gd, thisDeviceLine as Gf, fitCamera as Gg, loopSlotAfter as Gh, ROUTE_SAYS as Gi, loadSent as Gl, openSession$2 as Gm, fixableNote as Gn, isRemoveKey as Go, REPORTS_LEDE as Gp, AgentFlagsField as Gr, askPlan as Gs, popRedo as Gt, PRONOUNCE_MAX as Gu, RowExtrasContext as Gv, useQueryClient as Gx, putBackLine as Gy, isGreenDeny as H, patchStop as H_, keptStill as Ha, WORD_SET_LABELS as Hb, rememberSettingsScreen as Hc, useSetup as Hd, routeCode as Hf, easeOut as Hg, drawnCanvas as Hh, NEW_TITLE as Hi, workEmptyLine as Hl, extActivationError as Hm, joinTokens as Hn, isDefaultEditor as Ho, ScheduledJobsTable as Hp, rowTone as Hr, buildSheet as Hs, StopShelf as Ht, onVoicePrefs as Hu, Segment as Hv, keepPreviousData as Hx, keptPinLine as Hy, effectiveTests as I, controlFlight as I_, elapsedLabel as Ia, askFirstApplies as Ib, useVoiceWords as Ic, InstallMissing as Id, removeConfirmText as If, catalogFrame as Ig, motionReduced as Ih, useBaseBranches as Ii, stateLabel$1 as Il, doorIcon as Im, GUESS_DEBOUNCE_MS as In, groundedDiagram as Io, sasChanged as Ip, IDEAS_KEY as Ir, scheduleBody$1 as Is, SkyChain as It, AnswerBlock as Iu, focusBackTarget as Iv, agentName as Ix, emptyBody as Iy, peeksOf as J, setIntakeDefault as J_, newSessionResume as Ja, showSettingsPlace as Jb, AFTER_PHASES as Jc, loginTerminalPath as Jd, ANYWHERE_HINT as Jf, groundedLanding as Jg, askOffers as Jh, addressedAll as Ji, clockWords$1 as Jl, ASK_WORKERS_KEYS as Jm, tryAgain as Jn, perchWhy as Jo, REPORTS_TITLE as Jp, defaultAgentName as Jr, fetchSnapshot as Js, undoAction as Jt, BUILTIN_VOICE_WORDS as Ju, Card as Jv, require_react as Jx, removedLine as Jy, nextStep as K, saveStop as K_, newFolderBlockReason as Ka, DEFAULT_SETTINGS_SCREEN as Kb, useProjects as Kc, identityLine as Kd, unpinReplaces as Kf, fitRoute as Kg, loopStepTo as Kh, SEND_PURPOSE as Ki, recentFirst as Kl, needsYouTitles as Km, markDone as Kn, lastRunWords as Ko, REPORTS_TABS as Kp, CodingCli as Kr, fetchFileView as Ks, popUndo as Kt, PRONOUNCE_MAX_CHARS as Ku, Chip as Kv, require_jsx_runtime as Kx, readyHead as Ky, exemptSet as L, deleteFlight as L_, enterAction as La, teamRunCaps as Lb, onWakeStatus as Lc, Connections as Ld, removedToast$1 as Lf, centerOn as Lg, watchMotion as Lh, BOX_HINT_LINES as Li, usageCsv as Ll, doorLine as Lm, guessMayApply as Ln, groundedFlights as Lo, shareClosed as Lp, IDEAS_PATH as Lr, scheduleFromText as Ls, stopTileBoxes as Lt, DEFAULT_VOICE_CFG as Lu, openerBehind as Lv, noteServerHome as Lx, forgetAllBody as Ly, blastRows as M, askBehaviorsForBranch as M_, caretToEnd as Ma, ASK_FIRST_DESC as Mb, usedAgo as Mc, hereSession as Md, pinChoices as Mf, ZOOM_MAX as Mg, SPRITE_H$1 as Mh, GitOptions as Mi, scoreNote as Ml, setKeyCombos as Mm, otherPlace as Mn, defaultStepFor as Mo, openProposals as Mp, LATELY_KEY as Mr, searchStatusText as Ms, useNodeMoves as Mt, updateButtonLabel as Mu, useSettingsModel as Mv, firstLine$3 as Mx, dropPinBody as My, changedUnder as N, fetchVerifyRepos as N_, ctrlEnterAction as Na, ASK_FIRST_LABEL as Nb, whyLine as Nc, GuestLinks as Nd, plausibleCode as Nf, ZOOM_MIN as Ng, SPRITE_W$1 as Nh, PlainFolderAsk as Ni, sentBackCell as Nl, setRebindCapturing as Nm, placeWords as Nn, editedPlanOf as No, reconnectKind as Np, homeSay as Nr, setSearchEnabled as Ns, useSkyWiring as Nt, updateModeOf as Nu, flashSaved as Nv, humanSize$1 as Nx, emptiedLine as Ny, KIND_GLYPH as O, ModalFocus as O_, agentPickNote as Oa, nextNeedingYou as Ob, sizeText as Oc, BUILTIN_PRESETS as Od, memberStatus as Of, SKY_DRAWER_KEY as Og, liveBoxParts as Oh, Empty as Oi, sbEmptyLine as Ol, resetKeyOverride as Om, useManyLines as On, addedToRouteText as Oo, jointPhase as Op, replyOpen as Or, fetchHandoff as Os, HEAD as Ot, installPath as Ou, SECRET_MASK as Ov, routeOfLane as Ox, TIDY_INTRO as Oy, classifyPath as P, DEFAULT_SESSION as P_, describeBlockReason as Pa, SERVER_NO_SPLIT as Pb, micDiagnostics as Pc, errText$4 as Pd, readmittedLines as Pf, assignSpots as Pg, StopIcon as Ph, WorksIn as Pi, sentBackCsv as Pl, subscribeKeymap as Pm, useLineGuesses as Pn, editorLabel as Po, rememberSas as Pp, inOrder$1 as Pr, usePastSession as Ps, useTourHooks as Pt, updateStateLine as Pu, noteTouched as Pv, pathBasename as Px, emptyAllBody as Py, scopeRequests as Q, stepFix as Q_, planInPlace as Qa, lastNewSessionChoice as Qb, RANGE_WORDS as Qc, termStateText as Qd, FAR_CONFIRM_TITLE as Qf, intakeSize as Qg, BLOCK_W as Qh, namesAnd as Qi, SHOW_WELCOME_AGAIN as Ql, USAGE_HOT as Qm, shownProfile as Qn, savedStopOrder as Qo, openRoutesView as Qp, AgentCard as Qr, searchCode as Qs, addSelection as Qt, phraseError as Qu, queryClient as Qv, strayBody as Qy, feedState as R, dropGroup as R_, folderReducer as Ra, useNotifyConfig as Rb, wakeStatus as Rc, notifyConnectionsChanged as Rd, requestNote as Rf, clampZoom as Rg, startSavedRoute as Rh, BOX_HINT_NAME as Ri, verifyCell as Rl, doorName as Rm, placeChips as Rn, groundedIdOf as Ro, shareErrorText as Rp, ProductionForm as Rr, scheduleProblem as Rs, TileIcon as Rt, REPLIES_CHOICES as Ru, Kbd as Rv, pathLeaf as Rx, forgetBody as Ry, tinted as S, zoomAt as S_, PLAN_FOLDER_NONE as Sa, refreshHub as Sb, needsPersonText as Sc, useAskPopup as Sd, joinableCandidates as Sf, PALETTE_MAX as Sg, moveWithAsk as Sh, useWaiting as Si, paceTone as Sl, hasOverrides as Sm, registerLandingHost as Sn, LaneRoutePicker as So, inviteOpensText as Sp, legRowTitle as Sr, scopeChip as Ss, stopToOpen as St, theirsLine as Su, SettingChoiceRow as Sv, STOP_MIME as Sx, useTraffic as Sy, findTarget as T, BehaviorsCard as T_, advancedSummary as Ta, useHubDevices as Tb, removedText as Tc, onSessionRenamed as Td, leftLines as Tf, PLACE_GAP as Tg, powerLine as Th, WorkGroup as Ti, phaseLabels as Tl, overlayOpen as Tm, manyStartLabel as Tn, savedChainLabel as To, joinPeerCode as Tp, newRequestId as Tr, CONTINUE_TITLE as Ts, ChainPanels as Tt, clearUpdateRestart as Tu, SettingTextRow as Tv, newStep as Tx, FORGET_TITLE as Ty, isTestPath as U, patchStopGroup as U_, leafName as Ua, setCardWordSet as Ub, exportCsv as Uc, SignInWindow as Ud, syncDeviceLine as Uf, estimateLine as Ug, findNode as Uh, NO_DEFAULT_ROUTE as Ui, workKpis as Ul, hostVersion as Um, tokenize as Un, isFreeRun as Uo, fetchJobUsage as Up, queueAge as Ur, addZone as Us, sessionDragData as Ut, saveVoicePrefs as Uu, Field as Uv, QueryClientContext as Ux, leftRunningLine as Uy, isGreen as V, moveStop as V_, homeRelative as Va, WORD_SETS as Vb, lastSettingsScreen as Vc, isRequiredCheck as Vd, rotatedToast as Vf, crowded as Vg, collapseGroups as Vh, NEW_PURPOSE_PLAIN as Vi, workCsv as Vl, opensInReports as Vm, FlagChips as Vn, handoffLinks as Vo, UsagePopoverBody as Vp, rowSub as Vr, browserOrder as Vs, SaveRouteAsk as Vt, localVoice as Vu, Switch as Vv, useQuery as Vx, keptLeft as Vy, keepOutWarn as W, renameFlight as W_, matchFolderInSentence as Wa, errorPop as Wb, setReportCsv as Wc, agentDisplayName as Wd, syncLabel as Wf, fillWidth as Wg, firstStepOf as Wh, ROUTE_SAID_KEY as Wi, workQuery as Wl, subscribeHost as Wm, REASON_LABEL as Wn, isGroundedKey as Wo, scheduledJobRows as Wp, setCapped as Wr, allowPath as Ws, useShelfPick as Wt, voiceAudioCtx as Wu, Row$2 as Wv, QueryClientProvider as Wx, pinKeptLine as Wy, planScope as X, startGrounded as X_, planFolderReducer as Xa, effectiveViewMode as Xb, HINT_ON as Xc, signInLink as Xd, FAR_ADD_HINT as Xf, inSky as Xg, flightAsk as Xh, boxHintShown as Xi, SkyGuide as Xl, DEFAULT_WORKERS_TEMPLATE as Xm, accountFace as Xn, readRouteEdits as Xo, useReportsTab as Xp, installAgent as Xr, previewZone as Xs, NO_SELECTION as Xt, applyVoiceView as Xu, InfoTip as Xv, seenOf as Xy, planProgress as Y, startFlightOn as Y_, openingMode as Ya, displayName as Yb, HINT_OFF as Yc, sameAccountText as Yd, ANYWHERE_LABEL as Yf, grownOver as Yg, askRetries as Yh, addressedBody as Yi, noteSent as Yl, DEFAULT_WORKERS_MODEL as Ym, useCouldntDo as Yn, planToSave as Yo, openReports as Yp, SignInTerm as Yr, goPlan as Ys, MARQUEE_MIN as Yt, PHRASE_KINDS as Yu, Icon as Yv, resultLine as Yy, reverseIndex as Z, stepDone as Z_, planGatePath as Za, forgetNewSessionProfile as Zb, OPT_HOW as Zc, signInSteps as Zd, FAR_ADD_LABEL as Zf, intakeFrame as Zg, BLOCK_H as Zh, defaultRouteFor as Zi, SkyGuideButton as Zl, FLOCK_KEYS as Zm, roomPickFor as Zn, runChip as Zo, leavePageOver as Zp, runVerdict as Zr, removeZone as Zs, SKY_TOOLS as Zt, normPhrase as Zu, fetchSettingsDoc as Zv, selectAllSafe as Zy, DrawerBandTab as _, skyLineTitles as __, accountSetter as _a, useWsTerm as _b, kindLabel$1 as _c, useLiveCards as _d, candidateNote as _f, NOTE_H as _g, autoTaskText as _h, oneForAllLane as _i, itemTitle as _l, chordShadowedBy as _m, undoAt as _n, useClickOrDouble as _o, disableConfirmText as _p, askingWords as _r, searchIndex as _s, orderedPlans as _t, fetchPeerSessions as _u, templateScheduleLine as _v, api as _x, useInstances as _y, dropKeptNote as a, nearLines as a_, startNote as aa, MAX_TITLE_LEN as ab, STATE_LABEL as ac, PRODUCTION_WORDS as ad, takePendingDevicesFocus as af, INTAKE_MAX_W as ag, linkedDevices as ah, NewTicketPane as ai, WORK_RANGES as al, keepHomeMode as am, nodeById as an, rememberedProfileVerdict as ao, anywhereWarn as ap, takeAccountsIntent as ar, chainGraph as as, SkySelectionBar as at, STOP_TEST as au, tackOnSteps as av, deriveSessionState as ax, refreshUsage as ay, Flock as b, toPlane as b_, DESCRIBE_SLOW_MS as ba, humanSize as bb, modeChoices as bc, saveAskPopup as bd, joinLine as bf, NOTE_W as bg, gpuLine as bh, IntakeLane as bi, miniLine as bl, defaultCombosFor as bm, armLanding as bn, ChipRow as bo, inviteExpiryText as bp, elapsedWords as br, changedSettings as bs, optimistic as bt, sharePeerSession as bu, setExperiment as bv, toast as bx, useSettingsDoc as by, endLeftRunning as c, patchSkyLine as c_, TaskField as ca, inUseOthers as cb, canRemove as cc, productionQuestion as cd, FAR_SUMMARY as cf, INTAKE_OPEN_W as cg, startableDevices as ch, CONCURRENCY_DEFAULT as ci, fmtClock as cl, onHomeNew as cm, rectFrom as cn, sessionsInFolder as co, farInviteLine as cp, useComeBack as cr, scheduledActions as cs, FIT_MIN_Z as ct, VISION_PARTS as cu, Menu as cv, useExperiment as cx, useAuthProfiles as cy, putBackHeld as d, renameSkyLine as d_, FolderField as da, moveRefusal as db, confirmText as dc, useProjectProduction as dd, SYNC_RESUME as df, LANDING_KEY as dg, openAddComputer as dh, SPLIT_DEFAULT as di, fmtDur as dl, takeHomeAt as dm, screenToPlane as dn, startPlanRun as do, PEER_LIVE_EVENTS as dp, pressEnter as dr, StateChip$1 as ds, legibleFit as dt, runTemplateNow as du, btnClass as dv, isDevShell as dx, useDoctor as dy, lineLayout as e_, routeName as ea, teardownLeft as eb, waiveZone as ec, wakeError as ed, openConnectGitHub as ef, FLYWAY_MIME as eg, poolsOf as eh, loadAgentRows as ei, SB_INTRO as el, registerSkyHost as em, deleteFor as en, plannedName as eo, FAR_REACHABLE_LABEL as ep, fetchFits as er, sourcePlanId as es, snapStale as et, GRID_LINE as eu, stepSkip as ev, useUi as ex, refreshConfig as ey, removeReady as f, rightColumn as f_, MissingFolderRow as fa, othersText as fb, failSentence as fc, useServerCards as fd, addPairedNote as ff, LANDING_MAX as fg, useAddComputerOpen as fh, SPLIT_MIN as fi, fmtHours as fl, takeHomeNew as fm, select as fn, takenNames as fo, baseName$2 as fp, useTopBoxFiles as fr, stateChipClass as fs, lineShown as ft, flightChip as fu, ensureTemplates as fv, create as fx, useExtensions as fy, useLeftovers as g, skyIsNarrow as g_, ModelRow as ga, windowName as gb, isUnchecked as gc, ONE_LIST_KEY as gd, candidateBlocker as gf, NEW_SESSION_MIME as gg, autoLine$1 as gh, localItems as gi, itemLead as gl, chordKeyFor as gm, toggleLine as gn, PathField as go, defaultMirrorBranch as gp, applyLive as gr, openTarget as gs, inspectorDef as gt, canShare as gu, saveTemplate as gv, ApiError as gx, useGithubConnected as gy, trashStray as h, skyDrawerOpen as h_, AgentFields as ha, selectSession as hb, humanBytes as hc, ANSWERED_HOLD_MS$1 as hd, automationLine as hf, LINES_LEFT as hg, askedHereBody as hh, defaultLaneFor as hi, itemFacts as hl, CHORDS as hm, stopSelection as hn, worktreeClampReason as ho, contractLineDiff as hp, HOME_LIMIT as hr, openSettingRow as hs, NEW_ROUTE_STARTS_ON as ht, MODE_CHOICES as hu, runProblem as hv, sleptLine as hx, useFlights as hy, dropKeptGroup as i, menuSpot as i_, sentToWords as ia, suggestionPill as ib, KIND_ONE as ic, startWavRecording as id, joinPeerInvite as if, INTAKE_MAX_H as ig, otherComputers as ih, LEGACY_SCREEN_TABS as ii, USAGE_RANGES as il, homeLeftAway as im, mergeTargetAt as in, readyAgentFor as io, anywherePollMs as ip, CheckRow as ir, PITCH_X as is, Loading as it, SKY_LINE as iu, tackOnPlan as iv, useBehaviorsFocus as ix, refreshTraffic as iy, blastFrom as j, useModalFocus as j_, cancelPlanRun as ja, planName as jb, uncheckedConfirm as jc, Appearance as jd, phoneLinkLine as jf, SKY_MODES$1 as jg, HINGE$1 as jh, hasOwnRoute as ji, sbVerdict as jl, setChordKey as jm, looksLike as jn, defaultChanged as jo, newOpId as jp, withGivenBack as jr, searchStatus as js, useChainRegistry as jt, updateAvailable as ju, useSettings as jv, errMsg as jx, dropNoteBody as jy, anchoredZonePath as k, ModalPortal as k_, agentSignedOutLine as ka, orphanPlans as kb, splitDismissed as kc, PRESETS_CHANGED as kd, memberUpdateChips as kf, SKY_GAP as kg, useCancelAsk as kh, StopCatalogBody as ki, sbNoteMeta as kl, restoreKeyOverrides as km, useRoom as kn, buildingRoute as ko, listenText as kp, stampEntry as kr, handoffCreateBody as ks, runWireIntent as kt, restartLanded as ku, SettingField as kv, toneClass as kx, ageText$2 as ky, forgetLost as l, pickThisSession as l_, insertSaved as la, instances$2 as lb, cleanupModeOf as lc, saveProduction as ld, MAKE_REACHABLE_TEXT as lf, INTAKE_W as lg, AgentLogo as lh, CONCURRENCY_MAX as li, fmtDate as ll, openHome as lm, removableBox as ln, sessionsInRepo as lo, farSafetyLine as lp, HomeRowWait as lr, openFolderPicker as ls, atFit as lt, hasSyncedAgentStep as lu, useMenuTrigger as lv, useExperiments as lx, useConfig as ly, saveKeptWork as m, screenBoxCovers as m_, useFolderLookups as ma, reopenFromList as mb, groupItems as mc, subscribeAnswers as md, admitToast as mf, LANDING_W as mg, AUTO as mh, clampSplit as mi, fmtWhen as ml, takeHeldKeys as mm, selectionEmpty as mn, templateNameTaken as mo, connectedText as mp, useFileDropTextarea as mr, landOnHit as ms, shownCount as mt, pinFairShare as mu, runInfoFor as mv, memoryConfirmDeps as mx, useFlightPlans as my, discardKeptWork as n, loadSkyLayout as n_, routeWhose as na, splitGate as nb, AUTO_TIDY_HELP as nc, wordsFrom as nd, turnGateOn as nf, GROUNDED_HIDDEN_LINE as ng, usagePopoverModel as nh, SKIP_PERMS_TITLE as ni, SPLIT_ROWS as nl, closeHomeOver as nm, isStopNode as nn, preferInstalled as no, FAR_TURN_ON_TITLE as np, FinishSetupCount as nr, BIRD_LANE as ns, zoneDoc as nt, OVERVIEW_EMPTY_DETAIL as nu, tackOnNew as nv, findPlan as nx, refreshInstances as ny, dropKeptPin as o, objectFrame as o_, unknownName as oa, PR_FALLBACK_HINT as ob, agoText as oc, answerLine as od, PEER_JOIN_EVENT as of, INTAKE_MIN_H as og, deviceApi as oh, AddRepoFlow as oi, basisNote as ol, keptHomeMode as om, planeToScreen as on, remoteBranchName as oo, farConfirmBody as op, JointCheck as or, ScheduleWhen$1 as os, moveSelectedStops as ot, VIEWS_LINE as ou, ungroupStops as ov, viewPopoutSupported as ox, reprobeDoctor as oy, retryTeardown as p, sameCamera as p_, matchPicker as pa, popOutView as pb, groupFreesText as pc, answerLog as pd, admitLine as pf, LANDING_MIN as pg, joinable as ph, clampConcurrency as pi, fmtTokensShort as pl, useHomeOver as pm, selectLines as pn, templateFromForm as po, carrierText as pp, attachedRefs as pr, DRILL_EVENT as ps, shortNote as pt, headChip as pu, hasSchedule as pv, normAnswer as px, useFlightKinds as py, nextStepText as q, setHalt as q_, newFolderGate as qa, openSettings as qb, useSentBack as qc, loginClosePath as qd, updateAllLine as qf, fitSelection as qg, sessionDiagram as qh, SEND_TITLE as qi, setAskFirst as ql, useNeedsYou as qm, triesLabel as qn, needsSession as qo, REPORTS_TAB_LABEL as qp, MANAGE_KEY as qr, fetchLive as qs, pushUndo as qt, normalizePronounce as qu, chipClass as qv, require_react_dom as qx, removeAllLabel as qy, dismissTeardown as r, lodFor as r_, sendInsteadText as ra, splitSuggestion as rb, AUTO_TIDY_LABEL as rc, MIC_CONSTRAINTS as rd, DEVICES_FOCUS_EVENT as rf, INTAKE_KEY as rg, weekOf as rh, Modal as ri, STATUS_WORDS as rl, dockHome as rm, loadSkyTool as rn, provisionBlockReason as ro, anywhereLine as rp, FinishSetupRow as rr, NODE_H as rs, MessageThread as rt, OVERVIEW_EMPTY_LEAD as ru, tackOnParallel as rv, openBehaviors as rx, refreshProviders as ry, emptyHeld as s, paletteFrame as s_, PlanFirstRow as sa, hasPrSupport as sb, atRiskLine as sc, defaultAnswer as sd, takePendingPeerJoin as sf, INTAKE_MIN_W as sg, deviceLabel as sh, RepoEditor as si, checksCell as sl, onHomeAt as sm, pruneSelection as sn, selectAllText as so, farConfirmLabel as sp, COME_BACK_KEY as sr, scheduleName$1 as ss, SkyLine as st, VISION_BREATH as su, Tooltip as sv, experimentOn as sx, useAgentChoices$1 as sy, closeLeftovers as t, linePerched as t_, routeSaysShown as ta, toClose as tb, AUTO_TIDY_CHIP as tc, wakeName as td, GATE_ON_NOTE as tf, FULL_DETAIL_LODS as tg, resetWord as th, SKIP_PERMS_LABEL as ti, SPLIT_LABEL as tl, HOME_WINDOW as tm, gestureFor as tn, prNeedsGithubReason as to, FAR_TURN_ON_BODY as tp, learnRouter as tr, triggerHeadFor as ts, zoneAddTell as tt, OVERVIEW_EMPTY_ACTION as tu, tackOn as tv, windowKey as tx, refreshExtensions as ty, putAwayKeptWork as u, pinnedPositions as u_, FolderAids as ua, moveErrorText as ub, collectedText as uc, storedAnswer as ud, ROTATE_TOKENS_LABEL as uf, LANDING_H as ug, agentPickerItem as uh, CONCURRENCY_MIN as ui, fmtDay as ul, peekHomeAt as um, saveSkyTool as un, shortPath as uo, CONTRACT_TEMPLATE as up, codesOnly as ur, RoutePickerView as us, atGlance as ut, readinessLine as uu, Button as uv, inShell as ux, useDevices as uy, SkyDrawer as v, spotNear as v_, DESCRIBE_CAP_MS as va, findByRef as vb, ledgerRowFacts as vc, useOneCount as vd, fmtCountdown as vf, NOTE_MAX as vg, capsHeadline as vh, runBody as vi, lastMergeCell as vl, comboLabel as vm, KEEP_AS_IDEA as vn, StopPalette as vo, exportDoneText as vp, computerWords as vr, SCHEMA_KEY as vs, shelfPlanFor as vt, isPeerRow as vu, templatesNow as vv, apiRaw as vx, usePeerLinks as vy, TOUR_REVEAL as w, useNow as w_, SUBMIT_ARM_MS as wa, useHub as wb, ownLine as wc, viewTearProps as wd, keyConflicts as wf, PALETTE_W as wg, placementApi as wh, HeadAction as wi, pct$1 as wl, keymapVersion as wm, ManyLines as wn, onShelf as wo, isoSeconds as wp, needsYou as wr, CONTINUE_LABEL as ws, withoutSteps as wt, openWhatsNew as wu, SettingSwitchRow as wv, isShown$1 as wx, ACTION_LABEL as wy, birdSprite as x, withLiveFlights as x_, FOLDER_INIT as xa, rawUrl as xb, needsConfirm as xc, saveProseQuestions as xd, joinSettingsNote as xf, PALETTE_H as xg, logLine$1 as xh, openDefaultEditor as xi, optHead as xl, getKeyOverride as xm, dropLanding as xn, TextField as xo, inviteMessage as xp, homeRowLine as xr, fetchSettingsSchema as xs, optimisticDelete as xt, shareableSessions as xu, ChoiceControl as xv, PICKED_STARTS_ON as xx, useTestPlans as xy, folderErrorText as y, tidySkyLayout as y_, DESCRIBE_MAX_CHARS as ya, hasThumb as yb, logLine as yc, openAsk as yd, formatCode as yf, NOTE_MIN as yg, credChips as yh, summarySentence as yi, liveFacts as yl, comboProblem as ym, newSessionSubmit as yn, kindName as yo, exportErrorText as yp, confirmButton as yr, SEARCH_LIMIT as ys, StopDialog as yt, mineLine as yu, templatesTarget as yv, instApi as yx, useProviderCaps as yy, findPattern as z, dropStop as z_, hasTypedDraft as za, useOutbox as zb, wakeSwitchHint as zc, runTest as zd, rolloutLine as zf, clearRightColumn as zg, atHaltPoint as zh, BOX_PLACEHOLDER as zi, weeklyFacts as zl, inDoorOrder as zm, selectedChip as zn, groundedKey as zo, syncedText as zp, rowGlyph as zr, scheduleWords as zs, pillAimer as zt, dictHint as zu, onMac as zv, splitPath as zx, heldLine$2 as zy };
+export { NEW_ROUTE_STARTS_ON as $, runProblem as $_, worktreeClampReason as $a, pageShown as $b, itemFacts as $c, automationLine as $d, contractLineDiff as $f, skyDrawerOpen as $g, LINES_LEFT as $h, AgentFields as $i, MODE_CHOICES as $l, askedHereBody as $m, HOME_LIMIT as $n, openSettingRow as $o, CHORDS as $p, defaultLaneFor as $r, humanBytes as $s, stopSelection as $t, ANSWERED_HOLD_MS$1 as $u, useFlights as $v, selectSession as $y, nextStep as A, saveStop as A_, newFolderBlockReason as Aa, planForSession as Ab, useProjects as Ac, identityLine as Ad, unpinReplaces as Af, fitRoute as Ag, loopStepTo as Ah, SEND_PURPOSE as Ai, recentFirst as Al, needsYouTitles as Am, shownProfile as An, lastRunWords as Ao, REPORTS_TABS as Ap, CodingCli as Ar, fetchFileView as As, popUndo as At, PRONOUNCE_MAX_CHARS as Au, Chip as Av, stateWord$1 as Ax, readyHead as Ay, zoneDoc as B, tackOnNew as B_, preferInstalled as Ba, topBoxDraft as Bb, SPLIT_ROWS as Bc, turnGateOn as Bd, FAR_TURN_ON_TITLE as Bf, loadSkyLayout as Bg, GROUNDED_HIDDEN_LINE as Bh, routeWhose as Bi, OVERVIEW_EMPTY_DETAIL as Bl, usagePopoverModel as Bm, FinishSetupCount as Bn, BIRD_LANE as Bo, closeHomeOver as Bp, SKIP_PERMS_TITLE as Br, AUTO_TIDY_HELP as Bs, isStopNode as Bt, wordsFrom as Bu, refreshInstances as Bv, lacksWords as Bx, splitGate as By, findPattern as C, dropStop as C_, hasTypedDraft as Ca, remoteItems as Cb, wakeSwitchHint as Cc, runTest as Cd, rolloutLine as Cf, clearRightColumn as Cg, atHaltPoint as Ch, BOX_PLACEHOLDER as Ci, weeklyFacts as Cl, inDoorOrder as Cm, fixableNote as Cn, groundedKey as Co, syncedText as Cp, rowGlyph as Cr, scheduleWords as Cs, pillAimer as Ct, dictHint as Cu, onMac as Cv, canFixStep as Cx, heldLine$2 as Cy, isTestPath as D, patchStopGroup as D_, leafName as Da, behaviorSummary as Db, exportCsv as Dc, SignInWindow as Dd, syncDeviceLine as Df, estimateLine as Dg, findNode as Dh, NO_DEFAULT_ROUTE as Di, workKpis as Dl, hostVersion as Dm, useCouldntDo as Dn, isFreeRun as Do, fetchJobUsage as Dp, queueAge as Dr, addZone as Ds, sessionDragData as Dt, saveVoicePrefs as Du, Field as Dv, laneOfRoute as Dx, leftRunningLine as Dy, isGreenDeny as E, patchStop as E_, keptStill as Ea, useHubUi as Eb, rememberSettingsScreen as Ec, useSetup as Ed, routeCode as Ef, easeOut as Eg, drawnCanvas as Eh, NEW_TITLE as Ei, workEmptyLine as El, extActivationError as Em, tryAgain as En, isDefaultEditor as Eo, ScheduledJobsTable as Ep, rowTone as Er, buildSheet as Es, StopShelf as Et, onVoicePrefs as Eu, Segment as Ev, LANE_ORDER as Ex, keptPinLine as Ey, reverseIndex as F, stepDone as F_, planGatePath as Fa, SERVER_NO_TOGETHER as Fb, OPT_HOW as Fc, signInSteps as Fd, FAR_ADD_LABEL as Ff, intakeFrame as Fg, BLOCK_H as Fh, defaultRouteFor as Fi, SkyGuideButton as Fl, FLOCK_KEYS as Fm, placeChips as Fn, runChip as Fo, leavePageOver as Fp, runVerdict as Fr, removeZone as Fs, SKY_TOOLS as Ft, normPhrase as Fu, fetchSettingsDoc as Fv, relTime as Fx, selectAllSafe as Fy, SkyLine as G, Tooltip as G_, selectAllText as Ga, copyText as Gb, checksCell as Gc, takePendingPeerJoin as Gd, farConfirmLabel as Gf, paletteFrame as Gg, INTAKE_MIN_W as Gh, PlanFirstRow as Gi, VISION_BREATH as Gl, deviceLabel as Gm, COME_BACK_KEY as Gn, scheduleName$1 as Go, onHomeAt as Gp, RepoEditor as Gr, atRiskLine as Gs, pruneSelection as Gt, defaultAnswer as Gu, useAgentChoices$1 as Gv, useQueryClient as Gx, hasPrSupport as Gy, Loading as H, tackOnPlan as H_, readyAgentFor as Ha, WORD_SET_LABELS as Hb, USAGE_RANGES as Hc, joinPeerInvite as Hd, anywherePollMs as Hf, menuSpot as Hg, INTAKE_MAX_H as Hh, sentToWords as Hi, SKY_LINE as Hl, otherComputers as Hm, CheckRow as Hn, PITCH_X as Ho, homeLeftAway as Hp, LEGACY_SCREEN_TABS as Hr, KIND_ONE as Hs, mergeTargetAt as Ht, startWavRecording as Hu, refreshTraffic as Hv, keepPreviousData as Hx, suggestionPill as Hy, scopeRequests as I, stepFix as I_, planInPlace as Ia, askFirstApplies as Ib, RANGE_WORDS as Ic, termStateText as Id, FAR_CONFIRM_TITLE as If, intakeSize as Ig, BLOCK_W as Ih, namesAnd as Ii, SHOW_WELCOME_AGAIN as Il, USAGE_HOT as Im, selectedChip as In, savedStopOrder as Io, openRoutesView as Ip, AgentCard as Ir, searchCode as Is, addSelection as It, phraseError as Iu, queryClient as Iv, agentName as Ix, strayBody as Iy, atGlance as J, Button as J_, shortPath as Ja, showSettingsPlace as Jb, fmtDay as Jc, ROTATE_TOKENS_LABEL as Jd, CONTRACT_TEMPLATE as Jf, pinnedPositions as Jg, LANDING_H as Jh, FolderAids as Ji, readinessLine as Jl, agentPickerItem as Jm, codesOnly as Jn, RoutePickerView as Jo, peekHomeAt as Jp, CONCURRENCY_MIN as Jr, collectedText as Js, saveSkyTool as Jt, storedAnswer as Ju, useDevices as Jv, require_react as Jx, moveErrorText as Jy, FIT_MIN_Z as K, Menu as K_, sessionsInFolder as Ka, DEFAULT_SETTINGS_SCREEN as Kb, fmtClock as Kc, FAR_SUMMARY as Kd, farInviteLine as Kf, patchSkyLine as Kg, INTAKE_OPEN_W as Kh, TaskField as Ki, VISION_PARTS as Kl, startableDevices as Km, useComeBack as Kn, scheduledActions as Ko, onHomeNew as Kp, CONCURRENCY_DEFAULT as Kr, canRemove as Ks, rectFrom as Kt, productionQuestion as Ku, useAuthProfiles as Kv, require_jsx_runtime as Kx, inUseOthers as Ky, sessionsOnWorktree as L, stepRetry as L_, planNoteFor as La, teamRunCaps as Lb, SB_ADVICE as Lc, useAccountLoginWatch as Ld, FAR_REACHABLE_HINT as Lf, lerpCamera as Lg, CAM_EASE_MS as Lh, newRouteWhy as Li, showWelcome as Ll, fiveHourOf as Lm, shouldGuess as Ln, savedWords as Lo, reducedMotion$2 as Lp, agentRowFor as Lr, setExempt as Ls, clickSelect as Lt, quoted as Lu, refreshAuthProfiles as Lv, noteServerHome as Lx, teardownHead as Ly, peeksOf as M, setIntakeDefault as M_, newSessionResume as Ma, ASK_FIRST_DESC as Mb, AFTER_PHASES as Mc, loginTerminalPath as Md, ANYWHERE_HINT as Mf, groundedLanding as Mg, askOffers as Mh, addressedAll as Mi, clockWords$1 as Ml, ASK_WORKERS_KEYS as Mm, GENERAL_SAYS as Mn, perchWhy as Mo, REPORTS_TITLE as Mp, defaultAgentName as Mr, fetchSnapshot as Ms, undoAction as Mt, BUILTIN_VOICE_WORDS as Mu, Card as Mv, firstLine$3 as Mx, removedLine as My, planProgress as N, startFlightOn as N_, openingMode as Na, ASK_FIRST_LABEL as Nb, HINT_OFF as Nc, sameAccountText as Nd, ANYWHERE_LABEL as Nf, grownOver as Ng, askRetries as Nh, addressedBody as Ni, noteSent as Nl, DEFAULT_WORKERS_MODEL as Nm, GUESS_DEBOUNCE_MS as Nn, planToSave as No, openReports as Np, SignInTerm as Nr, goPlan as Ns, MARQUEE_MIN as Nt, PHRASE_KINDS as Nu, Icon as Nv, humanSize$1 as Nx, resultLine as Ny, keepOutWarn as O, renameFlight as O_, matchFolderInSentence as Oa, nextNeedingYou as Ob, setReportCsv as Oc, agentDisplayName as Od, syncLabel as Of, fillWidth as Og, firstStepOf as Oh, ROUTE_SAID_KEY as Oi, workQuery as Ol, subscribeHost as Om, accountFace as On, isGroundedKey as Oo, scheduledJobRows as Op, setCapped as Or, allowPath as Os, useShelfPick as Ot, voiceAudioCtx as Ou, Row$2 as Ov, routeOfLane as Ox, pinKeptLine as Oy, planScope as P, startGrounded as P_, planFolderReducer as Pa, SERVER_NO_SPLIT as Pb, HINT_ON as Pc, signInLink as Pd, FAR_ADD_HINT as Pf, inSky as Pg, flightAsk as Ph, boxHintShown as Pi, SkyGuide as Pl, DEFAULT_WORKERS_TEMPLATE as Pm, guessMayApply as Pn, readRouteEdits as Po, useReportsTab as Pp, installAgent as Pr, previewZone as Ps, NO_SELECTION as Pt, applyVoiceView as Pu, InfoTip as Pv, pathBasename as Px, seenOf as Py, shownCount as Q, runInfoFor as Q_, templateNameTaken as Qa, lastNewSessionChoice as Qb, fmtWhen as Qc, admitToast as Qd, connectedText as Qf, screenBoxCovers as Qg, LANDING_W as Qh, useFolderLookups as Qi, pinFairShare as Ql, AUTO as Qm, useFileDropTextarea as Qn, landOnHit as Qo, takeHeldKeys as Qp, clampSplit as Qr, groupItems as Qs, selectionEmpty as Qt, subscribeAnswers as Qu, useFlightPlans as Qv, reopenFromList as Qy, snapStale as R, stepSkip as R_, plannedName as Ra, useNotifyConfig as Rb, SB_INTRO as Rc, openConnectGitHub as Rd, FAR_REACHABLE_LABEL as Rf, lineLayout as Rg, FLYWAY_MIME as Rh, routeName as Ri, GRID_LINE as Rl, poolsOf as Rm, fetchFits as Rn, sourcePlanId as Ro, registerSkyHost as Rp, loadAgentRows as Rr, waiveZone as Rs, deleteFor as Rt, wakeError as Ru, refreshConfig as Rv, pathLeaf as Rx, teardownLeft as Ry, feedState as S, dropGroup as S_, folderReducer as Sa, refreshHub as Sb, wakeStatus as Sc, notifyConnectionsChanged as Sd, requestNote as Sf, clampZoom as Sg, startSavedRoute as Sh, BOX_HINT_NAME as Si, verifyCell as Sl, doorName as Sm, REASON_LABEL as Sn, groundedIdOf as So, shareErrorText as Sp, ProductionForm as Sr, scheduleProblem as Ss, TileIcon as St, REPLIES_CHOICES as Su, Kbd as Sv, STOP_MIME as Sx, forgetBody as Sy, isGreen as T, moveStop as T_, homeRelative as Ta, useHubDevices as Tb, lastSettingsScreen as Tc, isRequiredCheck as Td, rotatedToast as Tf, crowded as Tg, collapseGroups as Th, NEW_PURPOSE_PLAIN as Ti, workCsv as Tl, opensInReports as Tm, triesLabel as Tn, handoffLinks as To, UsagePopoverBody as Tp, rowSub as Tr, browserOrder as Ts, SaveRouteAsk as Tt, localVoice as Tu, Switch as Tv, newStep as Tx, keptLeft as Ty, SkySelectionBar as U, tackOnSteps as U_, rememberedProfileVerdict as Ua, setCardWordSet as Ub, WORK_RANGES as Uc, takePendingDevicesFocus as Ud, anywhereWarn as Uf, nearLines as Ug, INTAKE_MAX_W as Uh, startNote as Ui, STOP_TEST as Ul, linkedDevices as Um, takeAccountsIntent as Un, chainGraph as Uo, keepHomeMode as Up, NewTicketPane as Ur, STATE_LABEL as Us, nodeById as Ut, PRODUCTION_WORDS as Uu, refreshUsage as Uv, QueryClientContext as Ux, MAX_TITLE_LEN as Uy, MessageThread as V, tackOnParallel as V_, provisionBlockReason as Va, WORD_SETS as Vb, STATUS_WORDS as Vc, DEVICES_FOCUS_EVENT as Vd, anywhereLine as Vf, lodFor as Vg, INTAKE_KEY as Vh, sendInsteadText as Vi, OVERVIEW_EMPTY_LEAD as Vl, weekOf as Vm, FinishSetupRow as Vn, NODE_H as Vo, dockHome as Vp, Modal as Vr, AUTO_TIDY_LABEL as Vs, loadSkyTool as Vt, MIC_CONSTRAINTS as Vu, refreshProviders as Vv, useQuery as Vx, splitSuggestion as Vy, moveSelectedStops as W, ungroupStops as W_, remoteBranchName as Wa, errorPop as Wb, basisNote as Wc, PEER_JOIN_EVENT as Wd, farConfirmBody as Wf, objectFrame as Wg, INTAKE_MIN_H as Wh, unknownName as Wi, VIEWS_LINE as Wl, deviceApi as Wm, JointCheck as Wn, ScheduleWhen$1 as Wo, keptHomeMode as Wp, AddRepoFlow as Wr, agoText as Ws, planeToScreen as Wt, answerLine as Wu, reprobeDoctor as Wv, QueryClientProvider as Wx, PR_FALLBACK_HINT as Wy, lineShown as X, ensureTemplates as X_, takenNames as Xa, effectiveViewMode as Xb, fmtHours as Xc, addPairedNote as Xd, baseName$2 as Xf, rightColumn as Xg, LANDING_MAX as Xh, MissingFolderRow as Xi, flightChip as Xl, useAddComputerOpen as Xm, useTopBoxFiles as Xn, stateChipClass as Xo, takeHomeNew as Xp, SPLIT_MIN as Xr, failSentence as Xs, select as Xt, useServerCards as Xu, useExtensions as Xv, othersText as Xy, legibleFit as Y, btnClass as Y_, startPlanRun as Ya, displayName as Yb, fmtDur as Yc, SYNC_RESUME as Yd, PEER_LIVE_EVENTS as Yf, renameSkyLine as Yg, LANDING_KEY as Yh, FolderField as Yi, runTemplateNow as Yl, openAddComputer as Ym, pressEnter as Yn, StateChip$1 as Yo, takeHomeAt as Yp, SPLIT_DEFAULT as Yr, confirmText as Ys, screenToPlane as Yt, useProjectProduction as Yu, useDoctor as Yv, moveRefusal as Yy, shortNote as Z, hasSchedule as Z_, templateFromForm as Za, forgetNewSessionProfile as Zb, fmtTokensShort as Zc, admitLine as Zd, carrierText as Zf, sameCamera as Zg, LANDING_MIN as Zh, matchPicker as Zi, headChip as Zl, joinable as Zm, attachedRefs as Zn, DRILL_EVENT as Zo, useHomeOver as Zp, clampConcurrency as Zr, groupFreesText as Zs, selectLines as Zt, answerLog as Zu, useFlightKinds as Zv, popOutView as Zy, changedUnder as _, fetchVerifyRepos as __, ctrlEnterAction as _a, useWsTerm as _b, whyLine as _c, GuestLinks as _d, plausibleCode as _f, ZOOM_MIN as _g, SPRITE_W$1 as _h, PlainFolderAsk as _i, sentBackCell as _l, setRebindCapturing as _m, placeWords as _n, editedPlanOf as _o, reconnectKind as _p, homeSay as _r, setSearchEnabled as _s, useSkyWiring as _t, updateModeOf as _u, flashSaved as _v, api as _x, emptiedLine as _y, birdSprite as a, withLiveFlights as a_, FOLDER_INIT as aa, dropKeptPin as ab, needsConfirm as ac, saveProseQuestions as ad, joinSettingsNote as af, PALETTE_H as ag, logLine$1 as ah, openDefaultEditor as ai, optHead as al, getKeyOverride as am, dropLanding as an, TextField as ao, inviteMessage as ap, homeRowLine as ar, fetchSettingsSchema as as, optimisticDelete as at, shareableSessions as au, ChoiceControl as av, deriveSessionState as ax, useTestPlans as ay, effectiveTests as b, controlFlight as b_, elapsedLabel as ba, humanSize as bb, useVoiceWords as bc, InstallMissing as bd, removeConfirmText as bf, catalogFrame as bg, motionReduced as bh, useBaseBranches as bi, stateLabel$1 as bl, doorIcon as bm, joinTokens as bn, groundedDiagram as bo, sasChanged as bp, IDEAS_KEY as br, scheduleBody$1 as bs, SkyChain as bt, AnswerBlock as bu, focusBackTarget as bv, toast as bx, emptyBody as by, TOUR_REVEAL as c, useNow as c_, SUBMIT_ARM_MS as ca, forgetLost as cb, ownLine as cc, viewTearProps as cd, keyConflicts as cf, PALETTE_W as cg, placementApi as ch, HeadAction as ci, pct$1 as cl, keymapVersion as cm, ManyLines as cn, onShelf as co, isoSeconds as cp, needsYou as cr, CONTINUE_LABEL as cs, withoutSteps as ct, openWhatsNew as cu, SettingSwitchRow as cv, useExperiment as cx, ACTION_LABEL as cy, JoinFlock as d, Dialog as d_, agentModelChoices as da, removeReady as db, sessionLabel as dc, serverNow as dd, matchText as df, ROUTE_FIT_MIN as dg, Popover as dh, useCardWordSet as di, prsFailingCell as dl, resetChordOverride as dm, overMaxWords as dn, ROUTE_EDITS_KEY as do, jointPath as dp, replyLine as dr, closePastSession as ds, handoffWires as dt, UPDATE_MODES as du, storedOn as dv, isDevShell as dx, TIDY_EMPTY as dy, skyIsNarrow as e_, ModelRow as ea, closeLeftovers as eb, isUnchecked as ec, ONE_LIST_KEY as ed, candidateBlocker as ef, NEW_SESSION_MIME as eg, autoLine$1 as eh, localItems as ei, itemLead as el, chordKeyFor as em, toggleLine as en, PathField as eo, defaultMirrorBranch as ep, applyLive as er, openTarget as es, inspectorDef as et, canShare as eu, saveTemplate as ev, useUi as ex, useGithubConnected as ey, KIND_GLYPH as f, ModalFocus as f_, agentPickNote as fa, retryTeardown as fb, sizeText as fc, BUILTIN_PRESETS as fd, memberStatus as ff, SKY_DRAWER_KEY as fg, liveBoxParts as fh, Empty as fi, sbEmptyLine as fl, resetKeyOverride as fm, useManyLines as fn, addedToRouteText as fo, jointPhase as fp, replyOpen as fr, fetchHandoff as fs, HEAD as ft, installPath as fu, SECRET_MASK as fv, create as fx, TIDY_INTRO as fy, blastRows as g, askBehaviorsForBranch as g_, caretToEnd as ga, windowName as gb, usedAgo as gc, hereSession as gd, pinChoices as gf, ZOOM_MAX as gg, SPRITE_H$1 as gh, GitOptions as gi, scoreNote as gl, setKeyCombos as gm, otherPlace as gn, defaultStepFor as go, openProposals as gp, LATELY_KEY as gr, searchStatusText as gs, useNodeMoves as gt, updateButtonLabel as gu, useSettingsModel as gv, ApiError as gx, dropPinBody as gy, blastFrom as h, useModalFocus as h_, cancelPlanRun as ha, useLeftovers as hb, uncheckedConfirm as hc, Appearance as hd, phoneLinkLine as hf, SKY_MODES$1 as hg, HINGE$1 as hh, hasOwnRoute as hi, sbVerdict as hl, setChordKey as hm, looksLike as hn, defaultChanged as ho, newOpId as hp, withGivenBack as hr, searchStatus as hs, useChainRegistry as ht, updateAvailable as hu, useSettings as hv, sleptLine as hx, dropNoteBody as hy, Flock as i, toPlane as i_, DESCRIBE_SLOW_MS as ia, dropKeptNote as ib, modeChoices as ic, saveAskPopup as id, joinLine as if, NOTE_W as ig, gpuLine as ih, IntakeLane as ii, miniLine as il, defaultCombosFor as im, armLanding as in, ChipRow as io, inviteExpiryText as ip, elapsedWords as ir, changedSettings as is, optimistic as it, sharePeerSession as iu, setExperiment as iv, useBehaviorsFocus as ix, useSettingsDoc as iy, nextStepText as j, setHalt as j_, newFolderGate as ja, planName as jb, useSentBack as jc, loginClosePath as jd, updateAllLine as jf, fitSelection as jg, sessionDiagram as jh, SEND_TITLE as ji, setAskFirst as jl, useNeedsYou as jm, CodeTreeRow as jn, needsSession as jo, REPORTS_TAB_LABEL as jp, MANAGE_KEY as jr, fetchLive as js, pushUndo as jt, normalizePronounce as ju, chipClass as jv, errMsg as jx, removeAllLabel as jy, liveAllowState as k, savePlan as k_, mayTakeOpeningFocus as ka, orphanPlans as kb, useOptimizer as kc, closeLoginTerminal as kd, thisDeviceLine as kf, fitCamera as kg, loopSlotAfter as kh, ROUTE_SAYS as ki, loadSent as kl, openSession$2 as km, roomPickFor as kn, isRemoveKey as ko, REPORTS_LEDE as kp, AgentFlagsField as kr, askPlan as ks, popRedo as kt, PRONOUNCE_MAX as ku, RowExtrasContext as kv, toneClass as kx, putBackLine as ky, findTarget as l, BehaviorsCard as l_, advancedSummary as la, putAwayKeptWork as lb, removedText as lc, onSessionRenamed as ld, leftLines as lf, PLACE_GAP as lg, powerLine as lh, WorkGroup as li, phaseLabels as ll, overlayOpen as lm, manyStartLabel as ln, savedChainLabel as lo, joinPeerCode as lp, newRequestId as lr, CONTINUE_TITLE as ls, ChainPanels as lt, clearUpdateRestart as lu, SettingTextRow as lv, useExperiments as lx, FORGET_TITLE as ly, autoMode as m, trapTab as m_, agentSwapLine as ma, trashStray as mb, summaryLine as mc, loadUserPresets as md, pasteJoinBody as mf, SKY_MARGIN as mg, Bird as mh, TakeoffDialog as mi, sbShare as ml, sameCombo as mm, batchTasks as mn, chainRunFor as mo, mirrorStatusText as mp, tookWords as mr, oneLine$1 as ms, useChainEntry as mt, runFailText as mu, SettingsCtx as mv, memoryConfirmDeps as mx, dropGroupBody as my, SkyDrawer as n, spotNear as n_, DESCRIBE_CAP_MS as na, dismissTeardown as nb, ledgerRowFacts as nc, useOneCount as nd, fmtCountdown as nf, NOTE_MAX as ng, capsHeadline as nh, runBody as ni, lastMergeCell as nl, comboLabel as nm, KEEP_AS_IDEA as nn, StopPalette as no, exportDoneText as np, computerWords as nr, SCHEMA_KEY as ns, shelfPlanFor as nt, isPeerRow as nu, templatesNow as nv, findPlan as nx, usePeerLinks as ny, tinted as o, zoomAt as o_, PLAN_FOLDER_NONE as oa, emptyHeld as ob, needsPersonText as oc, useAskPopup as od, joinableCandidates as of, PALETTE_MAX as og, moveWithAsk as oh, useWaiting as oi, paceTone as ol, hasOverrides as om, registerLandingHost as on, LaneRoutePicker as oo, inviteOpensText as op, legRowTitle as or, scopeChip as os, stopToOpen as ot, theirsLine as ou, SettingChoiceRow as ov, viewPopoutSupported as ox, useTraffic as oy, anchoredZonePath as p, ModalPortal as p_, agentSignedOutLine as pa, saveKeptWork as pb, splitDismissed as pc, PRESETS_CHANGED as pd, memberUpdateChips as pf, SKY_GAP as pg, useCancelAsk as ph, StopCatalogBody as pi, sbNoteMeta as pl, restoreKeyOverrides as pm, useRoom as pn, buildingRoute as po, listenText as pp, stampEntry as pr, handoffCreateBody as ps, runWireIntent as pt, restartLanded as pu, SettingField as pv, normAnswer as px, ageText$2 as py, atFit as q, useMenuTrigger as q_, sessionsInRepo as qa, openSettings as qb, fmtDate as qc, MAKE_REACHABLE_TEXT as qd, farSafetyLine as qf, pickThisSession as qg, INTAKE_W as qh, insertSaved as qi, hasSyncedAgentStep as ql, AgentLogo as qm, HomeRowWait as qn, openFolderPicker as qo, openHome as qp, CONCURRENCY_MAX as qr, cleanupModeOf as qs, removableBox as qt, saveProduction as qu, useConfig as qv, require_react_dom as qx, instances$2 as qy, folderErrorText as r, tidySkyLayout as r_, DESCRIBE_MAX_CHARS as ra, dropKeptGroup as rb, logLine as rc, openAsk as rd, formatCode as rf, NOTE_MIN as rg, credChips as rh, summarySentence as ri, liveFacts as rl, comboProblem as rm, newSessionSubmit as rn, kindName as ro, exportErrorText as rp, confirmButton as rr, SEARCH_LIMIT as rs, StopDialog as rt, mineLine as ru, templatesTarget as rv, openBehaviors as rx, useProviderCaps as ry, CoachTour as s, OverflowMenu as s_, START_LABEL as sa, endLeftRunning as sb, nextPassText as sc, useProseQuestions as sd, joinedToast as sf, PALETTE_MIN as sg, peerHeadline as sh, AutomationSwitch as si, paceWords as sl, keyOverridesSnapshot as sm, MANY_PURPOSE as sn, catalogMatch as so, isCutOffInvite as sp, mergeEntries as sr, withBrowserValues as ss, withSteps as st, withdrawPeerSession as su, SettingNumberRow as sv, experimentOn as sx, useUsage as sy, DrawerBandTab as t, skyLineTitles as t_, accountSetter as ta, discardKeptWork as tb, kindLabel$1 as tc, useLiveCards as td, candidateNote as tf, NOTE_H as tg, autoTaskText as th, oneForAllLane as ti, itemTitle as tl, chordShadowedBy as tm, undoAt as tn, useClickOrDouble as to, disableConfirmText as tp, askingWords as tr, searchIndex as ts, orderedPlans as tt, fetchPeerSessions as tu, templateScheduleLine as tv, windowKey as tx, useInstances as ty, openJoinFlock as u, Confirm as u_, agentMissingReason as ua, putBackHeld as ub, scanNote as uc, markCodemapSeen as ud, liveInvite as uf, QUICK_ADD_SIZE as ug, revealInSettings as uh, useAutosave as ui, projectsCsv as ul, resetAllOverrides as um, manyTitle as un, toggleShelf as uo, joinedText as up, placeWords$1 as ur, ageText$1 as us, SkyWires as ut, expectUpdateRestart as uu, savedAt as uv, inShell as ux, KIND_LABEL$2 as uy, classifyPath as v, DEFAULT_SESSION as v_, describeBlockReason as va, findByRef as vb, micDiagnostics as vc, errText$4 as vd, readmittedLines as vf, assignSpots as vg, StopIcon as vh, WorksIn as vi, sentBackCsv as vl, subscribeKeymap as vm, useLineGuesses as vn, editorLabel as vo, rememberSas as vp, inOrder$1 as vr, usePastSession as vs, useTourHooks as vt, updateStateLine as vu, noteTouched as vv, apiRaw as vx, emptyAllBody as vy, guardPill as w, getIntakeDefault as w_, homeOrAbove as wa, useHub as wb, wakeSwitchLabel as wc, checkLabel as wd, rolloutRowText as wf, closeSkyWindows as wg, birdPerch as wh, NEW_PURPOSE as wi, workBasisNote as wl, openDoor as wm, markDone as wn, groundedShown as wo, UsageHistoryBody as wp, rowHead as wr, scheduledLine as ws, useChainMenu as wt, loadVoicePrefs as wu, platformKeys as wv, isShown$1 as wx, keptHead as wy, exemptSet as x, deleteFlight as x_, enterAction as xa, rawUrl as xb, onWakeStatus as xc, Connections as xd, removedToast$1 as xf, centerOn as xg, watchMotion as xh, BOX_HINT_LINES as xi, usageCsv as xl, doorLine as xm, tokenize as xn, groundedFlights as xo, shareClosed as xp, IDEAS_PATH as xr, scheduleFromText as xs, stopTileBoxes as xt, DEFAULT_VOICE_CFG as xu, openerBehind as xv, PICKED_STARTS_ON as xx, forgetAllBody as xy, currentBreaches as y, attachGrounded as y_, effectiveProfileId as ya, hasThumb as yb, talkHotkey as yc, useAct as yd, removalLines as yf, boundsOf as yg, prefersReducedMotion as yh, nameClashText as yi, stackPieces as yl, addsText as ym, FlagChips as yn, editorTitle as yo, roleText as yp, openRoutes as yr, defaultSchedule as ys, groupByDevice as yt, vLabel as yu, Picker as yv, instApi as yx, emptyAllLabel as yy, zoneAddTell as z, tackOn as z_, prNeedsGithubReason as za, useOutbox as zb, SPLIT_LABEL as zc, GATE_ON_NOTE as zd, FAR_TURN_ON_BODY as zf, linePerched as zg, FULL_DETAIL_LODS as zh, routeSaysShown as zi, OVERVIEW_EMPTY_ACTION as zl, resetWord as zm, learnRouter as zn, triggerHeadFor as zo, HOME_WINDOW as zp, SKIP_PERMS_LABEL as zr, AUTO_TIDY_CHIP as zs, gestureFor as zt, wakeName as zu, refreshExtensions as zv, splitPath as zx, toClose as zy };

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { TIDY_EMPTY, TIDY_INTRO } from "../components/tidy/tidyModel";
 import VIEW from "../components/tidy/TidyView.tsx?raw";
 import CSS from "../components/tidy/TidyView.css?raw";
+import DC_CSS from "../components/decisions/Decisions.css?raw";
 
 describe("Left over's first look", () => {
   it("says what the page is and what its two buttons do, in words a newcomer has", () => {
@@ -37,6 +38,10 @@ describe("Left over's first look", () => {
   it("has no empty cell before every row, and no text against the window's edge", () => {
     expect(CSS).toMatch(/\.tidy-tick-none \{\s*display: none;/);
     expect(CSS).toMatch(/\.tidy-row \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) auto;/);
-    expect(CSS).toMatch(/body\.needs-you-rail #decisions-view > \.tidy-body \{\s*padding-left: var\(--sp-5, 12px\);/);
+    // The rail's edge drops the view's padding on the waiting tab only
+    // (Decisions.css), so Left over needs no padding of its own.
+    expect(CSS).not.toContain("needs-you-rail");
+    expect(DC_CSS).toMatch(/body\.needs-you-rail #decisions-view\[data-tab="waiting"\] \{\s*padding-left: 0;/);
+    expect(DC_CSS).not.toMatch(/body\.needs-you-rail #decisions-view \{/);
   });
 });

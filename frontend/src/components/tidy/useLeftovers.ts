@@ -39,6 +39,15 @@ async function fetchFresh(): Promise<LeftoverList> {
   return r && Array.isArray(r.items) ? r : EMPTY;
 }
 
+/** A folder was just put away here (a Delete: lib/sessionActions): read the
+ * list now and again as the move behind the server's answer lands, so Left
+ * over shows it at once, not at the next minute's poll (the Delete toast
+ * says it is there and opens the tab). */
+export function leftoversChanged(): void {
+  void refreshLeftovers().catch(() => undefined);
+  for (const ms of [800, 4000]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
+}
+
 /** Try a failed cleanup again (POST /api/teardowns/{id}/retry). The server
  * answers at once and works behind the answer: the list is read again a
  * moment later, and again after its retries would have run out. */

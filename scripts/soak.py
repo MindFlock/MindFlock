@@ -704,7 +704,8 @@ def soak_stub(python: str, roles: str, markers: str, tmux: str, gitconfig: str) 
     from mfpreview import stub_agent
 
     src = stub_agent.render(python, roles, markers, tmux, gitconfig)
-    init_old = "    busy_until = 0.0\n    last_marker = 0.0\n"
+    # The start of main()'s loop state (the stub sets more lines above it).
+    init_old = "    last_marker = 0.0\n"
     paint_old = (
         "            screen(mode, title, role, extra, t0, tokens, typed, step)\n"
     )

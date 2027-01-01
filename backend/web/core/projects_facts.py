@@ -21,7 +21,9 @@ A *session fact* is one dict per session in a project::
 reach: True (it runs), False (it runs nowhere), None (not set up / unknown).
 
 The state words are checked in a fixed order and the first that applies
-wins (§3): done, you, other, track, stuck. Stuck always means nobody's move.
+wins (§3): done, you, other, track, stuck. Stuck always means nobody's move,
+after work went and stopped: a finish line agreed with nothing moved since
+waits on you to send a session on it.
 """
 
 from __future__ import annotations
@@ -365,11 +367,13 @@ def project_state(
     facts: List[dict],
     now: float,
     had_work: Optional[bool] = None,
+    agreed_at: float = 0.0,
 ) -> dict:
     """The State shape: ``{word, since, whose_move, fact, why}`` where
     ``why`` names the case for the words module (label and reason are
     worded by ``projects_words.state_words``). ``had_work``: whether any
-    session was ever on it (closed ones count; default: any fact)."""
+    session was ever on it (closed ones count; default: any fact).
+    ``agreed_at``: when the finish line was agreed (0: unknown)."""
     total = len(statements)
     all_true = total > 0 and all(s.get("state") == "true" for s in statements)
     if all_true and agreed:
@@ -499,6 +503,26 @@ def project_state(
             },
             "why": "start",
             "fact": fact("start", "No session is on it yet", 0.0, now),
+        }
+    if facts and not late and agreed_at and touched <= agreed_at:
+        # Agreed, and no open session has done anything since: agreeing tells
+        # no session to start, so nothing went and stopped. The person's move
+        # is to send one on it (a project once read red "Stuck" the moment
+        # its finish line was agreed). Closed sessions leave no fact to say
+        # when they last worked, so with none open it stays Stuck.
+        return {
+            "word": "you",
+            "since": agreed_at,
+            "whose_move": {
+                "who": "you",
+                "card": None,
+                "move": "send",
+                "asked_at": agreed_at,
+            },
+            "why": "agreed",
+            "fact": fact(
+                "agreed", "Nothing has moved since it was agreed", agreed_at, now
+            ),
         }
     # Work was going and stopped, with no move a person can name: Stuck.
     why = "late_deploy" if late else "nobody"

@@ -70,13 +70,13 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
     expect(toast.mock.calls[0][0]).toBe("Deleted here — its folder and branch were kept");
   });
 
-  it("a worktree session says they are being removed", async () => {
-    // Said at the click: the server removes them behind its answer.
+  it("a worktree session says where its folder went", async () => {
+    // Said at the click: the server moves it to Left over behind its answer.
     rows([{ title: "wt" }]);
     instApi.mockResolvedValue({});
     api.mockResolvedValue([]);
     await SA.deleteSession("wt", true);
-    expect(toast.mock.calls[0][0]).toBe("Deleted wt — removing its worktree and branch");
+    expect(toast.mock.calls[0][0]).toBe("Deleted wt: its folder is in Left over");
   });
 
   it("the toast words and the menu tooltip pick by in_place", () => {
@@ -84,7 +84,9 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
       "Deleted a — its folder and branch were kept · 1 worker session kept running"
     );
     expect(SA.deleteMenuTitle({ in_place: true })).toBe("Removes it from MindFlock; its folder and branch stay (asks first)");
-    expect(SA.deleteMenuTitle({})).toBe("Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)");
+    expect(SA.deleteMenuTitle({})).toBe("Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)");
+    // Another computer's session: its folder is in that computer's Left over.
+    expect(SA.deletedToastText("b", false, null, "", "mac-mini")).toBe("Deleted b: its folder is in Left over on mac-mini");
     expect(code("lib/sessionMenu.ts")).toContain("title: deleteMenuTitle(inst),");
   });
 });

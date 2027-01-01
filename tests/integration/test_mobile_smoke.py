@@ -398,8 +398,15 @@ def test_mobile_session_actions_sheet(server, chrome):
     # Round 5: the Delete strip says what is lost, like the desktop's.
     # Judge 10 daily 5: before its branch check answers it never promises the
     # branch goes; after, a branch with nothing to lose goes with the folder.
-    assert flow["strip"].startswith("Deletes the folder")
-    assert "including uncommitted changes" in flow["strip"]
+    # Since Left over, a Delete moves the folder there whole (the desktop's
+    # words), and only the session itself can't come back.
+    assert flow["strip"].startswith(
+        "Ends the session and moves its folder to Left over, uncommitted "
+        "changes and all; Put back there returns it."
+    )
+    assert flow["strip"].endswith(
+        "The session itself can't be brought back: use Close to keep it."
+    )
     assert flow["focusIsCancel"] is True
     assert flow["dialogs"] == 0
     assert not result["exceptions"], "uncaught JS exceptions: %r" % (

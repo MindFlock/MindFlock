@@ -99,16 +99,35 @@ def clamp():
     off = max(0, min(max(0, len(LINES) - view()), off))
 
 
+winch = False  # a resize not yet followed
+
+
 def on_winch(*_):
-    global cols, rows
+    # Only a flag. Drawing here could land inside the main loop's own draw:
+    # sys.stdout.write is not reentrant, and "RuntimeError: reentrant call
+    # inside <_io.BufferedWriter>" ended the app mid-test, its tmux session
+    # with it, and so the test's whole tmux server ("no server running").
+    # The wakeup fd below wakes the loop's select at once.
+    global winch
+    winch = True
+
+
+def follow_resize():
+    """The resize, in the main loop: whether the screen needs drawing."""
+    global cols, rows, winch
+    winch = False
     c, r = os.get_terminal_size()
     if MAX_ROWS and r > MAX_ROWS:
-        return  # ignored, like Claude Code past 2048 rows
+        return False  # ignored, like Claude Code past 2048 rows
     cols, rows = c, r
     clamp()
-    draw()
+    return True
 
 
+wake_r, wake_w = os.pipe()
+os.set_blocking(wake_r, False)
+os.set_blocking(wake_w, False)
+signal.set_wakeup_fd(wake_w)
 signal.signal(signal.SIGWINCH, on_winch)
 fd = sys.stdin.fileno()
 old = termios.tcgetattr(fd)
@@ -122,13 +141,17 @@ last_btn = None
 try:
     while True:
         try:
-            r, _, _ = select.select([fd], [], [], 1.0)
+            r, _, _ = select.select([fd, wake_r], [], [], 1.0)
         except InterruptedError:
             continue
-        if not r:
-            continue
-        buf += os.read(fd, 65536)
-        moved = False
+        if wake_r in r:
+            try:
+                os.read(wake_r, 4096)
+            except BlockingIOError:
+                pass
+        moved = follow_resize() if winch else False
+        if fd in r:
+            buf += os.read(fd, 65536)
         while b"+" in buf:
             buf = buf.replace(b"+", b"", 1)
             LINES.append(f"line {len(LINES)}: fresh needle")

@@ -49,7 +49,9 @@ ROUTE_NAME = "Start right"
 
 #: How long an opened interview (or the notes waiting for Yes) waits for the
 #: person before the work starts by itself with what it has.
-INTERVIEW_WAIT_S = 120.0
+# MINDFLOCK_INTERVIEW_WAIT_S: a journey test's shorter wait (the e2e run
+# waited the two minutes out in real time); unset, two minutes.
+INTERVIEW_WAIT_S = float(os.environ.get("MINDFLOCK_INTERVIEW_WAIT_S") or 120.0)
 
 #: The page the route's last stop writes in the session's worktree
 #: (``.mindflock_*`` is ignored by git and allowed by every fence).

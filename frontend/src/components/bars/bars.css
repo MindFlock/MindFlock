@@ -83,6 +83,23 @@
 .mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"]::-webkit-scrollbar {
   display: none;
 }
+/* Folded all it can: "Not done yet" says "Not done" (its tooltip says the
+   rest), so at 390 px it fits with its count. */
+.mf-bar--lower[data-fold-all] #lb-notdone .lb-yet {
+  display: none;
+}
+/* Still more past an edge (useZoneEdges sets data-more): that edge fades,
+   as the dialog tabs' row does (Modal.css .dlg-tabs). A mask reads only
+   alpha: "black" is opaque, no colour is painted. */
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"][data-more="end"] {
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"][data-more="start"] {
+  mask-image: linear-gradient(to left, black calc(100% - 32px), transparent);
+}
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"][data-more="both"] {
+  mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent);
+}
 
 /* The right zone ends the bar; the upper bar's center takes the room
    between its two sides (the top box sits there). */

@@ -179,6 +179,9 @@ describe("started", () => {
   it("words its wait", () => {
     expect(SR.startsInWords(540)).toBe("starts by itself in 9 min");
     expect(SR.startsInWords(40)).toBe("starts by itself in 40 s");
+    // The interview's own wait (start_right.INTERVIEW_WAIT_S, 120 s): the
+    // journey runs on a shorter one, so the words for it are held here.
+    expect(SR.startsInWords(120)).toBe("starts by itself in 2 min");
     expect(SR.startsInWords(0)).toBe("starting now");
   });
 });

@@ -283,10 +283,15 @@ var MindFlockProjects = (function () {
     b.addEventListener("click", function () { openProject(r.id); });
     return wrap;
   }
+  // The offer's first words, the desktop's (FirstSort.tsx offerHead): one
+  // session is a piece of work of its own, never "These 1 sessions".
+  function offerHead(n) {
+    return n === 1 ? "This session looks like a piece of work of its own:" : "These " + n + " sessions look like one piece of work:";
+  }
   function offerCard(o, rows) {
     var c = el("div", "v1-pj-offer");
     var n = (o.sessions || []).length;
-    c.appendChild(el("p", "v1-pj-offer-head", "These " + n + " sessions look like one piece of work: " + o.name));
+    c.appendChild(el("p", "v1-pj-offer-head", offerHead(n) + " " + o.name));
     if (o.why) c.appendChild(el("p", "v1-pj-quiet", o.why));
     var acts = el("div", "v1-pj-acts");
     acts.appendChild(btn("v1-pj-btn v1-pj-primary", "Make it a project", function () {
@@ -404,9 +409,11 @@ var MindFlockProjects = (function () {
       var foot = ((p.lede && p.lede.foot) || "").split(" \u00b7 ").filter(function (x) { return x.indexOf("as of") === 0; })[0] || "";
       if (foot) box.appendChild(el("p", "v1-pj-quiet", foot.charAt(0).toUpperCase() + foot.slice(1) + "."));
     } else if (p.estimate && p.estimate.text) box.appendChild(estLine(p.estimate));
-    if (p.limit) box.appendChild(limitLine(p));
-
+    // What is in the way and its one action first; the setting for how far
+    // the routes go after (above them, on a phone, it pushed the action
+    // below the fold).
     box.appendChild(threeBoxes(p));
+    if (p.limit) box.appendChild(limitLine(p));
     box.appendChild(finishLine(p));
     box.appendChild(workList(p));
   }
@@ -679,7 +686,7 @@ var MindFlockProjects = (function () {
     open: openProject, opened: function () { return P.open; },
     take: function (body) { P.list = body; },
     // For tests (verify/ and tests/unit): the pure parts.
-    countWords: countWords, ifNoAnswer: ifNoAnswer, wayAct: wayAct, ageWords: ageWords, andList: andList, draftFrom: draftFrom, toneOf: toneOf, proofText: proofText,
+    countWords: countWords, ifNoAnswer: ifNoAnswer, wayAct: wayAct, ageWords: ageWords, andList: andList, draftFrom: draftFrom, toneOf: toneOf, proofText: proofText, offerHead: offerHead,
   };
 })();
 

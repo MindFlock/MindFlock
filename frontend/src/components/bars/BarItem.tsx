@@ -392,6 +392,33 @@ function useMiddleHolder(drawn: readonly BarItemSpec[]): string | null {
 }
 
 /** One of the three bars, drawn from the registry. */
+/** The middle zone, all folds taken and still too narrow, scrolls
+ * (bars.css): the edge with more past it fades (data-more, as the dialog
+ * tabs' row does: ui/DialogTabs), so a cut label reads as "scroll", not
+ * clipped ("e yet 9" at 390 px). `key`: what is drawn, measured again when
+ * it changes. */
+export function useZoneEdges(ref: RefObject<HTMLElement | null>, key: string): void {
+  useEffect(() => {
+    const zone = ref.current?.querySelector<HTMLElement>('.mf-bar-zone[data-zone="middle"]');
+    if (!zone) return;
+    const edges = () => {
+      const less = zone.scrollLeft > 1;
+      const more = zone.scrollLeft + zone.clientWidth < zone.scrollWidth - 1;
+      const v = less && more ? "both" : more ? "end" : less ? "start" : "";
+      if ((zone.dataset.more || "") !== v) zone.dataset.more = v;
+    };
+    edges();
+    zone.addEventListener("scroll", edges, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(edges);
+    ro?.observe(zone);
+    for (const c of Array.from(zone.children)) ro?.observe(c);
+    return () => {
+      zone.removeEventListener("scroll", edges);
+      ro?.disconnect();
+    };
+  }, [ref, key]);
+}
+
 export function Bar({ name, ctx, className, children }: BarProps) {
   const ref = useRef<HTMLDivElement>(null);
   const pref = useBarsPref();
@@ -400,6 +427,7 @@ export function Bar({ name, ctx, className, children }: BarProps) {
   const steps = foldSteps(drawn);
   const level = foldLevel(steps, useFoldTaken(ref, steps.length, drawn.map((it) => it.id).join(" ") + "|" + (holder || "")));
   const { targetProps, menu } = useBarMenu(name);
+  useZoneEdges(ref, drawn.map((it) => it.id).join(" ") + "|" + level + "|" + (holder || ""));
 
   return (
     <div

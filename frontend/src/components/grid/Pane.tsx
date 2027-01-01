@@ -16,6 +16,7 @@ import { refreshInstances, useAuthProfiles, useConfig, useMemory } from "../../s
 import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "../../lib/sessionMemory";
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
+import { GENERAL_SLOT, GENERAL_TIP } from "../../lib/placeGuess";
 import { nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
 import { cleanupMissing, instances, liveWorkersOf, popOutSession, selectSession, setTeamCloseAsk } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
@@ -392,7 +393,7 @@ function PaneImpl({
   const deviceName = inst.device ? inst.device_label || inst.device : "";
   const nameTip =
     (displayName !== title ? title + "  ·  " : "") +
-    (inst.branch || title) +
+    (inst.general ? GENERAL_TIP : inst.branch || title) +
     (deviceName ? "  ·  on " + deviceName : "");
   // The kind tag ("(tix) ") rides in its own span: a narrow head drops it
   // (Pane.css) so the few characters that fit are the name, not the tag.
@@ -1122,7 +1123,7 @@ function PaneImpl({
   const menuHead = {
     logo: <AgentLogo agent={inst.provider || inst.program || ""} size={16} decorative />,
     title: displayName,
-    sub: [inst.general ? "General" : displayBranch(inst), agentName(inst.provider || inst.program || "")].filter(Boolean).join(" \u00b7 "),
+    sub: [inst.general ? GENERAL_SLOT : displayBranch(inst), agentName(inst.provider || inst.program || "")].filter(Boolean).join(" \u00b7 "),
   };
   // What makes the head's width change: the words↔icons fit re-measures
   // when this does (a text change re-measures on its own, headMeasureSig).
@@ -1415,7 +1416,7 @@ function PaneImpl({
       <PaneHead
         title={titleText}
         nameTip={nameTip}
-        branch={inst.general ? "General" : displayBranch(inst)}
+        branch={inst.general ? GENERAL_SLOT : displayBranch(inst)}
         chips={<PaneChips inst={inst} me={me} device={deviceName} />}
         tabs={items.tabs.map((id) => tabDefs[id])}
         active={tab}

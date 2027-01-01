@@ -46,6 +46,9 @@ var MindFlockComputers = (function () {
   var CALM_LEAD = "All fine. Nothing to do.";
   var STAYS_HERE = "Stays on this computer \u00b7 you pinned it";
   var NEVER_MOVE = "Never move this one";
+  // Its line while off: what the pin does, in a person's words (not "the
+  // ladder", the server's name for the steps that free memory).
+  var NEVER_MOVE_OFF = "Keeps it on this computer, even when memory runs low";
 
   // ---- pure rules (tests/unit/test_mobile_computers.py runs these in node) --
   function str(v) { return v == null ? "" : String(v); }
@@ -73,9 +76,14 @@ var MindFlockComputers = (function () {
     var self = resp && resp.self ? str(resp.self.device) : "";
     return ((resp && resp.devices) || []).filter(function (d) { return isLinked(d) && str(d.device) !== self; });
   }
+  // A computer's name as the desktop says it (lib/hostName shortHost):
+  // without a Mac's ".local", so one computer has one name on the phone too.
+  function shortHost(name) {
+    return str(name).replace(/\.local$/i, "");
+  }
   function selfName(resp) {
     var s = resp && resp.self;
-    return str(s && (s.host || s.device)).trim() || "This computer";
+    return shortHost(str(s && (s.host || s.device)).trim()) || "This computer";
   }
   // A device's name as the desktop says it (lib/devices deviceLabel).
   function deviceLabel(d, all, selfHost) {
@@ -134,8 +142,8 @@ var MindFlockComputers = (function () {
       var avail = num(fresh && fresh.headroom && fresh.headroom.memory && fresh.headroom.memory.available_mb);
       var connected = d ? !!d.connected : !!(p && p.ok && !p.stale && !p.offline_since);
       var t = targets && targets[key];
-      var name = str(fresh && fresh.label).trim() || str(p && p.report && p.report.label).trim() ||
-        (d && all ? deviceLabel(d, all, selfHost) : "") || str(p && p.host) || key;
+      var name = shortHost(str(fresh && fresh.label).trim() || str(p && p.report && p.report.label).trim() ||
+        (d && all ? deviceLabel(d, all, selfHost) : "") || str(p && p.host) || key);
       return {
         key: key,
         name: name,
@@ -380,7 +388,7 @@ var MindFlockComputers = (function () {
   var C = {
     hooks: {}, mounted: false, answerOnly: null,
     devices: null, devicesOk: true, placement: null, targets: null, reading: null, readAt: 0, reading$: false,
-    moves: null, decide: {}, lines: {}, sheet: null, els: null, chipSig: "", moveMany: false,
+    moves: null, decide: {}, lines: {}, watch: {}, sheet: null, els: null, chipSig: "", moveMany: false,
   };
   function hook(name) { var f = C.hooks[name]; return typeof f === "function" ? f : function () {}; }
   function B() { return W && W.MindFlockBridge; }
@@ -791,7 +799,7 @@ var MindFlockComputers = (function () {
       }, { off: pinned || !!t.why, detail: t.key === to ? "at its next pause" : t.room }));
     });
     if (one && inst && isLocal(inst))
-      list.appendChild(row(NEVER_MOVE, pinned ? "on: it stays on this computer. Tap to unpin" : "the ladder and Move to leave it here", function () {
+      list.appendChild(row(NEVER_MOVE, pinned ? "on: it stays on this computer. Tap to unpin" : NEVER_MOVE_OFF, function () {
         setNeverMove(titles[0], !pinned);
         close();
       }, { detail: pinned ? "on" : "off" }));
@@ -808,6 +816,9 @@ var MindFlockComputers = (function () {
     if (!inst || !isLocal(inst) || pinnedOf(inst)) return;
     var l = { title: title, device: device, to: label || device, stage: "waiting", at: Date.now() };
     C.lines[title] = l;
+    // One session moved (not the selection bar's several): followed until
+    // its move ends, each new step said (watch).
+    if (!C.moveMany) C.watch[title] = { to: label || device, said: "", stage: "" };
     call("POST", "/api/instances/" + enc(title) + "/move-to", { device: device, label: label || device, from: "phone" }).then(function (res) {
       if (C.lines[title] !== l) return;
       if (res.status >= 200 && res.status < 300) {
@@ -818,7 +829,31 @@ var MindFlockComputers = (function () {
         l.stage = "failed";
         l.error = shortWhy(res.status === 0 ? "it could not be reached" : dropName(str(res.j.error || res.j.detail || res.j.message), title));
       }
+      watch();
       hook("changed")();
+    });
+  }
+  // A move this phone asked for, followed: its row's line shows only in the
+  // list, and the server may fail it after the request was taken (the phone
+  // walk: picked from inside the session, "mac-mini's MindFlock cannot
+  // receive files yet" and nothing on screen). Each new step is said once
+  // through the page's status line (hook say), wherever the person is.
+  // watchStep is one step: w the following ({to, said, stage}), line the
+  // row's line now (lineOf; null once the move is over), here whether the
+  // session is still on this computer. {say, fail, done}.
+  function watchStep(w, line, here) {
+    if (!line) return { say: !here && w.stage === "moving" ? "Moved to " + w.to + "." : "", fail: false, done: true };
+    var words = moveWords(line);
+    return { say: words && words !== w.said ? words : "", fail: line.stage === "failed", done: line.stage === "failed" };
+  }
+  // After each list read (mobile.js poll) and the request's own answer.
+  function watch() {
+    Object.keys(C.watch).forEach(function (t) {
+      var w = C.watch[t], inst = hook("inst")(t), line = lineNow(t);
+      var step = watchStep(w, line, !!inst && isLocal(inst));
+      if (line) w.stage = line.stage;
+      if (step.say) { w.said = step.say; hook("say")(step.say, step.fail); }
+      if (step.done) delete C.watch[t];
     });
   }
   function cancelMove(title) {
@@ -893,7 +928,7 @@ var MindFlockComputers = (function () {
 
   return {
     mount: mount, refresh: refresh, openList: openList, openMove: openMove, moveRow: moveRow,
-    lineFor: lineFor, failedFor: failedFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
+    lineFor: lineFor, failedFor: failedFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close, watch: watch,
     isOpen: function () { return !!C.sheet; },
     // Your other computers as last read ([{device, host}]), for Dispatch's
     // "move flaky-ci to mac-mini" (mobile-dispatch.js verbOnName).
@@ -906,7 +941,7 @@ var MindFlockComputers = (function () {
     otherLineParts: otherLineParts, thisLineParts: thisLineParts, diskOf: diskOf, fmtMb: fmtMb,
     shortNow: shortNow, thisWord: thisWord, meters: meters, leadOf: leadOf, otherLead: otherLead, nextMove: nextMove,
     hardReason: hardReason, targetsFor: targetsFor, staysHereNote: staysHereNote, isLocal: isLocal, atPause: atPause,
-    moveWords: moveWords, moveOf: moveOf, chipOf: chipOf, moveManySplit: moveManySplit, lineOf: lineOf, CALM_LEAD: CALM_LEAD,
+    moveWords: moveWords, moveOf: moveOf, chipOf: chipOf, moveManySplit: moveManySplit, lineOf: lineOf, watchStep: watchStep, CALM_LEAD: CALM_LEAD,
   };
 })();
 

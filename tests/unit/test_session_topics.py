@@ -530,11 +530,17 @@ def test_a_burst_of_sends_writes_the_store_once_now_and_once_after(monkeypatch):
     real = fsutil.atomic_write_json
 
     def counted(path, obj, **kw):
+        # Counted once it is on disk: counted before, the wait below could
+        # end while the timer's write was still under way, and the file read
+        # then held only the first write (seen once on a slow Linux runner).
+        out = real(path, obj, **kw)
         writes.append(path)
-        return real(path, obj, **kw)
+        return out
 
     monkeypatch.setattr(fsutil, "atomic_write_json", counted)
-    monkeypatch.setattr(st, "SAVE_EVERY_S", 0.4)
+    # Room for the first write and the burst inside one turn: at 0.4 s a
+    # slow disk's first write (an fsync) left the timer due mid-burst.
+    monkeypatch.setattr(st, "SAVE_EVERY_S", 1.5)
     st._LAST_WRITE[0] = float("-inf")
     for i in range(30):
         st.update(
@@ -542,7 +548,7 @@ def test_a_burst_of_sends_writes_the_store_once_now_and_once_after(monkeypatch):
             lambda r, i=i: st.note_prompt(r, "token%d refresh" % i, time.time()),
         )
     assert len(writes) == 1  # the first, at once; the rest wait their turn
-    until = time.time() + 5
+    until = time.time() + st.SAVE_EVERY_S + 5
     while len(writes) < 2 and time.time() < until:
         time.sleep(0.05)
     assert len(writes) == 2

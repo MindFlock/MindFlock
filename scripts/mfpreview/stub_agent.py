@@ -29,6 +29,10 @@ exits 1 so the session goes offline. The stub also answers what the server
 asks a CLI out of band (``--version``, ``agents``, ``-p``) at once, and it is
 interactive enough to look alive: any key on a question, or a typed line +
 Enter on the prompt, turns it "working" for a few seconds, then idle again.
+Launched with a prompt (``claude [flags] "<prompt>"``, as a session with a
+first prompt starts), it shows that prompt first and works on it a few
+seconds before it settles idle, unless its role names a screen, so a walk
+through the preview sees its first prompt go in.
 It turns bracketed paste on, as Claude Code does, so a multi-line prompt the
 server pastes is ONE prompt, never a submit per line.
 Its prompt box echoes what you type (Ctrl+U clears it) and shows a dim
@@ -67,6 +71,30 @@ if args and args[0] in SUBCOMMANDS:
 if "-p" in args or "--print" in args:
     print("(preview stub) no model is called in the MindFlock preview.")
     sys.exit(0)
+
+#: Flags of claude's that take a value: the word after one is not the prompt.
+VALUE_FLAGS = ("--session-id", "--resume", "-r", "--mcp-config", "--settings",
+               "--model", "--permission-mode", "--append-system-prompt",
+               "--system-prompt", "--add-dir", "--agents", "--allowedTools",
+               "--disallowedTools", "--fallback-model", "--output-format",
+               "--input-format", "--setting-sources", "--plugin-dir")
+
+
+def launch_prompt(argv):
+    # The prompt claude was launched with (claude [flags] "<prompt>", as the
+    # launcher starts a session with a first prompt), or "".
+    words, skip = [], False
+    for a in argv:
+        if skip:
+            skip = False
+        elif a.startswith("-"):
+            skip = a in VALUE_FLAGS
+        else:
+            words.append(a)
+    return words[-1].strip() if words else ""
+
+
+ASKED = launch_prompt(args)
 
 
 def session_name():
@@ -177,7 +205,7 @@ def quote(text):
 
 def transcript(role, extra):
     out = []
-    prompt = role.get("prompt")
+    prompt = role.get("prompt") or ASKED
     if prompt:
         out += ["> " + prompt, ""]
     for line in (role.get("lines") or []) + extra:
@@ -356,6 +384,9 @@ def main():
         saved = None
     mode = role.get("screen") or "idle"
     extra, typed = [], ""
+    # Launched with a prompt and given no screen of its own: it works on that
+    # prompt a few seconds, as an agent would, then settles idle.
+    took_prompt = bool(ASKED) and "screen" not in role
     # Bracketed paste, as Claude Code turns it on: a multi-line prompt the
     # server pastes (``paste-buffer -p``) arrives as ONE paste, its newlines
     # part of the box, not a submit per line (core.agent_sessions).
@@ -365,6 +396,8 @@ def main():
         sys.stdout.flush()
     t0, tokens, step = time.time(), 120, 0
     busy_until = 0.0
+    if took_prompt:
+        mode, busy_until = "working", t0 + 6
     last_marker = 0.0
     last_roles = 0.0
     shown = None

@@ -82,7 +82,7 @@ export function DeleteConfirm({ titles, rows, title, verb, extra, initialFocus, 
  * hidden), for any number of sessions on any computer:
  *
  *   Delete 12 sessions?
- *   Deletes their folders and branches, including uncommitted changes. …
+ *   Ends these sessions and moves their folders to Left over, uncommitted…
  *   These would lose something:
  *     api-auth: 3 files nobody committed
  *     docs-search: its agent is mid-turn

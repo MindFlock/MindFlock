@@ -2588,6 +2588,7 @@
         // the server has answered (withoutEnding).
         instances = withoutEnding(list.filter(function (i) { return !i.locked; }));
         voiceDialogRows(instances);
+        computersOnPoll();
         // Re-render when the title set OR any attention state changes, so
         // markers move without a session being added/removed.
         var sig = instances.map(function (i) {
@@ -6043,11 +6044,12 @@
     del.addEventListener("click", function () {
       if (actBusy) return;
       // Asked and answered: from here it is Close's road — the row goes at
-      // the tap, the folder and branch are removed behind the answer.
+      // the tap, the folder moves to Left over behind the answer (the
+      // desktop's deletedToastText; Left over is on the desktop page).
       var name = nameOf(title);
       var dropBranch = !!(risk && tick.checked);
       beginEnd(title);
-      flashStatus("Deleted " + name + (onlyLoose(risk) ? " \u2014 " + looseKept(risk.commits) : risk && !dropBranch ? " \u2014 its branch stays (" + nowhereElse(risk.commits) + ")" : " — removing its worktree and branch"));
+      flashStatus("Deleted " + name + ": its folder is in Left over" + (onlyLoose(risk) ? "; " + looseKept(risk.commits) : risk && !dropBranch ? "; its branch stays (" + nowhereElse(risk.commits) + ")" : ""));
       postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})
         .then(function (j) {
           var kept = keptRunningText(j);
@@ -6072,7 +6074,11 @@
     btn.parentNode.replaceChild(strip, btn);
     cancel.focus();
   }
-  var DELETE_CHECKING = "Deletes the folder, including uncommitted changes. Its branch goes too, unless it has commits that are not merged or pushed. This can't be undone \u2014 use Close to keep it.";
+  // The desktop's lib/sessionActions MOVES_ONE / GONE_ONE: a Delete moves
+  // the folder whole to Left over; the session is what can't come back.
+  var DELETE_MOVES = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
+  var DELETE_GONE = "The session itself can't be brought back: use Close to keep it.";
+  var DELETE_CHECKING = DELETE_MOVES + " Its branch goes too, unless it has commits that are not merged or pushed. " + DELETE_GONE;
   // "2 commits are nowhere else" (the desktop's lib/deleteCheck nowhereElse).
   function nowhereElse(n) {
     if (!(n > 0)) return "its commits may be nowhere else";
@@ -6084,10 +6090,10 @@
   function looseKept(n) { return n + (n === 1 ? " commit" : " commits") + " made off its branch " + (n === 1 ? "is kept on a branch of its own" : "are kept on a branch of their own"); }
   // The strip's words once the check is back (the desktop's deleteConfirmText).
   function deleteStripText(r) {
-    if (!r) return "Deletes the folder and branch, including uncommitted changes. This can't be undone \u2014 use Close to keep it.";
-    if (onlyLoose(r)) return "Deletes the folder and branch, including uncommitted changes. " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". This can't be undone \u2014 use Close to keep it.";
+    if (!r) return DELETE_MOVES + " Its branch goes too. " + DELETE_GONE;
+    if (onlyLoose(r)) return DELETE_MOVES + " " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". " + DELETE_GONE;
     var has = r.commits > 0 ? "has " + r.commits + (r.commits === 1 ? " commit that is" : " commits that are") + " not merged or pushed" : "may have commits that are not merged or pushed";
-    return "Deletes the folder, including uncommitted changes. Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. This can't be undone \u2014 use Close to keep it.";
+    return DELETE_MOVES + " Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. " + DELETE_GONE;
   }
 
   // --- recently closed ---
@@ -15005,6 +15011,10 @@
   }
 
   // --- the rows → asks -------------------------------------------------------
+  // A move this phone asked for: say its next step (mobile-computers.js).
+  function computersOnPoll() {
+    if (window.MindFlockComputers && window.MindFlockComputers.watch) window.MindFlockComputers.watch();
+  }
   function askOnPoll() {
     ask.polls++;
     ask.lastPollAt = Date.now();
@@ -19710,6 +19720,9 @@
           state: function (t) { return v1StateOf(t); },
           changed: function () { if (flock.state.screen === "home") flockHome(true); },
           leave: function (url) { flockLeaveTo(url); },
+          // A move this phone asked for, step by step (mobile-computers.js
+          // watch); a failure stays long enough to read its reason.
+          say: function (msg, fail) { flashStatus(msg, fail ? 8000 : 0); },
           answerOnly: v1AnswerOnly,
         });
       }
