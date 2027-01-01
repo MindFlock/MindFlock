@@ -1261,6 +1261,14 @@ def bring_back(entry: dict, srv=None, *, prepare: bool = True) -> bool:
         # 1.0: a folder that went is in the holding folder, whole: it comes
         # back by one rename, exactly as it was.
         _refuse_came_home(entry, path)
+        # A Delete still stopping the session would move it away again:
+        # wait for it first, before taking the lock (holding.put_back).
+        from backend.web.core import holding
+
+        try:
+            holding.after_its_delete(path)
+        except ValueError as exc:
+            raise BringBackError("Its folder can't be put back: %s." % exc) from exc
         with _lock:
             back = _put_back_held(entry, srv)
         if back is not None:

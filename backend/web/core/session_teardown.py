@@ -636,6 +636,7 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
                     record.title,
                     ", ".join(named),
                 )
+    moved_first = None  # (device, inode) of the folder step 1 put away
     if removable and _managed(wt, srv):
         # 1.0: Delete (and the /cleanup route's scrub) deletes nothing in
         # place. A folder under a root MindFlock manages is moved here,
@@ -653,6 +654,7 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
         )
         if err:
             raise RuntimeError("its folder %s stays: %s" % (wt, err))
+        moved_first = _identity(str((_held or {}).get("folder") or ""))
     try:
         if inst is not None:
             inst.Kill()
@@ -665,9 +667,18 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
         held = holding.find(wt)
         if held and not held.get("title"):
             holding.label(str(held["id"]), title=record.title)
-    if record.scrub and wt and not record.in_place and os.path.isdir(wt):
+    if (
+        record.scrub
+        and wt
+        and not record.in_place
+        and os.path.isdir(wt)
+        and not (moved_first and _identity(wt) == moved_first)
+    ):
         # The /cleanup route's scrub: whatever Kill left (a clone it does
-        # not own, one made meanwhile) is moved too, never deleted.
+        # not own, one made meanwhile) is moved too, never deleted. Not the
+        # very folder put away above, standing here again: the person put it
+        # back while Kill ran (a rename keeps its device and inode), and it
+        # is theirs now.
         from backend.web.core import holding
 
         holding.put(
@@ -676,6 +687,15 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
     # The dying agent's last Post hooks can recreate the feed file between
     # forget and Kill; and the zones go only with a folder that is gone.
     srv._red_zone_monitor.after_kill(record.title, wt, record.shared)
+
+
+def _identity(path: str) -> "tuple | None":
+    """``(device, inode)`` of the folder at ``path``, None when none is."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
 
 
 def _managed(wt: str, srv: Any) -> bool:

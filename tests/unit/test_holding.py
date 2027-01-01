@@ -855,3 +855,92 @@ def test_only_a_deleted_sessions_folder_waits(env, monkeypatch):
     _a_delete_running(monkeypatch, "w1")
     monkeypatch.setattr(holding, "DELETE_WAIT_S", 0.2)
     assert holding.put_back(rec["id"])[0] == path
+
+
+def _wipe_with_kill(monkeypatch, path, during_kill):
+    """session_teardown._wipe of a /cleanup Delete (scrub) of ``path``, with
+    ``during_kill()`` run while Kill runs."""
+    from backend.web.core import session_teardown as st
+
+    class _Inst:
+        def Kill(self):  # noqa: N802 — the engine's spelling
+            during_kill()
+
+    class _Zones:
+        def forget(self, *a, **kw):
+            pass
+
+        def after_kill(self, *a, **kw):
+            pass
+
+    class _Srv:
+        _red_zone_monitor = _Zones()
+
+        def _kill_agent_session(self, t):
+            pass
+
+    rec = st.Teardown(title="w1", worktree=path, wipe=True, scrub=True)
+    monkeypatch.setattr(st, "_instance_of", lambda r: _Inst())
+    monkeypatch.setattr(st, "_folder_users", lambda r: [])
+    monkeypatch.setattr(st, "_reopenable_elsewhere", lambda r: False)
+    st._wipe(rec, _Srv(), False)
+
+
+def test_the_deletes_last_step_leaves_a_folder_put_back_meanwhile(env, monkeypatch):
+    # The wait in Put back is one guard; the teardown's own last step is the
+    # other: it moves whatever is at the path, but never the very folder it
+    # put away and the person put back while Kill ran.
+    entry, path = closed(env, "w1")
+    write(os.path.join(path, "draft.txt"), "uncommitted\n")
+
+    def put_back_now():
+        holding.put_back(holding.find(path)["id"])
+
+    _wipe_with_kill(monkeypatch, path, put_back_now)
+    assert open(os.path.join(path, "draft.txt")).read() == "uncommitted\n"
+    assert holding.find(path) is None
+
+
+def test_the_deletes_last_step_still_moves_a_different_folder(env, monkeypatch):
+    entry, path = closed(env, "w1")
+
+    def something_new_there():
+        write(os.path.join(path, "stray.txt"), "made while Kill ran\n")
+
+    _wipe_with_kill(monkeypatch, path, something_new_there)
+    assert not os.path.exists(path)
+    # Two held from that path now: the Delete's and the stray one.
+    held = [r for r in holding.held() if r.get("path") == path]
+    assert len(held) == 2
+    assert [r for r in held if os.path.isfile(os.path.join(r["folder"], "stray.txt"))]
+
+
+def test_reopen_during_a_running_delete_waits_or_refuses(env, monkeypatch):
+    import threading
+
+    entry, path = closed(env, "w1")
+    write(os.path.join(path, "notes.txt"), "half a thought\n")
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="deleted")
+    assert rec and not err, err
+    done = _a_delete_running(monkeypatch, "w1")
+    monkeypatch.setattr(holding, "DELETE_WAIT_S", 0.2)
+    with pytest.raises(ft.BringBackError, match="still being deleted"):
+        ft.bring_back(entry, prepare=False)
+    assert holding.find(path) and not os.path.exists(path)  # nothing changed
+    # Once the Delete is done (within the wait), Reopen brings it back. It
+    # waits holding no lock of its own: the Delete's end takes the tidy
+    # lock here, and would wait out the Reopen if Reopen held it.
+    monkeypatch.setattr(holding, "DELETE_WAIT_S", 5.0)
+
+    def finish():
+        with ft._lock:
+            pass
+        done()
+
+    timer = threading.Timer(0.5, finish)
+    timer.start()
+    try:
+        assert ft.bring_back(entry, prepare=False) is True
+    finally:
+        timer.cancel()
+    assert open(os.path.join(path, "notes.txt")).read() == "half a thought\n"
