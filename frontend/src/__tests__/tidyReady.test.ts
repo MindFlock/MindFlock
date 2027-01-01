@@ -87,7 +87,7 @@ describe("folders put away", () => {
   });
 
   it("says who moved a folder, and where it is when no Trash can take it", () => {
-    expect(heldLine({ why: "You removed it from Left over" })).toBe("You removed it from Left over.");
+    expect(heldLine({ why: "You pressed Remove" })).toBe("You pressed Remove.");
     expect(heldLine({ why: "Its session was deleted", trash: true, trash_words: "" })).toBe(
       "Its session was deleted.",
     );

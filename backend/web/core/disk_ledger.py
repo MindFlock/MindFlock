@@ -136,6 +136,8 @@ LSOF_TIMEOUT_S = 20.0
 BLIND_WHY = "MindFlock can't see which programs are running on this computer"
 #: What a process whose own reading was cut or failed says of every folder
 #: (rule 5: a reading that was cut can't tell) — with its pid, name, why.
+#: :data:`CUT_WHY`'s end for an editor whose arguments ``ps`` couldn't read.
+K_NO_ARGS = "ps couldn't read which files it was opened on"
 CUT_WHY = "MindFlock can't tell whether process %d (%s) holds a file in it: %s"
 #: The open files read per process; one with more is read as cut.
 FDS_MAX = 4000
@@ -301,6 +303,22 @@ def _arg_paths(arg: str, cwd: str) -> List[str]:
     return out
 
 
+def _edits(rec: dict, arg_paths: List[str], argv0: str) -> None:
+    """An editor's argument paths are files it is editing (``edits``): it
+    read them and may have closed them, and it holds their unsaved text.
+    Any other program's argument is a name only (judge 19, B1). An editor
+    by its command name or by the name it was started as (a Mac's lsof
+    names a link's target: ``vi`` runs as vim): a program that only says
+    it is one keeps a folder, the safe side."""
+    from backend.web.core import session_reap
+
+    if arg_paths and (
+        session_reap.is_editor(str(rec.get("comm") or ""))
+        or session_reap.is_editor(argv0)
+    ):
+        rec.setdefault("edits", []).extend(arg_paths)
+
+
 def _ps_args(pids: Sequence[int]) -> Optional[Dict[int, str]]:
     """Each of ``pids``'s arguments as one line (``ps -o args``: joined by
     spaces), for a reader that has no ``/proc`` → None when ``ps`` can't be
@@ -401,8 +419,10 @@ class Procs:
     """The live processes of this user, as the paths they hold: working
     directory and open files (what makes a folder in use), plus the paths
     named in their arguments and environment (``refs``: who a folder
-    belongs to, never that it is in use — judge 19, B1). ``using(p)``
-    answers "why is ``p`` in use" in O(log n)."""
+    belongs to, never that it is in use — judge 19, B1), but an editor's
+    (``edits``): ``nano <folder>/notes.txt`` run from elsewhere reads the
+    file and closes it, and holds its unsaved text for that path.
+    ``using(p)`` answers "why is ``p`` in use" in O(log n)."""
 
     def __init__(
         self, procs: Optional[List[dict]] = None, locks: Optional[Set[int]] = None
@@ -424,6 +444,8 @@ class Procs:
                 keys.append((r, i, "file"))
             for r in p.get("refs") or ():
                 keys.append((r, i, "ref"))
+            for r in p.get("edits") or ():
+                keys.append((r, i, "edit"))
         keys.sort()
         self._keys = keys
         self._paths = [k[0] for k in keys]
@@ -525,10 +547,12 @@ class Procs:
                     )
             try:
                 with open(os.path.join(base, "cmdline"), "rb") as f:
-                    for a in f.read().split(b"\0"):
-                        rec["refs"] += _arg_paths(
-                            a.decode("utf-8", "replace"), rec["cwd"]
-                        )
+                    argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0")]
+                for n, a in enumerate(argv):
+                    got = _arg_paths(a, rec["cwd"])
+                    rec["refs"] += got
+                    if n:  # not the program's own path
+                        _edits(rec, got, argv[0])
             except OSError:
                 pass
             try:
@@ -557,8 +581,9 @@ class Procs:
         files; then one ``ps`` reads the same processes' arguments (the
         paths they name: whose a folder is, never that it is in use). The
         environment is not read here. MindFlock's own tmux server is left
-        out (:func:`own_servers`). No ``lsof``, a failure, a call past :data:`LSOF_TIMEOUT_S`,
-        or arguments that couldn't be read → ``blind``."""
+        out (:func:`own_servers`). No ``lsof``, a failure, or a call past
+        :data:`LSOF_TIMEOUT_S` → ``blind``. Arguments ``ps`` couldn't read
+        leave only a running editor unable to tell (:data:`K_NO_ARGS`)."""
         import shutil
         import subprocess
         import sys
@@ -641,13 +666,25 @@ class Procs:
             return _blind()
         args = _ps_args([r["pid"] for r in out])
         if args is None:
-            return _blind()
+            # Arguments only say whose a folder is, but an editor's name the
+            # files it edits: with no ps, only a running editor can't tell
+            # (the rest of lsof's reading stands).
+            from backend.web.core import session_reap
+
+            for r in out:
+                if session_reap.is_editor(r["comm"]) and not r.get("cut"):
+                    r["cut"] = K_NO_ARGS
+            args = {}
         for r in out:
             line = args.get(r["pid"])
             if line is None:
                 continue  # ended between the two readings
             r["argline"] = line
             r["refs"] += _arg_paths(line, r["cwd"])
+            # ps joins the arguments with spaces: the first word is the
+            # program (a path with a space in it reads as two words here).
+            first, _sp, rest = line.partition(" ")
+            _edits(r, _arg_paths(rest, r["cwd"]), first)
         if lsof is None:
             out = _without_own_servers(out)
         found = cls(out)
@@ -693,7 +730,8 @@ class Procs:
         # In use only by a process whose working folder or an open file is
         # in it (judge 19, B1): a path in an argument line is a name, not a
         # program running there (the tmux server's own line names the first
-        # session's folder for as long as any session lives).
+        # session's folder for as long as any session lives). An editor's
+        # arguments are the files it edits: they count.
         hs = self.holders(gc.norm(path), names=False) if path else []
         if not hs:
             # A process whose reading was cut (more open files than are
@@ -704,7 +742,11 @@ class Procs:
                 return CUT_WHY % (p["pid"], p.get("comm") or "?", p["cut"])
             return ""
         h = hs[0]
-        how = {"cwd": "is running in it", "file": "has a file in it open"}[h["via"]]
+        how = {
+            "cwd": "is running in it",
+            "file": "has a file in it open",
+            "edit": "is editing a file in it",
+        }[h["via"]]
         more = " (and %d more)" % (len(hs) - 1) if len(hs) > 1 else ""
         return "process %d (%s) %s%s" % (h["pid"], h.get("comm") or "?", how, more)
 

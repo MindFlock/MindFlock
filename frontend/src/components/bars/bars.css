@@ -71,10 +71,17 @@
 .mf-bar--bottom .mf-bar-zone {
   flex: none;
 }
-/* All folded and still too narrow: the middle gives way, never the tabs. */
+/* All folded and still too narrow: the middle gives way, never the tabs. It
+   scrolls sideways (no bar shown) rather than clip: at 390 px "Not done yet"
+   was cut off at the edge, its count out of sight. */
 .mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"] {
   flex: 0 1 auto;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"]::-webkit-scrollbar {
+  display: none;
 }
 
 /* The right zone ends the bar; the upper bar's center takes the room

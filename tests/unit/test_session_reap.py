@@ -203,10 +203,17 @@ def test_what_left_the_tree_is_left_running_and_listed(scratch):
         t("kill-session", "-t", "=work")
         procs = sr.find([captured], since=time.time() - 60)
         assert pid in [p for p, _ in procs]
+        # The pane's shell may outlive kill-session by a moment (its SIGHUP):
+        # then it is found too, and ends with the close, or has ended by
+        # the time it is judged and is in neither list. What this test is
+        # about is the detached job.
         ok, left = sr.judge(procs, captured)
-        assert not ok and left[0]["why"] == sr.W_DETACHED, left
+        assert pid not in [p for p, _ in ok], ok
+        assert [r["why"] for r in left if r["pid"] == pid] == [sr.W_DETACHED], left
+        assert all(r["why"] != sr.W_UNSURE for r in left), left
         ok, left = sr.judge(procs, captured, own=False)  # the Shell tab's
-        assert not ok and left[0]["why"] == sr.W_SHELL
+        assert not ok
+        assert [r["why"] for r in left if r["pid"] == pid] == [sr.W_SHELL], left
     finally:
         _kill(pid)
 

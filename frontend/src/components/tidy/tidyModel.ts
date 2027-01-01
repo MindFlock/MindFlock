@@ -87,7 +87,7 @@ export interface HeldFolder {
   bytes: number;
   /** When it went (epoch s). */
   at: number;
-  /** Who moved it, in a few words ("You removed it from Left over"). */
+  /** Who moved it, in a few words ("You pressed Remove"). */
   why: string;
   /** Where it is now, in the holding folder. */
   folder?: string;
@@ -97,8 +97,8 @@ export interface HeldFolder {
   trash_words?: string;
   state?: string;
   /** Where its commits are, always said (judge 14): "A whole clone:
-   * commits never pushed exist only in it", or "Its commits stay in
-   * <repo>, under Commits kept". */
+   * commits never pushed exist only in it", or "Its commits stay in the
+   * <repo name> repository". */
   commits?: string;
   /** It is (or holds) a whole clone: its unpushed commits leave with it
    * when the Trash is emptied. */
@@ -510,9 +510,17 @@ export const TIDY_TODO_TARGET = "leftovers";
 /** The Leftovers view's one line of intro (also its tab's title, in the
  * to-do list: here, not in TidyView, which loads with the pages that load on
  * first open). */
+/** Left over's first line (a new person reads it with no docs): what the
+ * page is, that nothing goes by itself, what the two buttons do, and the
+ * one thing MindFlock can't see. */
 export const TIDY_INTRO =
-  "What finished work left behind, each with why and one button. Nothing goes by itself, and MindFlock deletes nothing: a folder you remove waits under Put away, as it was, until you put it back or move it to your Trash. " +
-  "MindFlock sees only your own programs: one another user or the system runs in a folder isn't seen, so end it before you tidy.";
+  "What closed sessions left behind: their folders, and programs they left running. Nothing here goes by itself, and MindFlock deletes nothing. " +
+  "Put back returns a folder to where it was; Move to Trash sends it to your Trash, where you can still get it back. " +
+  "MindFlock can't see programs another user runs, so close those yourself first.";
+
+/** Left over with nothing in it. */
+export const TIDY_EMPTY =
+  "Nothing left over. When a session closes, what it leaves behind shows up here: its folder, a program still running, a finished session still open. Each says why it is here.";
 
 export const KIND_LABEL: Record<LeftoverKind, string> = {
   finished: "finished",

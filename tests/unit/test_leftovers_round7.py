@@ -44,7 +44,6 @@ from tests.unit.test_judge_leftovers7 import (  # noqa: F401 — home: a fixture
     stored,
     write,
 )
-from tests import short_tmp
 
 
 def _left_notes():
@@ -177,8 +176,9 @@ def test_a_relative_argument_is_read_from_the_programs_folder():
 
 def test_an_argument_line_naming_the_folder_never_holds_it(tmp_path):
     """Judge 19, B1: only a working folder or an open file makes a folder in
-    use; ``nano <folder>/notes.txt`` run from elsewhere names it (a Put away
-    moves the folder whole into holding, so nothing of it is lost)."""
+    use; a name in an argument line (``refs``) never does. (Leftovers, next:
+    an editor's arguments are read as files it edits, ``edits``, when the
+    processes are read: tests/unit/test_leftovers_next.py.)"""
     w = tmp_path / "my folder" / "w"
     w.mkdir(parents=True)
     (tmp_path / "my folder" / "w2").mkdir()
@@ -200,15 +200,26 @@ def test_an_argument_line_naming_the_folder_never_holds_it(tmp_path):
     assert p.using(str(w) + "2") == ""
 
 
-def test_arguments_that_cant_be_read_are_blind(tmp_path, monkeypatch):
+def test_arguments_that_cant_be_read_leave_only_an_editor_unable_to_tell(
+    tmp_path, monkeypatch
+):
+    """Leftovers, next (1): ``ps`` failing threw lsof's whole reading away.
+    Arguments only say whose a folder is, but an editor's are the files it
+    edits: only a running editor can't tell now."""
+    here, other = tmp_path / "here", tmp_path / "other"
+    here.mkdir()
+    other.mkdir()
     fake = tmp_path / "lsof"
-    fake.write_text(
-        "#!/bin/sh\nprintf 'p%d\\ncsh\\nfcwd\\nn%s\\n'\n"
-        % (os.getpid(), short_tmp.root())
-    )
+    fake.write_text("#!/bin/sh\nprintf 'p424242\\ncsh\\nfcwd\\nn%s\\n'\n" % here)
     fake.chmod(0o755)
     monkeypatch.setattr(dl, "_ps_args", lambda pids: None)
-    assert dl.Procs.scan_lsof(lsof=str(fake), skip=()).blind
+    got = dl.Procs.scan_lsof(lsof=str(fake), skip=())
+    assert got.blind == dl.OTHERS
+    assert "is running in it" in got.using(str(here))
+    assert got.using(str(other)) == ""
+    fake.write_text("#!/bin/sh\nprintf 'p424242\\ncnano\\nfcwd\\nn/\\n'\n")
+    why = dl.Procs.scan_lsof(lsof=str(fake), skip=()).using(str(other))
+    assert dl.cant_tell(why) and why.endswith(dl.K_NO_ARGS), why
 
 
 @pytest.mark.skipif(not shutil.which("ps"), reason="needs ps")

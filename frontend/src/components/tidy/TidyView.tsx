@@ -19,7 +19,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { displayName } from "../../state/store";
-import { errMsg, humanSize } from "../../lib/format";
+import { errMsg, humanSize, relTime } from "../../lib/format";
 import { openSession } from "../../lib/quietSession";
 import {
   ACTION_LABEL,
@@ -62,6 +62,7 @@ import {
   type LeftRunning,
   type Leftover,
   type ReadyFolder,
+  TIDY_EMPTY,
   TIDY_INTRO,
 } from "./tidyModel";
 import {
@@ -93,6 +94,7 @@ function Group({
   id,
   name,
   count,
+  noun,
   total = 0,
   act,
   children,
@@ -100,6 +102,9 @@ function Group({
   id: string;
   name: string;
   count: number;
+  /** What is counted, one and many ("folder", "folders"): "Put away · 30
+   * folders", never a bare number a newcomer has to guess at. */
+  noun?: [string, string];
   total?: number;
   act?: ReactNode;
   children: ReactNode;
@@ -111,6 +116,7 @@ function Group({
         <span className="muted">
           {" "}
           · {count}
+          {noun ? " " + noun[count === 1 ? 0 : 1] : ""}
           {total ? " · " + humanSize(total) : ""}
         </span>
       </h4>
@@ -270,8 +276,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
         <p className="tidy-empty muted">Couldn’t load the list: {errMsg(q.error)}</p>
       ) : !anything ? (
         <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
-          Nothing left over. Folders of closed sessions, programs they left running and finished sessions still
-          open show up here, each with why and one button.
+          {TIDY_EMPTY}
         </p>
       ) : (
         <>
@@ -288,6 +293,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
               id="tidy-folders"
               name="Folders"
               count={folders}
+              noun={["folder", "folders"]}
               total={ready?.bytes ?? 0}
               act={
                 readyItems.length > 0 ? (
@@ -328,8 +334,12 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
               id="tidy-held"
               name="Put away"
               count={heldItems.length}
+              noun={["folder", "folders"]}
               total={held?.bytes ?? 0}
               act={
+                // One folder has its own Move to Trash under More: "all" of
+                // one is a word too many, and the page's first button.
+                heldItems.length > 1 && (
                 <button
                   type="button"
                   className={btnClass("secondary", "sm")}
@@ -340,6 +350,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
                 >
                   {busy === "*empty" ? "Moving…" : emptyAllLabel(held?.bytes ?? 0)}
                 </button>
+                )
               }
             >
               {trashAnyway && (
@@ -567,7 +578,10 @@ function HeldRow({
       <div className="tidy-main">
         <div className="tidy-top">
           <span className="tidy-title">{name}</span>
-          <span className="tidy-age muted">{humanSize(h.bytes)}</span>
+          <span className="tidy-age muted" title={h.at ? "Put away " + new Date(h.at * 1000).toLocaleString() : undefined}>
+            {humanSize(h.bytes)}
+            {h.at ? " · " + relTime(h.at) : ""}
+          </span>
         </div>
         <div className="tidy-reason">{heldLine(h)}</div>
         {more && h.trash !== false && (

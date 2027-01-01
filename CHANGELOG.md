@@ -203,6 +203,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its ticket and its messages kept for Send again go with it; the file
   view's and First commit's git calls carry the pinned git settings like
   every other git MindFlock runs.
+- **Left over reads right the first time.** Its first lines say what the
+  page is and what Put back and Move to Trash do; the empty page says what
+  will show up; a group counts "30 folders"; each folder says how long ago
+  it was put away and names its repository instead of a path repeated on
+  every row; "Move all to Trash" shows only for two or more; the page no
+  longer touches the window's edge, and rows lost their empty first
+  column.
+- **An editor keeps the folder of the file it edits.** `nano
+  <folder>/notes.txt` started from another folder has no file of it open,
+  so nothing held the folder while nano held the unsaved text. An editor's
+  arguments count now ("process 812 (nano) is editing a file in it"); any
+  other program's still only say whose a folder is. On a Mac, `ps` failing
+  no longer throws away the whole reading: only a running editor can't
+  tell then.
+- **A submodule works in the Trash.** A folder with a submodule sent to the
+  Trash was refused by git there until it came back: git is told where the
+  submodule went, and told again when the Trash's Put Back returns it.
+- **Left over lists Commits kept fast with many pins.** It counted what
+  each pin alone holds with a git command per pin, about 300 each time the
+  page loaded for 100 folders in the Trash; one walk per repository now.
 - **Linux: one program you can't see no longer keeps every leftover.** A
   program of yours that Linux won't show you (it holds powers your other
   programs lack, as a `systemd --user` often does) was read as possibly
