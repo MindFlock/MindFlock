@@ -303,10 +303,21 @@ export function seenOf(items: Pick<HeldFolder, "id" | "trash">[]): Record<string
   return out;
 }
 
-/** What a Put back did, in one line. */
+/** A folder's path as a line says it: the home folder as ~, and a long one
+ * cut in the middle (the start says where, the end names it). */
+export function shownPath(path: string, max = 56): string {
+  const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+  if (p.length <= max) return p;
+  const keep = max - 1;
+  const head = Math.ceil(keep * 0.4);
+  return p.slice(0, head) + "\u2026" + p.slice(p.length - (keep - head));
+}
+
+/** What a Put back did, in one line: one folder says where it is now (its
+ * session may be gone, so "where it was" names no place to look). */
 export function putBackLine(r: PutBackResult, name: (id: string) => string = (id) => id): string {
   const parts: string[] = [];
-  if (r.back.length === 1) parts.push(`${name(r.back[0].id)} is back where it was.`);
+  if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
   else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
   for (const b of r.back) if (b.note) parts.push(b.note);
   const kept = Object.entries(r.kept);
@@ -314,13 +325,14 @@ export function putBackLine(r: PutBackResult, name: (id: string) => string = (id
   return parts.join(" ");
 }
 
-/** What a Move to Trash did, in one line. */
-export function emptiedLine(r: EmptyResult): string {
+/** What a Move to Trash did, in one line: one folder by its name, several
+ * counted. */
+export function emptiedLine(r: EmptyResult, name?: (id: string) => string): string {
   const n = r.emptied.length;
   const parts: string[] = [];
   if (n)
     parts.push(
-      `Moved ${n === 1 ? "1 folder" : n + " folders"} to the Trash` +
+      `Moved ${n === 1 ? (name ? name(r.emptied[0].id) : "1 folder") : n + " folders"} to the Trash` +
         (r.bytes ? ` (${humanSize(r.bytes)})` : "") +
         `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`,
     );

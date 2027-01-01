@@ -55290,7 +55290,7 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 		setBusy(key);
 		setResult("");
 		try {
-			setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway)));
+			setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName));
 		} catch (e) {
 			const others = inUseOthers(e);
 			const n = ids === "all" ? heldItems.length : ids.length;
@@ -55348,11 +55348,17 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 		}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "tidy-empty muted",
 			children: ["Couldn’t load the list: ", errMsg(q.error)]
-		}) : !anything ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		}) : !anything ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [result && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "tidy-reason",
+			role: "status",
+			id: "tidy-result",
+			"aria-live": "polite",
+			children: result
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "tidy-empty todo-empty-line muted",
 			id: "tidy-empty",
 			children: TIDY_EMPTY
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "tidy-head",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {

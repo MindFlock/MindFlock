@@ -224,9 +224,11 @@ describe("the shared words and count fill (lib/stateWords)", () => {
 describe("the small fixes", () => {
   it("an empty Left over drops its footer and the window shrinks", () => {
     const tidy = code("components/tidy/TidyView.tsx");
-    // One calm place: no footer at all; an empty list is its one sentence.
+    // One calm place: no footer at all; an empty list is its one sentence,
+    // under the line saying what was just done when the last folder went.
     expect(tidy).not.toContain('className="tidy-foot"');
-    expect(tidy).toMatch(/: !anything \? \(\s*<p className="tidy-empty/);
+    const empty = tidy.slice(tidy.indexOf(") : !anything ? ("), tidy.indexOf('id="tidy-empty"'));
+    expect(empty).toMatch(/^\) : !anything \? \(\s*<>\s*(?:\{\s*\}\s*)?\{result && \(\s*<p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">\s*\{result\}\s*<\/p>\s*\)\}\s*<p className="tidy-empty[^"]*"\s*$/);
   });
 
   it("Intake hides + Add source while the add wizard is open", () => {

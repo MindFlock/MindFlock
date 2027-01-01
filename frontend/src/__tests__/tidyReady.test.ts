@@ -18,6 +18,7 @@ import {
   removeAllLabel,
   removedLine,
   seenOf,
+  shownPath,
   FORGET_TITLE,
   forgetBody,
   forgetAllBody,
@@ -115,9 +116,24 @@ describe("folders put away", () => {
   });
 
   it("says what a Put back and a Move to Trash did", () => {
-    expect(putBackLine({ back: [{ id: "h1", path: "/p", note: "", title: "fix" }], kept: {} }, () => "fix")).toBe(
-      "fix is back where it was.",
+    expect(putBackLine({ back: [{ id: "h1", path: "/p", note: "", title: "fix" }], kept: {} }, () => "fix")).toBe("fix is back in /p.");
+    // One folder says where it is now, the home folder as ~ (its session
+    // may be deleted: "where it was" named no place to look).
+    expect(putBackLine({ back: [{ id: "h1", path: "/Users/sam/code/acme/release-notes", note: "", title: "r" }], kept: {} }, () => "release-notes")).toBe(
+      "release-notes is back in ~/code/acme/release-notes.",
     );
+    expect(putBackLine({ back: [{ id: "h1", path: "/home/sam/w", note: "", title: "r" }], kept: {} }, () => "w")).toBe("w is back in ~/w.");
+    expect(putBackLine({ back: [{ id: "h1", path: "", note: "", title: "r" }], kept: {} }, () => "w")).toBe("w is back where it was.");
+    expect(
+      putBackLine({ back: [{ id: "a", path: "/p/a", note: "", title: "a" }, { id: "b", path: "/p/b", note: "", title: "b" }], kept: {} }),
+    ).toBe("2 folders are back where they were.");
+    const long = shownPath("/Users/sam/" + "x".repeat(80) + "/release-notes");
+    expect(long.length).toBe(56);
+    expect(long.startsWith("~/xx")).toBe(true);
+    expect(long.endsWith("/release-notes")).toBe(true);
+    expect(shownPath("/Users/samantha")).toBe("~");
+    expect(shownPath("/Users/sam2/x")).toBe("~/x");
+    expect(shownPath("C:\\Users\\sam\\w")).toBe("~\\w");
     expect(
       putBackLine({ back: [], kept: { h1: "something is at /p now" } }, () => "fix"),
     ).toBe("fix stays put away: something is at /p now.");
@@ -125,6 +141,21 @@ describe("folders put away", () => {
       "Moved 1 folder to the Trash (1.00 GB). It leaves your disk when you empty the Trash.",
     );
     expect(emptiedLine({ emptied: [], kept: { a: "no Trash" }, bytes: 0 })).toBe("1 not moved: no Trash.");
+    // One by its name, several counted (the lead's ruling).
+    expect(emptiedLine({ emptied: [{ id: "a", bytes: GB }], kept: {}, bytes: GB }, () => "search-index")).toBe(
+      "Moved search-index to the Trash (1.00 GB). It leaves your disk when you empty the Trash.",
+    );
+    expect(emptiedLine({ emptied: [{ id: "a", bytes: GB }, { id: "b", bytes: GB }], kept: {}, bytes: 2 * GB }, () => "x")).toBe(
+      "Moved 2 folders to the Trash (2.00 GB). They leave your disk when you empty the Trash.",
+    );
+    expect(VIEW).toContain("emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName)");
+    // The last folder going empties the list: the line stays, above the
+    // empty state (the walk at 390 jumped to "Nothing left over" unsaid).
+    const emptyAt = VIEW.indexOf('id="tidy-empty"');
+    const firstResult = VIEW.indexOf('id="tidy-result"');
+    expect(VIEW.split('id="tidy-result"').length - 1).toBe(2);
+    expect(firstResult).toBeGreaterThan(VIEW.indexOf(") : !anything ? ("));
+    expect(firstResult).toBeLessThan(emptyAt);
     expect(VIEW).not.toContain("Empty again");
     expect(VIEW).not.toContain("destructive\n                    onConfirm={() => void empty(");
   });

@@ -39632,19 +39632,26 @@ function seenOf(items) {
 	for (const h of items) if (h.trash !== false) out[h.id] = 0;
 	return out;
 }
+function shownPath(path, max = 56) {
+	const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+	if (p.length <= max) return p;
+	const keep = max - 1;
+	const head = Math.ceil(keep * .4);
+	return p.slice(0, head) + "…" + p.slice(p.length - (keep - head));
+}
 function putBackLine(r, name = (id) => id) {
 	const parts = [];
-	if (r.back.length === 1) parts.push(`${name(r.back[0].id)} is back where it was.`);
+	if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
 	else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
 	for (const b of r.back) if (b.note) parts.push(b.note);
 	const kept = Object.entries(r.kept);
 	if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
 	return parts.join(" ");
 }
-function emptiedLine(r) {
+function emptiedLine(r, name) {
 	const n = r.emptied.length;
 	const parts = [];
-	if (n) parts.push(`Moved ${n === 1 ? "1 folder" : n + " folders"} to the Trash` + (r.bytes ? ` (${humanSize$1(r.bytes)})` : "") + `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`);
+	if (n) parts.push(`Moved ${n === 1 ? name ? name(r.emptied[0].id) : "1 folder" : n + " folders"} to the Trash` + (r.bytes ? ` (${humanSize$1(r.bytes)})` : "") + `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`);
 	const kept = Object.entries(r.kept);
 	if (kept.length) parts.push(`${kept.length} not moved: ${kept[0][1]}.`);
 	return parts.join(" ");

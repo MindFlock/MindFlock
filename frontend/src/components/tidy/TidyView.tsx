@@ -202,7 +202,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setBusy(key);
     setResult("");
     try {
-      setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway)));
+      setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName));
     } catch (e) {
       const others = inUseOthers(e);
       const n = ids === "all" ? heldItems.length : ids.length;
@@ -275,9 +275,18 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
       ) : q.error ? (
         <p className="tidy-empty muted">Couldn’t load the list: {errMsg(q.error)}</p>
       ) : !anything ? (
-        <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
-          {TIDY_EMPTY}
-        </p>
+        <>
+          {/* The last folder put back or moved to the Trash empties the list:
+              what was done stays said above the empty line. */}
+          {result && (
+            <p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">
+              {result}
+            </p>
+          )}
+          <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
+            {TIDY_EMPTY}
+          </p>
+        </>
       ) : (
         <>
           <div className="tidy-head">
