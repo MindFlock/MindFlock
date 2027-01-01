@@ -23,6 +23,7 @@
  * server caps, whether it is a shared (peer, sandboxed) folder — where the
  * server refuses commit/push/PR/rename/copies/IDE, so they aren't offered. */
 
+import { lacks } from "./capabilities";
 import type { Caps, Config, Instance } from "../api/types";
 import { queryClient } from "../state/queries";
 import { displayName, useUi } from "../state/store";
@@ -134,6 +135,12 @@ const settled = (c: ActionCtx) => !!c.inst && !c.inst.pending;
 // A session Sleep applies to: this machine's own, running, awake.
 const sleepable = (c: ActionCtx) =>
   settled(c) && c.inst!.status === "running" && !c.inst!.sleeping && !c.shared && !isRemote(c.inst!);
+// An agent that lacks a 1.0 feature says so in its own words (lib/
+// capabilities, GET /api/providers): "" while it has it or nothing is known.
+// Sleep for one that can't resume its conversation (the server refuses it,
+// core/sleep.py); the Workers entries for one that gets no MindFlock tools.
+const noSleep = (c: ActionCtx) => lacks(c.inst?.provider, "wake");
+const noTools = (c: ActionCtx) => lacks(c.inst?.provider, "mcp");
 // PR entries are never withheld: without gh/a token they still work, they
 // just end in the browser — the note says so instead of the label.
 const prNote = (c: ActionCtx) => (c.prSupport ? "" : "opens GitHub");
@@ -268,7 +275,8 @@ export const SESSION_ACTIONS = {
   workers: {
     label: "Workers…",
     note: (c) => (c.inst?.flock ? "on every prompt" : "helper sessions it starts"),
-    enabled: (c) => flockAvailable(c.inst, cfg()),
+    enabled: (c) => flockAvailable(c.inst, cfg()) && !noTools(c),
+    why: (c) => (flockAvailable(c.inst, cfg()) ? noTools(c) : ""),
     run: (t) => openWorkersMenu(t),
   },
   // Let the agent split this now: acts at once through the server (a split
@@ -296,7 +304,8 @@ export const SESSION_ACTIONS = {
     label: "Ask for workers once",
     keys: ASK_WORKERS_KEYS,
     note: "types the workers request into its terminal",
-    enabled: (c) => flockAvailable(c.inst, cfg()) && c.inst!.status !== "paused",
+    enabled: (c) => flockAvailable(c.inst, cfg()) && c.inst!.status !== "paused" && !noTools(c),
+    why: (c) => (flockAvailable(c.inst, cfg()) ? noTools(c) : ""),
     run: (t) => void insertWorkersRequest(t),
   },
   flock: {
@@ -306,7 +315,8 @@ export const SESSION_ACTIONS = {
       flockDecides(cfg())
         ? "the agent places each prompt: here, across workers, or on its own branch"
         : "adds the workers request to everything you send here",
-    enabled: (c) => flockAvailable(c.inst, cfg()),
+    enabled: (c) => flockAvailable(c.inst, cfg()) && !noTools(c),
+    why: (c) => (flockAvailable(c.inst, cfg()) ? noTools(c) : ""),
     run: (t) => void toggleFlock(t),
   },
   // The Team run tab (id "thread"): only a session that leads a team run has
@@ -434,13 +444,13 @@ export const SESSION_ACTIONS = {
   sleep: {
     label: "Sleep",
     note: "stops the agent to free its memory; your next message wakes it",
-    enabled: (c) => sleepable(c) && !sleepWhy(c.title),
-    why: (c) => (sleepable(c) ? sleepWhy(c.title) : ""),
+    enabled: (c) => sleepable(c) && !noSleep(c) && !sleepWhy(c.title),
+    why: (c) => (sleepable(c) ? noSleep(c) || sleepWhy(c.title) : ""),
     run: (t) => void sleepSession(t),
   },
   wake: {
     label: "Wake",
-    note: "starts the agent again, with its conversation",
+    note: (c) => lacks(c.inst?.provider, "resume") || "starts the agent again, with its conversation",
     enabled: (c) => settled(c) && !!c.inst!.sleeping && !isRemote(c.inst!) && c.inst!.status !== "paused",
     run: (t) => void wakeSession(t),
   },

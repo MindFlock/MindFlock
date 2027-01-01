@@ -173,7 +173,8 @@ def _render_launcher(tmp_path, prompt, program, skip) -> str:
         #   aider   — own skip flag, resume flag with NO fallback chain, and no
         #             prompt argument at all (so the keystroke seeder appears)
         #   codex   — own skip flag, `resume --last` SUBCOMMAND, positional prompt
-        #   goose   — no skip flag, `goose session` entry subcommand, `-r` resume
+        #   goose   — skips by env (GOOSE_MODE=auto), `goose session` entry
+        #             subcommand, `-r` resume
         #   mycli   — unknown program: no flags invented, `--continue` resume
         ("launcher_aider_prompt_skip.golden.sh", "Do the thing", "aider --foo", True),
         ("launcher_codex_prompt_skip.golden.sh", "Do the thing", "codex", True),

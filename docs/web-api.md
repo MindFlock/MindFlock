@@ -830,7 +830,10 @@ as one turn.
 The 202 body is the usual session object, plus `prompt_delivery` (`seeded`:
 the CLI gets it at launch; `queued`: held in the prompt queue; `held`: held
 until its turn in its orchestrator's order, with `order` — see [Worker
-order and fences](#worker-order-and-fences); `none`: no prompt), plus a `note`
+order and fences](#worker-order-and-fences); `kept`: the queue refused it
+and the launch can't carry it (a CLI with no prompt argument), so it is kept
+on the row (`queue.kept`, in Needs you) and the drain puts it first in the
+queue as soon as the queue takes it; `none`: no prompt), plus a `note`
 when the chosen account has no verified route for the
 chosen agent — the session will run on the CLI's
 own login, and the web UI warns about that at selection time while API and CLI
@@ -1390,7 +1393,12 @@ mean here, `repo_path` its checkout there (matched by git remote over
 `GET /api/repos/find`, then by folder name over `GET /api/repos/suggest`).
 Every piece whose words said a computer carries `where: {key, label, here}`
 (the preview too). `when_back: true` on a place keeps it (`later`) until
-that computer answers. Held questions: "Which computer: A or B?", "<computer>
+that computer answers. A piece for one session on another computer that
+went away before anything was sent (its link layer had no connection:
+nothing went over it) becomes `later` the same way, with `to.when_back`
+and `to.device` set, instead of failing; a link that dropped in the middle
+of the send may have delivered it, so that one still fails with "look
+there before resending" and is never sent again by itself. Held questions: "Which computer: A or B?", "<computer>
 is offline. Start it here, or when it is back?", "<project> isn't on
 <computer>. Start it there in another folder, or here instead?", "<computer>
 has not answered lately. Send it when it is back, or start it here?". The
@@ -2599,6 +2607,47 @@ summary carry `unconfirmed: {outcome, via, at, text}` (`via`: `queue`,
 agent hasn't been seen working since; `session.prompt_sent` events carry
 `outcome`. The plain-session queue also waits for the provider's
 `ready_pattern` (when it has one) before sending, up to 60 s.
+
+**A sentence is never lost, and never typed twice.** The queue writes an
+item down as being typed (`unsure: {at, why: "sending", via}`, on disk)
+before its keys go in; a mark that can't be written types nothing. A
+`sent` send then leaves the queue; a refused one loses the mark and is
+retried; an **unconfirmed** one stays in the queue, `why: "unconfirmed"`.
+An item with a mark — also one found after a restart in the middle of a
+send — is never typed again by MindFlock on its own: the whole queue waits
+on it (`peek_next` reads nothing). It is settled when the agent is seen
+working after the mark, when the CLI's transcript shows it as its newest
+prompt (not for a looping queue), or by the person. A person's own send
+(the send box, the phone, Send now) that was unconfirmed, and a first prompt
+the queue refused, and a person's submitted `/send` that did not go at
+all (tmux refused, the queue was full, the agent couldn't start or wake —
+its error body then carries `kept: true`), are **kept** whole in
+`kept_sentences.json` beside the
+queue store (in memory when that can't be written) until the agent works
+after them (text never typed — a first prompt, a refused send — never
+settles that way) or the person answers.
+`GET …/queue` and the rows' `queue` summary carry, while they apply,
+`unsure: {item_id, text, why, via, at, words, actions}` (and `unconfirmed`
+points at the same item, with `item_id` and `why`) and `kept: [{id, text,
+why, via, at, words, actions}]` (`why`: `not_queued`, `unconfirmed`,
+`not_sent`; `via`: `first prompt`, `you`). `text` is cut at 600 characters
+on the rows (`chars` is the whole length) and whole on `GET …/queue`.
+`words` is the sentence to show; `actions` is `[{op: "again", label: "Send
+again"}, {op: "arrived", label: "It arrived"}]` (`"Leave it"` for
+`not_sent`). Needs you raises one `unsent` card per session for it (band
+`blocked`, Yes "Send again" — a click only, never a key — and No "It
+arrived", no note).
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/instances/{title}/unsure/{op}` | The person's answer, `op` `again` or `arrived`. Body `{item_id}` (a queue item) or `{kept_id}` (a kept sentence); neither means the queue's held item. `arrived`: the item is recorded as sent (popped, re-appended when looping) or the kept sentence forgotten. `again`: the item loses its mark and the drain types it once, in its turn; a kept sentence goes into the queue (a first prompt first in line, a person's send first behind the lines that carry the conversation on) and is forgotten. → the queue state plus `{ok, op, item_id\|kept_id}`; **400** unknown op; **404** no session, or nothing waiting for an answer; **409** `{error, kept: true}` when the queue refused a kept sentence (it stays kept) |
+
+Which CLIs can confirm a send by themselves (`send_outcome.confirm_ways`,
+read from each provider's methods): Claude Code by its input box, its
+transcript and its activity; Aider and Goose by their input box and
+activity; Antigravity, Claudekiro, Cline, Codex, GitHub Copilot, Gemini CLI,
+OpenCode and Qwen Code by activity alone. The other 35 have none of the
+three: their unconfirmed sends wait for the person's answer.
 
 **Continuation prompts** are attributed and safe to send twice: the
 usage-limit resume (`_LIMIT_RESUME_PROMPT`) and the model-downshift resume
@@ -6234,7 +6283,7 @@ here` otherwise; a caller sees only the sign-ins it opened.
 | Method | Path | Returns / accepts |
 |---|---|---|
 | GET | `/api/config` | `{default_program, provisioning_available, caps: {git, tailscale, ticketing, github, agent_mcp, team_runs}, home, repo_root, ide_name, onboarded, auth_mode, auth_enabled, fasttrack_depth, fasttrack_default, guest, flock}` — `fasttrack_default` is THE fast-track default batches start on — a list in New, Incoming work's Start together, and `POST /api/runs` with no `policy.lane` (Settings → Projects & git "Fast-track goes as far as": a rung, or `off`, which is also what UNSET reads as; a single new session always starts Off and never reads it); `flock: {request, model}` is the workers request with `{model}` filled in and the model ([Flock mode](#flock-mode-every-prompt-asks-for-workers); also served to a guest — it is just text). `fasttrack_depth` is the rung an explicit depth-less `POST /fast-track` arms (never `off` — unset or Off reads as `pr` there, an explicit-arm convenience only). `caps` reports which optional integrations are usable right now; the UI hides absent features and shows "connect X" guidance wherever they are configured (a Settings screen, or an Incoming work tab via its `data-caps-need`). `caps.github` is true when **either** credential exists (`gh` authenticated **or** a token resolves) and is cached ~60 s (unlike its PATH-stat siblings it shells out to `gh auth status`, and this endpoint is hit on every page load); it gates one-click **Open PR** / **Merge**, and when false those buttons take the browser-URL path rather than disappearing — pushing is unaffected either way. `caps.agent_mcp` is the one non-boolean cap: `{"enabled": bool, "providers": ["claude", "codex"]}`. `enabled` says whether new launches attach the MindFlock MCP (`general.agent_mcp` and the `MINDFLOCK_AGENT_MCP` kill switch). `providers` lists the CLIs that get it automatically. On any error it reads `{enabled: false, providers: []}`. The MCP's `spawn_session` reads it to decide whether a worker can report back (see [mcp.md](mcp.md)). `caps.team_runs` is `{"split": bool, "together": bool, "max_pieces": int}` — `split` / `together` say which team-run shapes `POST /api/runs` accepts yet (both `false` until splits and one-for-all land; the create refuses them with a 400 off the same table); `max_pieces` (an int ≥ 2) is the most pieces a split may have (`MINDFLOCK_MAX_CHILDREN`, the cap on New's "Auto-split into up to N"). The UI shows the One-for-all PR choice, the split box and the Split into parallel pieces… action disabled with "coming next" while they are false |
-| GET | `/api/providers` | `{providers: [{name, aliases, label, logo, usage_window, effort, models}], default, default_name}`. `label` is the agent's display name and `logo` its logo file in `/agents/` (`[provider] label` / `logo`; `""` = show the name capitalised / a grey monogram; see [providers.md](providers.md#name-and-logo-label-logo)). `models` is what a session on that CLI can be started on, best first (`BaseProvider.model_choices`: the provider's `model_ladder` — Claude's `["fable", "opus", "sonnet", "haiku"]`, a custom TOML's `usage_model_ladder` — and only for a CLI a bare model can reach, `auth_profiles.model_route`); `[]` = no Model picker. It is also `[]` when a session with no account pick would run as an API-key / OpenRouter account that routes that CLI (that account names its own models). A pick goes back as `POST /api/instances`'s `profile_model`; sending none leaves the CLI on its own default. `default` is the default agent as configured (a name, alias, path or command); `default_name` the provider NAME it resolves to — the agent a create without `program` (the phone's) launches |
+| GET | `/api/providers` | `{providers: [{name, aliases, label, logo, usage_window, effort, models, capabilities}], default, default_name}`. `capabilities` is one row per 1.0 feature, always in the same order (launch, resume, seed, activity, permission, question, plan, wake, usage, mcp, model): `{feature, title, has, words}`; where `has` is false, `words` is the plain sentence to show instead of the control ("Plan first isn't available for Aider: it starts working right away."), else null (see [providers.md](providers.md#the-10-features-evenly-capabilitiespy)). `label` is the agent's display name and `logo` its logo file in `/agents/` (`[provider] label` / `logo`; `""` = show the name capitalised / a grey monogram; see [providers.md](providers.md#name-and-logo-label-logo)). `models` is what a session on that CLI can be started on, best first (`BaseProvider.model_choices`: the provider's `model_ladder` — Claude's `["fable", "opus", "sonnet", "haiku"]`, a custom TOML's `usage_model_ladder` — and only for a CLI a bare model can reach, `auth_profiles.model_route`); `[]` = no Model picker. It is also `[]` when a session with no account pick would run as an API-key / OpenRouter account that routes that CLI (that account names its own models). A pick goes back as `POST /api/instances`'s `profile_model`; sending none leaves the CLI on its own default. `default` is the default agent as configured (a name, alias, path or command); `default_name` the provider NAME it resolves to — the agent a create without `program` (the phone's) launches |
 | GET | `/api/usage` | Rolling day/week/month/year token+cost totals per provider (Claude, Codex, …), plus `providers: [{name, label, mode, window, window_note, periods, …}]`. A windowed provider's `window` is `{anchor, end, cost, tokens, budget, percent_used, source: "live"\|"estimate", window_kind: "session"\|"weekly", session?, weekly?, weekly_opus?, extra?, fetched_at?, stale?, backoff_until?}` or `null`. `percent_used`/`end` are the headline window: the 5-hour session window when the plan has one, else (`window_kind: "weekly"`, `session: null`) the weekly cap — then `cost`/`tokens` are the rolling week's and `window_note` is "Your plan has a weekly limit and no 5-hour window.". Claude's live reading is shared per machine (`<run dir>/claude_usage.json`, fetched ≤ once a minute, 429 backoff): through a backoff the last good reading is served with `stale: true` and its `fetched_at` (epoch s); `backoff_until` is when the next fetch may go out (0 = none). See [providers.md](providers.md#one-claude-reading-per-machine). `pools`: `{<agent>: {agent, label, policy, reserve_id, early_pct, updated_at, accounts}}` for Claude and Codex, each account in pool order `{id, label, position, kept, left_out, signed_in, cooling_until, reading, unread}` with its own `reading` `{session, weekly, window_kind, percent_used, end, fetched_at, stale, source: "statusline"\|"oauth"\|"rollout"}` or `null`, and `unread` saying why (`signed_out`, `expiring`, `keychain`, `no_token`, `unreadable`, `no_reading`, `shared_history`: a Codex account in a pool that shares history, none of whose rollouts is known to be its own). `?refresh=1` reads due Claude accounts with their own token (≤ once a minute each; never a token within 10 min of expiry; never renews a login); without it nothing goes over the network for them. See [accounts.md](accounts.md#usage-per-account) |
 | GET/POST | `/api/scroll-speed` | `{speed}` ⅓–3 in thirds, applied live to tmux |
 | GET/POST | `/api/mobile-scroll-speed` | The phone's own touch-scroll speed (`ui.mobile_scroll_speed`). GET → `{speed, default, min, max, desktop, lines_per_tick}` (`speed` = lines per row dragged, default 3; `lines_per_tick` = what tmux scrolls per wheel tick at the desktop `speed`). POST `{speed}` clamps to whole lines 1–8, saves the synced setting and answers as GET; a non-number is 400 |

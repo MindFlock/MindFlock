@@ -320,6 +320,17 @@ class GenericProvider(BaseProvider):
             return True
         return (self.cfg.dialog_layout or "") in dialogs.LAYOUTS
 
+    def dialog_kinds(self) -> tuple:
+        from . import dialogs
+
+        return tuple(dialogs.LAYOUT_KINDS.get(self.cfg.dialog_layout or "", ()))
+
+    def lacks(self) -> tuple:
+        return tuple(self.cfg.lacks)
+
+    def lack_words(self) -> dict:
+        return dict(self.cfg.lack_words)
+
     def working_pane_patterns(self) -> tuple:
         return tuple(self.cfg.working_patterns)
 

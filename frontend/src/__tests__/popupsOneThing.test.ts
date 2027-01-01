@@ -68,10 +68,11 @@ describe("a toast whose place waits goes to the bell; an Undo waits for its plac
   it("after a moment, never an Undo", () => {
     const src = code("components/ui/Toast.tsx");
     expect(TOAST_WAIT_MS).toBeLessThanOrEqual(2000);
-    expect(src).toContain("if (onScreen || item.action || !fold.current) return;");
+    // Nor an answer's own toast (update 5: never under "N more").
+    expect(src).toContain("if (onScreen || item.action || isAnswerToast(item.id) || !fold.current) return;");
     expect(src).toContain('const t = setTimeout(() => fold.current?.("wait"), TOAST_WAIT_MS);');
     // The corner stack tells an Undo apart.
-    expect(code("components/corner/CornerStack.tsx")).toContain('const undo = !!panel?.querySelector(".ui-toast.has-action");');
+    expect(code("components/corner/CornerStack.tsx")).toContain(`const undo = !!panel?.querySelector('.ui-toast.has-action, .ui-toast[data-toast-id^="answer:"]');`);
   });
 });
 

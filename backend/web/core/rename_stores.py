@@ -444,6 +444,15 @@ def _home(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _send_outcome(old: str, new: str) -> None:
+    """A sentence that may not have reached the agent: the newest send that
+    couldn't be confirmed and the person's kept sentences follow the
+    session, so Send again still names it (core.send_outcome)."""
+    from backend.web.core import send_outcome as m
+
+    m.rename(old, new)
+
+
 def _review_cards(old: str, new: str) -> None:
     """Ready to check: a session's check cards (and a check it runs) follow
     its rename (addons/todo/review)."""
@@ -843,6 +852,7 @@ def install() -> None:
     register("router", _router, files=("router.json",))
     register("session_topics", _session_topics, files=("session_topics.json",))
     register("home", _home, files=("home.json", "home_pending.json"))
+    register("kept sentences", _send_outcome, files=("kept_sentences.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))

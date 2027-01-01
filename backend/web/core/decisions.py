@@ -184,6 +184,8 @@ GLYPHS = {
     "home_held": "k-question",
     "home_interview": "k-question",
     "home_confirm": "k-permission",
+    # core.decision_kinds: a sentence that may not have reached the agent.
+    "unsent": "k-question",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words —
@@ -254,6 +256,9 @@ YES_KEYS = {
     "home_held": "plain",
     "home_interview": "plain",
     "home_confirm": "careful",
+    # Send again types a sentence that may have arrived already: only a
+    # click, never a key pressed in passing.
+    "unsent": "careful",
 }
 
 #: MindFlock's own questions that come in built (``build``'s ``cards_in``:
@@ -538,6 +543,9 @@ OWN_ASKS = frozenset(
         # MindFlock's own question (core.projects): Let's change it… only
         # opens the finish line; nobody reads a note.
         "finish_line",
+        # MindFlock's own question (core.send_outcome): It arrived is one
+        # click; nobody reads a note.
+        "unsent",
     }
 )
 

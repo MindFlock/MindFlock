@@ -383,6 +383,28 @@ def _provider_key_schema(
     schema: Dict[str, Any]
     if "validate_dialog_layout" in wrappers:
         schema = {"type": "string", "enum": [""] + sorted(LAYOUTS)}
+    elif "_validate_lacks" in wrappers:
+        from backend.providers.capabilities import CAPABILITIES
+
+        schema = {
+            "type": "array",
+            "items": {"type": "string", "enum": list(CAPABILITIES)},
+            "uniqueItems": True,
+            "examples": [["plan", "usage"]],
+        }
+    elif "_validate_lack_words" in wrappers:
+        from backend.providers.capabilities import CAPABILITIES
+
+        schema = {
+            "type": "object",
+            "propertyNames": {"pattern": "^(?:%s)$" % "|".join(CAPABILITIES)},
+            "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240,
+            },
+            "examples": [{"plan": "My CLI has no plan step: it starts right away."}],
+        }
     elif "validate_env_table" in wrappers:
         schema = {
             "type": "object",

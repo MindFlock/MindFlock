@@ -428,6 +428,17 @@ class ProviderConfig:
     #: ``(path under the sandbox HOME, content)`` — for a CLI that reads its
     #: MCP config only from its own home; written at launch.
     peer_mcp_home_file: Tuple[str, str] = ("", "")
+    # --- the 1.0 features, evenly (backend/providers/capabilities.py) ------ #
+    #: The 1.0 features this CLI does NOT have (``[capabilities] lacks``),
+    #: names from :data:`backend.providers.capabilities.CAPABILITIES`. Every
+    #: feature is either had (the data above wires it) or listed here; the UI
+    #: then shows the feature's plain sentence instead of a dead control, and
+    #: tests/unit/test_all_agents_even.py fails a bundled CLI that does
+    #: neither. Listing a feature the data does wire fails the same test.
+    lacks: Tuple[str, ...] = ()
+    #: ``((feature, sentence), …)``: this CLI's own words for a lack, in place
+    #: of the feature's template (``[capabilities.words]``).
+    lack_words: Tuple[Tuple[str, str], ...] = ()
 
     def usage_window(self) -> dict:
         return {
@@ -945,6 +956,19 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="codex.svg",
         start_failures=CODEX_START_FAILURES,
         program_aliases=("codex",),
+        lacks=("question", "plan"),
+        lack_words=(
+            (
+                "question",
+                "MindFlock can't read Codex's questions as cards yet: they show "
+                "as needs you, answer them in the session.",
+            ),
+            (
+                "plan",
+                "Plan first isn't available for Codex: its own plan mode shows "
+                "as needs you, approve the plan in the session.",
+            ),
+        ),
         # Verified against codex-cli 0.142.5: `--full-auto` is gone; the
         # skip-all-prompts flag (parity with Claude's --dangerously-skip-
         # permissions) is --dangerously-bypass-approvals-and-sandbox, and it is
@@ -1022,6 +1046,13 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
             "Yes, just this once",
             "No, and tell Codex what to do differently",
             "Yes, provide the requested info",
+            # codex 0.180 (strings in its package, 2026-12-30): the question
+            # form's answer line, and the plan-mode approval "Implement this
+            # plan?" — a typed Enter accepts the plan, so it is a human's
+            # decision. Not yet read as a card (no golden screen).
+            r"Type your answer \(optional\)",
+            r"Implement this plan\?",
+            "No, stay in Plan mode",
             # The self-update picker ("Update available · a → b" over
             # Update now / Skip / Skip until next version): a human decision
             # too, and one a typed Enter must never make (it did, once).
@@ -1101,6 +1132,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Antigravity",
         logo="antigravity.png",
         program_aliases=("agy", "antigravity"),
+        lacks=("plan", "mcp", "model"),
         command="agy",
         # Google's own bootstrapper (antigravity.google, verified 2026-11-03):
         # downloads, checksum-verifies and installs the native build into
@@ -1233,6 +1265,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="aider.svg",
         start_failures=AIDER_START_FAILURES,
         program_aliases=("aider",),
+        lacks=("question", "plan", "usage", "mcp"),
         skip_perms_flag="--yes-always",  # auto-confirm edits/commands
         # aider's chat-history restore is OPT-IN (--restore-chat-history default
         # off — verified against aider 0.86.2), so a bare resume would start with
@@ -1330,6 +1363,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # opencode2 is the v2 build's second name for the same binary (npm
         # @opencode/cli maps both; the v2 installer adds an opencode2 wrapper).
         program_aliases=("opencode", "opencode2"),
+        lacks=("plan", "usage", "mcp"),
         # Verified live against opencode 1.17.15: `--auto` auto-approves
         # permissions, `--continue` resumes the last session.
         skip_perms_flag="--auto",
@@ -1437,11 +1471,18 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Cline",
         logo="cline.png",
         program_aliases=("cline",),
+        lacks=("resume", "plan", "wake", "usage", "mcp"),
         # `cline -i` opens the interactive TUI (cline 3.0.38); the bare CLI
-        # defaults to one-shot act mode. Tool auto-approve defaults to ON, so
-        # there is no extra skip-permissions flag to add.
-        command="cline -i",
-        skip_perms_flag="",
+        # defaults to one-shot act mode. Tool auto-approve defaults to ON
+        # (`--auto-approve <boolean>`, default true, TUI included: cline
+        # 3.0.77), so a session that should ask turns it off, and the
+        # skip-permissions flag turns it back on after it (the later value
+        # wins). Before, every cline session approved every tool by itself
+        # and its permission card never showed.
+        command="cline -i --auto-approve false",
+        skip_perms_flag="--auto-approve true",
+        # `-m, --model <model>` (cline 3.0.77 --help).
+        model_args=("--model", "{model}"),
         # `cline -i -- <prompt>` opens the TUI and sends the prompt as one
         # message (verified live against 3.0.76 and a mock model), so the first
         # prompt is never typed into the ClinePass promo below. The `--` keeps
@@ -1541,12 +1582,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Goose",
         logo="goose.png",
         program_aliases=("goose",),
+        lacks=("question", "plan", "usage"),
         # Interactive chat is the `session` subcommand (goose 1.41.0);
         # `goose session -r` resumes the most recent session, with a fresh
         # relaunch fallback. Permission mode is configured via GOOSE_MODE, not
-        # a CLI flag, so there is no skip-permissions flag.
+        # a CLI flag: GOOSE_MODE=auto is its skip-all-prompts switch (auto /
+        # approve / smart_approve / chat, goose 1.64.0). Without it a session
+        # started with "skip permissions" still asked before every tool.
         command="goose session",
         skip_perms_flag="",
+        skip_perms_env=(("GOOSE_MODE", "auto"),),
         resume_flag="-r",
         resume_fallback=True,
         idle_pattern="",
@@ -1644,6 +1689,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="GitHub Copilot",
         logo="copilot.png",
         program_aliases=("copilot",),
+        lacks=("plan", "usage"),
         # GitHub Copilot CLI (npm @github/copilot). Every flag below was read
         # off `copilot --help` of 1.0.105 and the screens captured from a live
         # run in a scratch tmux (2026-11-02).
@@ -1658,6 +1704,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # `-i <prompt>`: "Start interactive mode and automatically execute this
         # prompt" — the interactive counterpart of -p (which exits).
         prompt_arg="-i {prompt}",
+        # `--model <model>` (copilot 1.0.129 --help): before, a session's
+        # chosen model was dropped without a word.
+        model_args=("--model", "{model}"),
         # One question, no files touched: -p is non-interactive and needs
         # --allow-all-tools, so its shell and write tools are denied (verified:
         # answers, leaves the tree as it was). -s prints only the answer.
@@ -1726,6 +1775,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Gemini CLI",
         logo="gemini.png",
         program_aliases=("gemini",),
+        lacks=("permission", "question", "plan", "usage", "mcp"),
         # `--skip-trust`: "Trust the current workspace for this session" (gemini
         # 0.62.0 --help) — every MindFlock session starts in a fresh worktree,
         # and an unanswered trust screen would swallow the seeded task. It is
@@ -1751,6 +1801,19 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # so the trust skip is repeated here.
         oneshot_args=("--skip-trust", "--approval-mode", "plan", "-p", "{prompt}"),
         idle_pattern="",
+        # The strings in the @google/gemini-cli 0.74.1 package (2026-12-30):
+        # a live turn's loading line "(esc to cancel, 4s)"; the tool
+        # confirmation ("Allow execution of: '…'?", "Apply this change?" over
+        # Allow once / Allow for this session / "No, suggest changes (esc)")
+        # and the plan approval "Ready to start implementation?". Only their
+        # own option words are matched, never a question an agent might write.
+        working_patterns=(r"\(esc to cancel, \d",),
+        waiting_patterns=(
+            r"Allow execution of",
+            r"No, suggest changes \(esc\)",
+            r"Allow for this session",
+            r"Ready to start implementation\?",
+        ),
         trust_patterns=(),
         trust_keystroke="enter",
         # The docs (2026-12): personal Google tiers moved to Antigravity CLI on
@@ -1776,6 +1839,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # Only the agent binary: a bare `cursor` on PATH is the Cursor EDITOR's
         # launcher, which this provider must never claim.
         program_aliases=("cursor-agent",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="cursor-agent",
         # From `cursor-agent --help` (2026.01.09): -f/--force "Force allow
         # commands unless explicitly denied"; a positional [prompt...] "Initial
@@ -1813,6 +1877,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="kiro.png",
         # `kiro-cli` only: a bare `kiro` may be the Kiro IDE's launcher.
         program_aliases=("kiro-cli",),
+        lacks=("seed", "activity", "permission", "question", "plan", "usage", "mcp"),
         # From `kiro-cli chat --help` (2.4.2): --tui "Use the new terminal UI";
         # -a/--trust-all-tools; -r/--resume (newest in this directory);
         # --resume-id <SESSION_ID>; --model. All are `chat` options, so they
@@ -1842,6 +1907,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Grok Build",
         logo="grok.png",
         program_aliases=("grok",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         # docs.grok.com/build/cli/reference: --always-approve "Auto-approve all
         # tool executions (alias --yolo)"; -c/--continue; -r/--resume [<ID>];
         # -m/--model; --effort (levels none…max, the GitHub user guide).
@@ -1879,6 +1945,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Devin",
         logo="devin.png",
         program_aliases=("devin",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         # All from docs.devin.ai/cli/reference/commands: a positional prompt
         # starts the session with it (`devin -- your prompt`; -p is headless);
         # --permission-mode bypass (= dangerous); --respect-workspace-trust
@@ -1904,6 +1971,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Factory Droid",
         logo="droid.png",
         program_aliases=("droid",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         # docs.factory.com/reference/cli-reference: `droid "query"` "Start REPL
         # with initial prompt"; --resume [sessionId] "defaults to last
         # modified"; -m/--model. `--auto high` is in its general flag table
@@ -1936,6 +2004,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # The documented binary is `qoder`; `qodercli` is the npm package's
         # (and older installs') name.
         program_aliases=("qoder", "qodercli"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="qoder",
         # docs.qoder.com/cli/cli-reference: -i/--prompt-interactive "Execute the
         # given prompt first, then enter interactive mode" (a bare positional
@@ -1966,6 +2035,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="CodeBuddy Code",
         logo="codebuddy.svg",
         program_aliases=("codebuddy",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         # CodeBuddy Code's CLI reference (workbuddy.ai/docs/cli/cli-reference,
         # Tencent Cloud): `codebuddy "query"` "Start REPL with initial prompt";
         # --dangerously-skip-permissions "Skip most permission prompts" (the
@@ -1995,6 +2065,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Qwen Code",
         logo="qwen.png",
         program_aliases=("qwen",),
+        lacks=("permission", "question", "plan", "usage", "mcp"),
         # Qwen Code docs (qwenlm.github.io/qwen-code-docs): -i/--prompt-
         # interactive "Starts an interactive session with the provided prompt";
         # --approval-mode yolo; --continue; --resume [sessionId]; -m/--model.
@@ -2009,6 +2080,18 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         idle_pattern="",
+        # The strings in the @qwen-code/qwen-code 0.35.0 package (2026-12-30):
+        # a live turn's "(5s · 1.2k tokens · esc to cancel)"; the tool
+        # confirmation ("Allow execution of: '…'?" over Yes, allow once / Yes,
+        # allow always / "No, suggest changes (esc)") and the plan approval
+        # ending "No, keep planning (esc)".
+        working_patterns=(r"esc to cancel\)",),
+        waiting_patterns=(
+            r"Allow execution of",
+            r"No, suggest changes \(esc\)",
+            r"Yes, allow always",
+            r"No, keep planning \(esc\)",
+        ),
         trust_patterns=(),
         trust_keystroke="enter",
         usage_window_note="Qwen OAuth plan or your own API key; no MindFlock-managed window.",
@@ -2022,6 +2105,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Kimi Code",
         logo="kimi.png",
         program_aliases=("kimi", "kimi-code"),
+        lacks=(
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "usage",
+            "mcp",
+            "model",
+        ),
         # Kimi Code CLI reference (kimi.com/code/docs/en/kimi-code-cli): no
         # interactive-with-prompt start (-p/--prompt "does not open the TUI"),
         # so the task is typed in once the pane settles. --auto is its "Never
@@ -2045,6 +2138,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         name="minimax-code",
         label="MiniMax Code",
         program_aliases=("mcode", "minimax-code"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp", "model"),
         command="mcode",
         # github.com/MiniMax-AI/minimax-code README: `mcode "…"` opens the TUI
         # on the prompt; --continue. The `--` (a one-word prompt equal to a
@@ -2075,6 +2169,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="OpenClaude",
         logo="openclaude.svg",
         program_aliases=("openclaude",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="openclaude",
         # github.com/Twigpine/openclaude (README, src/main.tsx): a positional
         # prompt opens the interactive session (-p/--print is the one-shot);
@@ -2108,6 +2203,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="autohand.svg",
         # Not its `ah` / `agent` aliases: names that generic claim other CLIs.
         program_aliases=("autohand",),
+        lacks=("seed", "activity", "permission", "question", "plan", "usage", "mcp"),
         command="autohand",
         # docs.autohand.ai CLI reference: a positional prompt or -p runs its
         # headless "command mode", so the task is typed in after start.
@@ -2131,6 +2227,17 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Ante",
         logo="ante.png",
         program_aliases=("ante",),
+        lacks=(
+            "resume",
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "wake",
+            "usage",
+            "mcp",
+        ),
         command="ante",
         # docs.antigma.ai CLI reference: -p/--prompt runs one headless task and
         # exits and there is no positional prompt, so the task is typed in
@@ -2152,6 +2259,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         name="mimo-code",
         label="MiMo Code",
         program_aliases=("mimo", "mimo-code"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="mimo",
         # mimo.xiaomi.com/mimocode cli-options (an OpenCode fork): the TUI's
         # --prompt, joined like opencode's (its parser reads a value starting
@@ -2177,6 +2285,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Pi",
         logo="pi.svg",
         program_aliases=("pi",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="pi",
         # docs.pi.dev CLI: `pi [options] [--] [@files...] [messages...]`, a
         # message is the initial prompt and the TUI stays open (-p/--print is
@@ -2204,6 +2313,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Oh My Pi",
         logo="omp.svg",
         program_aliases=("omp",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="omp",
         # github.com/can1357/oh-my-pi docs/cli-reference (a pi fork): `omp
         # [command] [flags] [messages...]`, the first message is the initial
@@ -2233,6 +2343,17 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Prime Agent",
         logo="prime-agent.png",
         program_aliases=("prime-agent",),
+        lacks=(
+            "resume",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "wake",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="prime-agent",
         # github.com/PrimeIntellect-ai/prime-agent README: run from the
         # project; --resume <path|id>; /login on first launch. The prompt after
@@ -2256,6 +2377,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # token, so its own provider rather than an alias of `qoder`. `qodercn`
         # is from a public agent catalog only.
         program_aliases=("qoderclicn", "qodercn", "qoder-cn"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp", "model"),
         command="qoderclicn",
         # help.aliyun.com qodercli-cn docs: --dangerously-skip-permissions; -c
         # (continue); -r <id>; /login; QODERCN_PERSONAL_ACCESS_TOKEN.
@@ -2283,6 +2405,18 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Amp",
         logo="amp.png",
         program_aliases=("amp",),
+        lacks=(
+            "resume",
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "wake",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="amp",
         # ampcode.com/docs/cli: no interactive start-prompt argument
         # (-x/--execute runs once and exits; piped stdin would cost the pane
@@ -2305,6 +2439,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Auggie",
         logo="auggie.svg",
         program_aliases=("auggie",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="auggie",
         # docs.augmentcode.com/cli/reference: `auggie "<instruction>"` gives
         # an initial instruction in interactive mode (--print is the
@@ -2344,6 +2479,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Kilo Code",
         logo="kilo.svg",
         program_aliases=("kilo",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="kilo",
         # kilo.ai/docs CLI reference (an OpenCode fork): the TUI takes
         # --prompt, joined like opencode's; --auto approves what is not
@@ -2367,6 +2503,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Crush",
         logo="crush.png",
         program_aliases=("crush",),
+        lacks=(
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="crush",
         # github.com/charmbracelet/crush + crush.charm.land CLI reference: the
         # TUI has no start-prompt argument (`crush run` is the one-shot; the
@@ -2392,6 +2538,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # `codebuff` now only offers to start Freebuff, its free replacement,
         # so a session asking for codebuff runs freebuff.
         program_aliases=("freebuff", "codebuff"),
+        lacks=(
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="freebuff",
         # github.com/CodebuffAI/freebuff (cli-args): the only positional is a
         # command (login, doctor, /import), so the task is typed in after
@@ -2413,6 +2569,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Continue CLI",
         logo="continue.png",
         program_aliases=("cn", "continue"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp", "model"),
         command="cn",
         # Continue CLI README (continuedev/continue extensions/cli) and
         # docs.continue.dev/cli: `cn [prompt]`, "Optional prompt to start with"
@@ -2437,6 +2594,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Mistral Vibe",
         logo="mistral-vibe.png",
         program_aliases=("vibe", "mistral-vibe"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="vibe",
         # docs.mistral.ai/vibe and the mistralai/mistral-vibe README: `vibe
         # "…"` opens the chat on that prompt (-p/--prompt is the one-shot);
@@ -2463,6 +2621,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Rovo Dev",
         # `acli` is Atlassian's whole CLI; Rovo Dev is its `rovodev` command.
         program_aliases=("acli", "rovo"),
+        lacks=(
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="acli rovodev run",
         # support.atlassian.com Rovo Dev CLI commands: `acli rovodev run` is
         # interactive, an instruction after it runs once non-interactively,
@@ -2485,6 +2653,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Hermes Agent",
         logo="hermes.png",
         program_aliases=("hermes",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="hermes --tui",
         # hermesagent.com CLI reference: bare `hermes` is the classic REPL,
         # --tui the full-screen one; --yolo; -c/--continue; -r/--resume <id>;
@@ -2517,6 +2686,17 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="OpenClaw",
         logo="openclaw.svg",
         program_aliases=("openclaw",),
+        lacks=(
+            "resume",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "wake",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="openclaw tui",
         # docs.openclaw.ai/cli/tui: a personal-assistant gateway whose `tui`
         # connects to the running Gateway; --message "sends an initial message
@@ -2536,6 +2716,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         name="muse",
         label="Muse Code",
         program_aliases=("muse",),
+        lacks=("seed", "activity", "permission", "question", "plan", "usage", "mcp"),
         command="muse --trust-workspace",
         # dev.meta.ai/docs/muse-code (configuration, permissions, changelog):
         # --trust-workspace skips the first-run trust question; the TUI has no
@@ -2562,6 +2743,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # `dsh-tui` / `dst` is a community package (ccch1mneyyy/dsh-TUI) that
         # runs it, so a session runs the TUI and counts `dsh` as the agent.
         program_aliases=("dsh-tui", "dst", "dsh"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp", "model"),
         command="dsh-tui .",
         # dsh-TUI docs/cli: `[path|url]` opens a workspace (with none, a first
         # launch shows its session browser, from a public agent catalog); the
@@ -2589,6 +2771,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="zcode.png",
         # It sets its process title to zcode-cli.
         program_aliases=("zcode", "zcode-cli"),
+        lacks=(
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "usage",
+            "mcp",
+            "model",
+        ),
         command="zcode",
         # github.com/zai-org/ZCode apps/zcode-cli/docs/usage: -p/--prompt is
         # the headless one-shot and a bare positional is not a prompt, so the
@@ -2611,6 +2803,17 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="jcode",
         logo="jcode.png",
         program_aliases=("jcode",),
+        lacks=(
+            "resume",
+            "seed",
+            "activity",
+            "permission",
+            "question",
+            "plan",
+            "wake",
+            "usage",
+            "mcp",
+        ),
         command="jcode",
         # jcode.sh/docs and github.com/1jehuang/jcode (src/cli/args.rs): no
         # start-prompt argument (`jcode run` is the one-shot), so the task is
@@ -2637,6 +2840,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         label="Reasonix",
         logo="reasonix.svg",
         program_aliases=("reasonix",),
+        lacks=("seed", "activity", "permission", "question", "plan", "usage", "mcp"),
         command="reasonix",
         # github.com/esengine/DeepSeek-Reasonix docs/CLI (an independent
         # DeepSeek client, unmaintained since 2026-11-12 at v2.61.0): bare
@@ -2667,6 +2871,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         logo="command-code.png",
         # Not its `cmd` alias, which is Windows' cmd.exe.
         program_aliases=("command-code",),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="command-code --trust",
         # commandcode.ai/docs/reference/cli: `cmd "message"` starts an
         # interactive session on it (-p is the one-shot); --trust skips the
@@ -2696,6 +2901,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # TRAE CN's CLI; ByteDance's unrelated open-source trae-agent installs
         # `trae-cli`, which is not claimed.
         program_aliases=("traecli", "trae"),
+        lacks=("activity", "permission", "question", "plan", "usage", "mcp"),
         command="traecli",
         # docs.trae.cn/cli_command-line-parameters: `traecli "<prompt>"` opens
         # the TUI on that first task (`exec` is the one-shot); the `--` before
@@ -2846,6 +3052,7 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
     activity = raw.get("activity", {}) or {}
     connect = raw.get("connect", {}) or {}
     peer = raw.get("peer", {}) or {}
+    caps = raw.get("capabilities", {}) or {}
     peer_file = peer.get("mcp_file", {}) or {}
     peer_home = peer.get("mcp_home_file", {}) or {}
     program = prov.get("program") or prov.get("name")
@@ -2987,7 +3194,46 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
             if isinstance(peer_home, dict)
             else ("", "")
         ),
+        # [capabilities] lacks = ["plan", …] + [capabilities.words] plan = "…"
+        lacks=_validate_lacks(caps.get("lacks", ())),
+        lack_words=_validate_lack_words(caps.get("words", {})),
     )
+
+
+def _validate_lacks(value) -> Tuple[str, ...]:
+    """``[capabilities] lacks``: a list of known feature names."""
+    from .capabilities import CAPABILITIES
+
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("[capabilities] lacks must be a list of feature names")
+    out = []
+    for v in value:
+        name = str(v).strip()
+        if name not in CAPABILITIES:
+            raise ValueError(
+                "[capabilities] lacks: unknown feature %r (known: %s)"
+                % (name, ", ".join(CAPABILITIES))
+            )
+        if name not in out:
+            out.append(name)
+    return tuple(out)
+
+
+def _validate_lack_words(value) -> Tuple[Tuple[str, str], ...]:
+    """``[capabilities.words]``: ``feature = "one plain sentence"``."""
+    from .capabilities import CAPABILITIES
+
+    if not isinstance(value, dict):
+        raise ValueError("[capabilities.words] must be a table")
+    out = []
+    for k, v in value.items():
+        if k not in CAPABILITIES:
+            raise ValueError("[capabilities.words]: unknown feature %r" % (k,))
+        text = " ".join(str(v).split())
+        if not text or len(text) > 240:
+            raise ValueError("[capabilities.words] %s: one sentence, 1-240 chars" % k)
+        out.append((str(k), text))
+    return tuple(out)
 
 
 _log = logging.getLogger(__name__)

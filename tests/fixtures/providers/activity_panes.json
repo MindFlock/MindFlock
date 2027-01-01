@@ -1,0 +1,121 @@
+{
+  "_about": "Screen lines each bundled CLI shows while it works, while it waits for the person, and while it sits idle. tests/unit/test_all_agents_even.py checks every CLI whose activity is read from its screen against these: a working line must match a working pattern, a waiting line a waiting pattern (or the CLI's dialog parser), and an idle line neither. Each entry names where its lines come from: a live capture or the strings in the CLI's own published package.",
+  "codex": {
+    "source": "codex 0.142.5 live in tmux; plan and question screens from the strings in the codex-cli 0.180.0 package (2026-12-30)",
+    "working": [
+      "• Working (2s • esc to interrupt)"
+    ],
+    "waiting": [
+      "Would you like to run the following command?\n  ● Yes, just this once\n    No, and tell Codex what to do differently",
+      "Implement this plan?\n› 1. Yes, implement this plan\n  2. Yes, clear context and implement\n  3. No, stay in Plan mode",
+      "Type your answer (optional)"
+    ],
+    "idle": [
+      "› Write tests for @filename\n  gpt-5.5 medium · ~"
+    ]
+  },
+  "antigravity": {
+    "source": "agy 1.0.16 live in tmux",
+    "working": [
+      "⣯  Generating...\n>\nesc to cancel      Gemini 3.5 Flash (Medium)"
+    ],
+    "waiting": [
+      "  Requesting permission for:\n     touch t.txt\n\nDo you want to proceed?\n> 1. Yes\n  2. Yes, and always allow in this conversation"
+    ],
+    "idle": [
+      ">\n? for shortcuts       Gemini 3.5 Flash (Medium)"
+    ]
+  },
+  "aider": {
+    "source": "aider 0.86.2 live (2026-11-03) and its shipped source",
+    "working": [
+      "> say hi\n        █░ Waiting for openai/mock"
+    ],
+    "waiting": [
+      "Add file to the chat? (Y)es/(N)o/(D)on't ask again [Yes]:"
+    ],
+    "idle": [
+      "> "
+    ]
+  },
+  "opencode": {
+    "source": "opencode 1.17.15 live in tmux",
+    "working": [
+      "⬝⬝⬝⬝  esc interrupt      tab agents  ctrl+p commands"
+    ],
+    "waiting": [
+      "Permission required\n  Allow once\n  Allow always"
+    ],
+    "idle": [
+      " >   Type your message or @path/to/file"
+    ]
+  },
+  "cline": {
+    "source": "cline 3.0.38 TUI source in its shipped binary; the strings unchanged in 3.0.77",
+    "working": [
+      "Esc cancels turn",
+      "Thinking... (esc to cancel)"
+    ],
+    "waiting": [
+      "Cline needs permission",
+      "Cline is asking a question"
+    ],
+    "idle": [
+      " >   Type your message or @path/to/file"
+    ]
+  },
+  "goose": {
+    "source": "goose 1.41.0 shipped binary; the strings unchanged in 1.64.0",
+    "working": [
+      "⠹ Thinking... (Ctrl+C to interrupt)"
+    ],
+    "waiting": [
+      "Goose would like to call the above tool, do you allow?\nAllow the tool call once"
+    ],
+    "idle": [
+      "( O)> "
+    ]
+  },
+  "copilot": {
+    "source": "copilot 1.0.105 live in a scratch tmux (2026-11-03, tests/unit/data/dialogs/copilot_*)",
+    "working": [
+      "○ Working · esc esc edit prompt"
+    ],
+    "waiting": [
+      "No, and tell Copilot what to do differently\n↑/↓ to navigate · enter to select · esc to cancel",
+      "Copilot needs information.\n↑/↓ select · enter accept"
+    ],
+    "idle": [
+      "/ commands · ? help"
+    ]
+  },
+  "gemini": {
+    "source": "the strings in the @google/gemini-cli 0.74.1 package (2026-12-30): its loading line, tool confirmation and plan approval",
+    "working": [
+      "⠏ Reading the test files (esc to cancel, 4s)"
+    ],
+    "waiting": [
+      "Allow execution of: 'npm'?\n● 1. Allow once\n  2. Allow for this session\n  3. No, suggest changes (esc)",
+      "Apply this change?\n● 1. Allow once\n  2. Allow for this session\n  3. No, suggest changes (esc)",
+      "Ready to start implementation?\n● 1. Yes, automatically accept edits\n  2. Yes, manually accept edits"
+    ],
+    "idle": [
+      " >   Type your message or @path/to/file",
+      "Do you want to proceed with the refactor? I can start once you say so."
+    ]
+  },
+  "qwen": {
+    "source": "the strings in the @qwen-code/qwen-code 0.35.0 package (2026-12-30): its loading line, tool confirmation and plan approval",
+    "working": [
+      "⠋ Reading the test files (5s · 1.2k tokens · esc to cancel)"
+    ],
+    "waiting": [
+      "Allow execution of: 'npm'?\n● 1. Yes, allow once\n  2. Yes, allow always\n  3. No, suggest changes (esc)",
+      "Would you like to proceed?\n● 1. Yes, and auto-accept edits\n  2. Yes, and manually approve edits\n  3. No, keep planning (esc)"
+    ],
+    "idle": [
+      " >   Type your message or @path/to/file",
+      "Would you like to proceed? I can start once you say so."
+    ]
+  }
+}

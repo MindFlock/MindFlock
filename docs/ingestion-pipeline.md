@@ -51,7 +51,9 @@ labelled by source:
   rewritten and still can't end the block early.
 - **Control characters become visible.** ANSI escapes are removed. Other C0/C1
   controls, bidi overrides, zero-width characters and the Unicode tag block
-  are written as `\xNN` / `\uNNNN`.
+  are written as `\xNN` / `\uNNNN`. A text (or one acceptance criterion)
+  that is nothing but escape sequences keeps them, written out: it is never
+  dropped as if it were empty.
 - **The length is capped.** Each block holds at most 12,000 characters, or
   less where the prompt already had a tighter budget (routing 3,000, an epic
   6,000, a later-round comment 2,000). Cut text ends with

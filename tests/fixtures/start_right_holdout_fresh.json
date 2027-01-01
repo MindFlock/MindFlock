@@ -1,0 +1,13 @@
+{
+  "about": "Eight requests written for update 5 by a writer who had not seen the sizing rule (4 small, 4 features), scored separately from the corpus and the first held-out set. Scored blind: 7/8, one small called a feature (the dark-mode toggle that says \"just the button, the theme already exists\"); the rule then learned that words saying it is small count (start_right _SAYS_SMALL_RE), so this set is no longer blind. Scratch wording, no real projects.",
+  "items": [
+    {"text": "the save button on the settings page does nothing when the name field is empty, fix it so it shows an error instead", "want": "small"},
+    {"text": "change the footer copyright year to be dynamic, its hardcoded to 2024", "want": "small"},
+    {"text": "bump the date picker lib to the latest patch, nothing else", "want": "small"},
+    {"text": "can you add a dark-mode toggle to the existing header, just the button, the theme already exists", "want": "small"},
+    {"text": "let users log in with their work accounts and give admins a page to manage who has access to which projects, plus audit history of who changed what", "want": "feature"},
+    {"text": "we need a whole onboarding flow for new customers: sign up, pick a plan, invite teammates, connect a data source, and a checklist that tracks progress", "want": "feature"},
+    {"text": "make it so people can connect their calendar and the app automatically books follow-up meetings when a task is due, with reminders and a way to undo", "want": "feature"},
+    {"text": "add roles to the app, viewer editor and owner, and restrict what each one can do across the dashboard, exports and billing", "want": "feature"}
+  ]
+}

@@ -6,6 +6,7 @@ import {
   changedLines,
   findInLines,
   firstChanged,
+  openAt,
   lineWindow,
   LINE_PX,
   linesWord,
@@ -101,6 +102,30 @@ describe("a 20,000-line file draws only the lines near the view", () => {
   it("going to a line puts it a third of the way down", () => {
     expect(scrollFor(1, 600)).toBe(0);
     expect(scrollFor(101, 600)).toBe(100 * LINE_PX - 200);
+  });
+});
+
+describe("where a file view opens, whichever answer comes first", () => {
+  const all = new Set(Array.from({ length: 20000 }, (_, i) => i + 1));
+  it("the asked line wins over the first change", () => {
+    expect(openAt(19999, false, all)).toBe(19999);
+    expect(openAt(19999, false, new Set())).toBe(19999);
+  });
+  it("the changed lines arriving after the view was placed never move it", () => {
+    // CI: the text drew at line 19,999; the diff of a new 20,000-line file
+    // came after it and pulled the view back to line 1.
+    expect(openAt(null, true, all)).toBe(0);
+    expect(openAt(null, true, new Set([5]))).toBe(0);
+  });
+  it("with no line asked, the first change, once it is known", () => {
+    expect(openAt(null, false, new Set())).toBe(0);
+    expect(openAt(null, false, new Set([40, 7]))).toBe(7);
+  });
+  it("the view marks itself placed after its first jump, and a new file starts unplaced", () => {
+    const fv = code("components/files/FileView.tsx");
+    expect(fv).toContain("const target = openAt(pendingLine.current, placed.current, changed);");
+    expect(fv).toMatch(/jumpTo\(target\);\s*placed\.current = true;/);
+    expect(fv).toMatch(/pendingLine\.current = p\.line \|\| null;\s*placed\.current = false;\s*void load\(\);/);
   });
 });
 

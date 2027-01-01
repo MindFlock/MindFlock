@@ -597,6 +597,9 @@ state = "working"
 # opt-in red-zone guard + tool feed (see "Red-zone guard" below)
 red_zone_guard = false             # true = MindFlock manages a HARD block for this CLI
 tool_hook_events = { PreToolUse = "pre", PostToolUse = "post" }
+
+[capabilities]                     # the 1.0 features it lacks (see "The 1.0 features, evenly")
+lacks = ["plan", "usage"]
 ```
 
 **A CLI that prints its gates into the scrollback needs `trust_tail_lines`.**
@@ -1532,6 +1535,103 @@ the person says Move anyway. Set it only from the real CLI's screens (the
 bundled aider and goose values were captured live; see
 `tests/unit/data/input_box`). Claude Code reads its own box in Python.
 
+## The 1.0 features, evenly (`capabilities.py`)
+
+MindFlock 1.0 promises one experience whatever agent CLI a session runs.
+`backend/providers/capabilities.py` reads, for any provider, whether it has
+each 1.0 feature — from the provider's own data and methods, never from its
+name — and `capabilities.report(provider)` returns one row per feature:
+`{feature, title, has, via, declared_lack, words}`. `words` is the plain
+sentence to show in place of the control when the CLI lacks the feature
+(the CLI's own `lack_words`, else the feature's template, with its label).
+
+| Feature | Has it when |
+|---|---|
+| `launch` | `build_launch_command` returns a command |
+| `resume` | a `resume_flag`, or a `resume_id_flag` whose id MindFlock learns (`session_id_flag`, `session_glob`, hooks, or a provider's own `record_thread`): an id flag alone resumes nothing |
+| `seed` | the first message goes in as an argument (`prompt_arg`), or is typed once the CLI shows it is ready (`ready_pattern`, `input_prompt`); without either the queue types it after a quiet spell, blind |
+| `activity` | its hooks report its state, or its screen shows both a live-turn line (`working_patterns`) and a paused-for-you sign (`waiting_patterns` or a dialog parser) — without the second, a permission prompt reads idle and a queued message is typed into it |
+| `permission`, `question` | its dialog parser reads that kind into answer buttons (`dialogs.LAYOUT_KINDS`, each kind pinned by a golden screen) |
+| `plan` | the parser reads plan approvals and `plan_supported()` |
+| `wake` | `launcher_spec().resume_flag` (web/core/sleep.py vetoes sleep without it) |
+| `usage` | it reports token use or live plan usage (`session_tokens`, `usage_live`, `account_usage`) |
+| `mcp` | MindFlock's MCP server is attached to each launch (`mcp_launch_args`, `mcp_args`) |
+| `model` | a session's chosen model reaches the launch (an account route, or `model_args`) |
+
+**Has it, or says it lacks it.** Every bundled CLI lists the features it does
+not have in its config, `lacks=(...)`, with optional `lack_words` sentences of
+its own (`BaseProvider.LACKS` / `LACK_WORDS` for a Python provider). A custom
+TOML provider says `[capabilities] lacks = ["plan", …]`, with optional
+`[capabilities.words]` sentences.
+`tests/unit/test_all_agents_even.py` runs over every bundled CLI and fails one
+that neither has a feature nor declares the lack, and one that declares a lack
+its data contradicts — so a newly added CLI cannot arrive half-wired. It also fails a card kind a parser claims with
+no golden screen, a parsed option whose answer keys `/answer` refuses
+(`agent_io.ANSWER_KEYS`), and a CLI whose activity is read from its screen
+without captured lines in `tests/fixtures/providers/activity_panes.json` that
+its patterns read right.
+
+Where the bundled CLIs stand (2026-12-30):
+
+| CLI | Start | Resume | First message | Working / idle / needs you | Permission cards | Question cards | Plan first | Sleep and wake | Usage | MindFlock tools | Model choice |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `claude` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `codex` | yes | yes | yes | yes | yes | — | — | yes | yes | yes | yes |
+| `antigravity` | yes | yes | yes | yes | yes | yes | — | yes | yes | — | — |
+| `aider` | yes | yes | yes | yes | yes | — | — | yes | — | — | yes |
+| `opencode` | yes | yes | yes | yes | yes | yes | — | yes | — | — | yes |
+| `cline` | yes | — | yes | yes | yes | yes | — | — | — | — | yes |
+| `goose` | yes | yes | yes | yes | yes | — | — | yes | — | yes | yes |
+| `copilot` | yes | yes | yes | yes | yes | yes | — | yes | — | yes | yes |
+| `gemini` | yes | yes | yes | yes | — | — | — | yes | — | — | yes |
+| `cursor` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `kiro` | yes | yes | — | — | — | — | — | yes | — | — | yes |
+| `grok` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `devin` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `droid` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `qoder` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `codebuddy` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `qwen` | yes | yes | yes | yes | — | — | — | yes | — | — | yes |
+| `kimi` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| `minimax-code` | yes | yes | yes | — | — | — | — | yes | — | — | — |
+| `openclaude` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `autohand` | yes | yes | — | — | — | — | — | yes | — | — | yes |
+| `ante` | yes | — | — | — | — | — | — | — | — | — | yes |
+| `mimo-code` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `pi` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `omp` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `prime-agent` | yes | — | yes | — | — | — | — | — | — | — | — |
+| `qoder-cn` | yes | yes | yes | — | — | — | — | yes | — | — | — |
+| `amp` | yes | — | — | — | — | — | — | — | — | — | — |
+| `auggie` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `kilo` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `crush` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| `freebuff` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| `continue` | yes | yes | yes | — | — | — | — | yes | — | — | — |
+| `mistral-vibe` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `rovo` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| `hermes` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `openclaw` | yes | — | yes | — | — | — | — | — | — | — | — |
+| `muse` | yes | yes | — | — | — | — | — | yes | — | — | yes |
+| `dsh` | yes | yes | yes | — | — | — | — | yes | — | — | — |
+| `zcode` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| `jcode` | yes | — | — | — | — | — | — | — | — | — | yes |
+| `reasonix` | yes | yes | — | — | — | — | — | yes | — | — | yes |
+| `command-code` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `trae` | yes | yes | yes | — | — | — | — | yes | — | — | yes |
+| `generic` | yes | yes | — | — | — | — | — | yes | — | — | — |
+| **has it** | 45 | 39 | 32 | 10 | 8 | 5 | 1 | 39 | 3 | 4 | 31 |
+
+The gap is the screen: 34 CLIs have no captured working / needs-you lines and
+no dialog parser, so MindFlock cannot tell when they wait for a person and
+shows no card for their prompts. Each needs a live capture (most need a
+sign-in) before it gets patterns; until then each declares `activity`,
+`permission` and `question` lacking and the UI says so. Plan first is
+Claude's only (Codex, Gemini, Qwen and Copilot have plan modes MindFlock does
+not read yet; Codex's plan approval reads as needs you). Usage is read for
+Claude, Codex and Antigravity; MindFlock's tools attach to Claude, Codex,
+Goose and Copilot.
+
 ## More agent CLIs (bundled as data)
 
 Eleven more CLIs ship as `BUILTIN_CONFIGS` entries — no Python, the same
@@ -1541,9 +1641,13 @@ itself where it is installed on the dev machine (its `--help` only — no sessio
 was started), or the vendor's official docs otherwise. The comment next to each
 config says which. A flag only that catalog vouches for is marked so below.
 
-What none of them has yet: `[classify]` pane patterns (trust, idle, working,
-waiting, `dialog_layout`). Those must be captured from a live session, so for
-now activity comes from pane movement, a dialog shows no answer buttons, and no
+What none of them has yet, except `gemini` and `qwen`: `[classify]` pane
+patterns (trust, idle, working, waiting, `dialog_layout`). Those two carry
+working and waiting patterns taken from the strings in their published
+packages (gemini-cli 0.74.1, qwen-code 0.35.0; 2026-12-30), not from a live
+screen, and no `dialog_layout`. For the rest, patterns must be captured from a
+live session, so for now activity comes from pane movement, a dialog shows no
+answer buttons, and no
 trust gate is answered by keystroke (`trust_patterns` is empty on purpose;
 where the CLI has a flag that skips its trust screen, its command carries it).
 Resume by id (`resume_id_flag`) is used where the session's own id gets

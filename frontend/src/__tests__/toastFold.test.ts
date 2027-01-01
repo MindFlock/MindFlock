@@ -73,3 +73,60 @@ describe("one failure, one toast; the older ones fold", () => {
     expect(code("components/NotificationsBell.tsx")).not.toContain('name: "Notices"');
   });
 });
+
+describe("an answer's one toast, for every ship, never under N more (update 5)", () => {
+  const id = answerToastId("docs-refresh");
+
+  it("the answer's id is the one ui/Toast keeps in place", async () => {
+    const { isAnswerToast } = await import("../components/ui/Toast");
+    expect(isAnswerToast(id)).toBe(true);
+    expect(isAnswerToast("ev:docs-refresh|pushed")).toBe(false);
+    expect(isAnswerToast(undefined)).toBe(false);
+  });
+
+  it("with the corner card up it still shows, and its steps update it", () => {
+    const store = createToastStore();
+    showToast(toastInput("Marked reviewed. Committing, pushing and opening a PR into main", { id }), store, true);
+    expect(store.shown().map((t) => t.id)).toEqual([id]);
+    expect(store.folded()).toEqual([]);
+    showToast(toastInput("PR opened for docs-refresh", { id }), store, true);
+    expect(store.shown().map((t) => t.title)).toEqual(["PR opened for docs-refresh"]);
+    expect(store.folded()).toEqual([]);
+  });
+
+  it("a report never pushes it off; it goes to the bell itself", () => {
+    const store = createToastStore();
+    showToast(toastInput("Looks great: commit, push, open PR", { id }), store, false);
+    showToast(toastInput("Saved the note"), store, false);
+    expect(store.shown().map((t) => t.id)).toEqual([id]);
+    expect(store.folded().map((t) => t.title)).toEqual(["Saved the note"]);
+  });
+
+  it("its next step after its first words went to the bell is one notice, not two", () => {
+    const store = createToastStore();
+    showToast(toastInput("Marked reviewed. Committing, pushing and opening a PR into main", { id }), store, false);
+    store.fold(id, "expired");
+    expect(moreLine(store.folded().length)).toBe("1 more · see them");
+    showToast(toastInput("PR opened for docs-refresh", { id }), store, false);
+    expect(store.shown().map((t) => t.title)).toEqual(["PR opened for docs-refresh"]);
+    expect(store.folded()).toEqual([]);
+    expect(moreLine(store.folded().length)).toBe("");
+  });
+
+  it("the second and third ships each keep their own one toast", () => {
+    const store = createToastStore();
+    for (const s of ["csv-polish", "release-notes", "docs-refresh"]) {
+      const sid = answerToastId(s);
+      // The press (the deck's toast says press), then its reply.
+      showToast(toastInput("Looks great: commit, push, open PR", { id: sid, press: true }), store, true);
+      showToast(toastInput("Marked reviewed. Committing, pushing and opening a PR into main", { id: sid }), store, true);
+      showToast(toastInput("PR opened for " + s, { id: sid }), store, true);
+      expect(store.shown().filter((t) => t.id === sid)).toHaveLength(1);
+      expect(store.shown().filter((t) => t.title.includes(s) || t.title.startsWith("Marked"))).toHaveLength(1);
+    }
+  });
+
+  it("its place waiting in the corner does not send it to the bell", () => {
+    expect(code("components/ui/Toast.tsx")).toContain("if (onScreen || item.action || isAnswerToast(item.id) || !fold.current) return;");
+  });
+});

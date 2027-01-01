@@ -40,14 +40,29 @@ And :func:`ready_on_screen`: a provider's ``[launch] ready_pattern`` (the
 POSIX ERE the provisioned seeder greps for) read in Python, so the plain
 session's queue drain can wait for the same input box.
 
-Stdlib only; no server import (the agent_sessions layer imports this).
+And the KEPT sentences (:func:`keep`): text a person sent that is in
+no queue and may not have reached the agent — a new session's first prompt
+the queue refused (its launch could not carry it either), and a person's
+own send that was UNCONFIRMED. Each is kept, whole, in a small JSON file
+beside the prompt queue (and in memory when that file can't be written)
+until evidence says it arrived (the agent was seen working after it) or
+the person answers: "Send again" or "It arrived". :func:`row_fields`
+serves them, with the queue's own unsure item (core.prompt_queue
+``unsure``), on the session row and the Queue tab, in plain words
+(:func:`words_for`).
+
+Stdlib only; no server import (the agent_sessions layer imports this; the
+queue store and the activity layer are imported lazily where read).
 """
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import threading
 import time
+import uuid
 from typing import Callable, Dict, List, Optional
 
 SENT = "sent"
@@ -371,6 +386,11 @@ def record(
             }
         elif outcome == SENT:
             _UNCONFIRMED.pop(title, None)
+    if outcome == UNCONFIRMED and via == VIA_PERSON and str(text or "").strip():
+        # A person's own send is in no queue: keep it whole, past the
+        # SHOW_FOR_S of the record above and across a restart, until the
+        # agent is seen working after it or the person answers.
+        keep(title, text, VIA_PERSON, WHY_UNCONFIRMED, now=now)
 
 
 def clear(title: str) -> bool:
@@ -402,10 +422,43 @@ def unconfirmed(
         return dict(rec)
 
 
-def row_fields(title: str, now: Optional[float] = None) -> dict:
-    """``{"unconfirmed": {...}}`` for the queue summary while ``title`` has an
-    unconfirmed send to show, else ``{}``. Reads the activity layer's
-    ``last_worked_at`` (a dict read). Never raises."""
+#: A row carries this much of a held or kept sentence (the Queue tab, and
+#: ``full``, carry all of it).
+ROW_TEXT_MAX = 600
+
+
+def _cut(text: str, full: bool) -> str:
+    text = str(text or "")
+    if full or len(text) <= ROW_TEXT_MAX:
+        return text
+    return text[: ROW_TEXT_MAX - 1] + "…"
+
+
+def row_fields(
+    title: str,
+    now: Optional[float] = None,
+    entry: Optional[dict] = None,
+    full: bool = False,
+) -> dict:
+    """The fields the queue summary (session row) and the Queue tab carry
+    about sentences that may not have reached ``title``'s agent, each only
+    while it applies, else ``{}``:
+
+    * ``unconfirmed`` — the newest send MindFlock could not confirm
+      (:func:`unconfirmed`); while the queue holds an ``unsure`` item it is
+      that item, with its ``item_id`` and ``why``.
+    * ``unsure`` — the queue's held item (core.prompt_queue ``unsure``):
+      ``{item_id, text, why, via, at, words, actions}``.
+    * ``kept`` — the kept sentences in no queue (:func:`kept`), each
+      ``{id, text, why, via, at, words, actions}``.
+
+    ``words`` is the plain sentence to show and ``actions`` the two
+    answers (``POST /api/instances/{title}/unsure/{op}``). ``text`` is cut
+    at :data:`ROW_TEXT_MAX` (with ``chars``, the whole length) unless
+    ``full``. ``entry`` is the session's queue entry when the caller has it
+    (the rows' snapshot; ``{}`` for none), else the queue file is read.
+    Reads the activity layer's ``last_worked_at`` (a dict read). Never
+    raises."""
     try:
         from backend.web.core import agent_state as _agent_state
 
@@ -416,7 +469,54 @@ def row_fields(title: str, now: Optional[float] = None) -> dict:
         rec = unconfirmed(title, now=now, worked_at=worked)
     except Exception:  # noqa: BLE001
         rec = None
-    return {"unconfirmed": rec} if rec else {}
+    out: dict = {"unconfirmed": rec} if rec else {}
+    try:
+        if entry is not None:
+            items = (entry.get("items") if isinstance(entry, dict) else None) or []
+            item = next((it for it in items if it.get("unsure")), None)
+        else:
+            from backend.web.core import prompt_queue as _prompt_queue
+
+            item = _prompt_queue.unsure_item(title)
+    except Exception:  # noqa: BLE001
+        item = None
+    if item:
+        mark = item.get("unsure") or {}
+        why = str(mark.get("why") or "")
+        out["unsure"] = {
+            "item_id": item["id"],
+            "text": _cut(item["text"], full),
+            "chars": len(item["text"]),
+            "why": why,
+            "via": str(mark.get("via") or "queue"),
+            "at": float(mark.get("at") or 0.0),
+            "words": words_for(why, "queue"),
+            "actions": ACTIONS,
+        }
+        out["unconfirmed"] = {
+            "outcome": UNCONFIRMED,
+            "via": str(mark.get("via") or "queue"),
+            "at": float(mark.get("at") or 0.0),
+            "text": item["text"][:_MAX_TEXT],
+            "item_id": item["id"],
+            "why": why,
+        }
+    try:
+        held = kept(title, worked_at=worked)
+    except Exception:  # noqa: BLE001
+        held = []
+    if held:
+        out["kept"] = [
+            dict(
+                k,
+                text=_cut(k["text"], full),
+                chars=len(k["text"]),
+                words=words_for(k["why"], k["via"]),
+                actions=actions_for(k["why"]),
+            )
+            for k in held
+        ]
+    return out
 
 
 def titles() -> List[str]:
@@ -428,9 +528,278 @@ def rename(old: str, new: str) -> None:
     with _LOCK:
         if old in _UNCONFIRMED:
             _UNCONFIRMED[new] = _UNCONFIRMED.pop(old)
+    with _KEPT_LOCK:
+        data = _kept_load()
+        if old in data:
+            data[new] = data.pop(old) + data.get(new, [])
+            _kept_save(data)
+
+
+# --------------------------------------------------------------------------- #
+# Kept sentences: a person's text in no queue that may not have arrived
+# --------------------------------------------------------------------------- #
+#: ``via``: who sent it. A new session's first prompt; a person's own send.
+VIA_FIRST_PROMPT = "first prompt"
+VIA_PERSON = "you"
+#: ``why``: the queue refused it (and the launch could not carry it); typed
+#: but never seen in the input box; being typed when MindFlock stopped.
+WHY_NOT_QUEUED = "not_queued"
+WHY_UNCONFIRMED = "unconfirmed"
+WHY_SENDING = "sending"
+#: A person's send MindFlock refused or could not deliver (tmux refused, the
+#: queue was full, the agent could not start or wake): nothing was typed.
+WHY_NOT_SENT = "not_sent"
+
+#: The two answers a person gives to a sentence that may not have arrived:
+#: ``op`` for ``POST /api/instances/{title}/unsure/{op}``.
+ACTIONS = (
+    {"op": "again", "label": "Send again"},
+    {"op": "arrived", "label": "It arrived"},
+)
+#: The same two answers for a sentence that was never typed: the second
+#: only forgets it.
+ACTIONS_NOT_SENT = (
+    {"op": "again", "label": "Send again"},
+    {"op": "arrived", "label": "Leave it"},
+)
+
+
+def actions_for(why: str) -> tuple:
+    """The two answers for a sentence by ``why``."""
+    return ACTIONS_NOT_SENT if why == WHY_NOT_SENT else ACTIONS
+
+
+#: A sentence kept whole up to this many characters (a first prompt can be
+#: a long brief; the queue's own cap on an item is the same order).
+KEEP_MAX = 64000
+#: At most this many kept per session (oldest dropped first).
+KEEP_PER_SESSION = 20
+
+_KEPT_LOCK = threading.Lock()
+#: Memory copy: the file's contents, and what could not be written to it.
+_KEPT_MEM: Dict[str, List[dict]] = {}
+_KEPT_FILE = "kept_sentences.json"
+
+
+def words_for(why: str, via: str) -> str:
+    """The plain sentence a person reads about a sentence that may not have
+    reached the agent, by why and who sent it."""
+    if why in (WHY_SENDING, "sending"):
+        return (
+            "MindFlock stopped while it was typing this message. It may not "
+            "have reached the agent: Send again, or say It arrived."
+        )
+    if why == WHY_NOT_SENT:
+        return (
+            "Your message didn't reach the agent, and nothing was typed. "
+            "Send again puts it in the queue, to go in when the agent is ready."
+        )
+    if why == WHY_NOT_QUEUED:
+        return (
+            "This session's first message couldn't be queued, so the agent "
+            "hasn't got it yet. MindFlock keeps trying; Send again now, or "
+            "say It arrived if you gave it yourself."
+        )
+    lead = "your message" if via == VIA_PERSON else "this message"
+    return (
+        "Sent? MindFlock couldn't confirm %s reached the agent: Send again, "
+        "or say It arrived." % lead
+    )
+
+
+def confirm_ways(provider) -> List[str]:
+    """How MindFlock can confirm a sentence reached ``provider``'s CLI, in
+    the order it looks — each read from the provider's own methods, never
+    its name:
+
+    * ``"input box"`` — it reads its own input box (``input_holds`` /
+      ``reads_input_box``): the text is SEEN typed before the Enter, so a
+      send is ``sent``, not unconfirmed (:func:`text_landed`).
+    * ``"transcript"`` — MindFlock reads its transcript's newest prompt
+      (``last_prompt_full``): a held sentence that shows there arrived.
+    * ``"activity"`` — its working / idle state is read (capability
+      ``activity``): the agent seen working after the send is the evidence.
+
+    Without any, only the screen fragment check at send time and the
+    person's answer settle a send. Never raises."""
+    out: List[str] = []
+    try:
+        from backend.providers.base import BaseProvider
+
+        cls = type(provider)
+        reads = False
+        try:
+            reads = bool(provider.reads_input_box())
+        except Exception:  # noqa: BLE001
+            reads = False
+        if reads or cls.input_holds is not BaseProvider.input_holds:
+            out.append("input box")
+        if cls.last_prompt_full is not BaseProvider.last_prompt_full:
+            out.append("transcript")
+        from backend.providers import capabilities
+
+        if capabilities.has(provider, "activity")[0]:
+            out.append("activity")
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def kept_path() -> str:
+    """The kept-sentences file: ``$MINDFLOCK_KEPT_SENTENCES_FILE``, else
+    beside the prompt queue store (so whatever moves that file — a test, a
+    scratch home — moves this one)."""
+    env = os.environ.get("MINDFLOCK_KEPT_SENTENCES_FILE")
+    if env:
+        return env
+    from backend.web.core import prompt_queue as _prompt_queue
+
+    return os.path.join(os.path.dirname(_prompt_queue.queue_path()), _KEPT_FILE)
+
+
+#: The file's last parse, keyed by (path, mtime_ns, size): the rows poll
+#: reads it for every session, and it is almost always unchanged.
+_KEPT_READ: Dict[str, object] = {}
+
+
+def _kept_file_rows() -> Dict[str, List[dict]]:
+    """The file's contents (a fresh copy), ``{}`` when missing or unreadable."""
+    try:
+        from backend.config.home_guard import guard
+
+        path = guard(kept_path(), "kept sentences")
+        st = os.stat(path)
+    except Exception:  # noqa: BLE001 — missing: nothing kept on disk
+        return {}
+    key = (path, st.st_mtime_ns, st.st_size)
+    if _KEPT_READ.get("key") != key:
+        parsed: Dict[str, List[dict]] = {}
+        try:
+            with open(path, encoding="utf-8") as fh:
+                raw = json.load(fh)
+            if isinstance(raw, dict):
+                for title, rows in raw.items():
+                    good = [
+                        r for r in rows or () if isinstance(r, dict) and r.get("id")
+                    ]
+                    if good:
+                        parsed[str(title)] = good
+        except Exception:  # noqa: BLE001 — unreadable: memory only
+            parsed = {}
+        _KEPT_READ.update(key=key, rows=parsed)
+    rows = _KEPT_READ.get("rows") or {}
+    return {t: [dict(r) for r in rs] for t, rs in rows.items()}  # type: ignore[union-attr]
+
+
+def _kept_load() -> Dict[str, List[dict]]:
+    """File and memory merged (memory wins per id). Never raises."""
+    out: Dict[str, List[dict]] = _kept_file_rows()
+    for title, rows in _KEPT_MEM.items():
+        have = {r["id"] for r in out.get(title, [])}
+        out.setdefault(title, []).extend(r for r in rows if r["id"] not in have)
+    return {t: r for t, r in out.items() if r}
+
+
+def _kept_save(data: Dict[str, List[dict]]) -> bool:
+    """Write ``data`` (atomic); the memory copy always holds it. False when
+    the file could not be written (memory still keeps every sentence)."""
+    _KEPT_MEM.clear()
+    _KEPT_MEM.update({t: [dict(r) for r in rows] for t, rows in data.items()})
+    try:
+        from backend.config.home_guard import guard
+        from backend.fsutil import atomic_write_json
+
+        atomic_write_json(guard(kept_path(), "kept sentences"), data, prefix=".ks.")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def keep(
+    title: str,
+    text: str,
+    via: str,
+    why: str,
+    now: Optional[float] = None,
+) -> Optional[dict]:
+    """Keep ``text`` for ``title``: shown on its row and in Needs you until
+    evidence or the person settles it. The same text kept twice for one
+    session is one entry (the newer time). Returns the entry. Never
+    raises."""
+    text = str(text or "")
+    if not title or not text.strip():
+        return None
+    now = time.time() if now is None else float(now)
+    with _KEPT_LOCK:
+        data = _kept_load()
+        rows = data.setdefault(str(title), [])
+        for r in rows:
+            if r.get("text") == text[:KEEP_MAX]:
+                r.update(at=now, via=str(via), why=str(why))
+                _kept_save(data)
+                return dict(r)
+        row = {
+            "id": "k" + uuid.uuid4().hex[:12],
+            "text": text[:KEEP_MAX],
+            "via": str(via),
+            "why": str(why),
+            "at": now,
+        }
+        rows.append(row)
+        del rows[:-KEEP_PER_SESSION]
+        _kept_save(data)
+        return dict(row)
+
+
+def kept(title: str, worked_at: Optional[float] = None) -> List[dict]:
+    """``title``'s kept sentences, oldest first. With ``worked_at`` (the
+    activity layer's ``last_worked_at``), an UNCONFIRMED one older than it is
+    settled — the agent worked after it, the evidence it arrived — and
+    dropped. Text that was never typed (a first prompt never queued, a send
+    refused) is never settled that way: the agent working proves nothing
+    about text it was never given."""
+    with _KEPT_LOCK:
+        data = _kept_load()
+        rows = list(data.get(str(title), []))
+        if worked_at is not None:
+            keep_rows = [
+                r
+                for r in rows
+                if r.get("why") != WHY_UNCONFIRMED
+                or float(r.get("at") or 0.0) >= float(worked_at)
+            ]
+            if len(keep_rows) != len(rows):
+                data[str(title)] = keep_rows
+                _kept_save(data)
+                rows = keep_rows
+        return [dict(r) for r in rows]
+
+
+def drop_kept(title: str, kid: str) -> Optional[dict]:
+    """Forget one kept sentence (it arrived, or it was sent again). Returns
+    it, or None when it is gone."""
+    with _KEPT_LOCK:
+        data = _kept_load()
+        rows = data.get(str(title), [])
+        hit = next((r for r in rows if r.get("id") == kid), None)
+        if hit is None:
+            return None
+        data[str(title)] = [r for r in rows if r is not hit]
+        if not data[str(title)]:
+            data.pop(str(title))
+        _kept_save(data)
+        return dict(hit)
+
+
+def kept_titles() -> List[str]:
+    with _KEPT_LOCK:
+        return list(_kept_load())
 
 
 def _reset_for_tests() -> None:
     with _LOCK:
         _UNCONFIRMED.clear()
+    with _KEPT_LOCK:
+        _KEPT_MEM.clear()
+        _KEPT_READ.clear()
     reset()

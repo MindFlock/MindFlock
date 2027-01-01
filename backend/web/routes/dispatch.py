@@ -1178,7 +1178,9 @@ async def _send_away(
     device, _, there = title.partition(_remote.NS)
     dev = _remote.find_device(device)
     if not dev:
-        return 503, {"error": "%s is not answering now" % device}
+        # ``unsent``: nothing went over the link (a dropped link below may
+        # have delivered the words, and says "look there" instead).
+        return 503, {"error": "%s is not answering now" % device, "unsent": True}
     pasted = None
     if request is not None:
         # A picture or a path from this computer: carried there first, its
@@ -1531,6 +1533,21 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                 # A session on another computer (wave 1.35): on its queue
                 # there, typed once its agent is free. Its Undo is there.
                 status, body = await _send_away(title, text, request, carry)
+                there = str(title).split("::", 1)[0]
+                if (
+                    status == 503
+                    and body.get("unsent") is True
+                    and first
+                    and len(titles) == 1
+                    and await asyncio.to_thread(_device, there) is None
+                ):
+                    # Its computer went away before anything was sent: the
+                    # words wait for it (``later``, Undo can take them back)
+                    # and go once, when it is back (:func:`send_later`).
+                    # Never failed and dropped — a sentence is never lost.
+                    return "later", {
+                        "to": dict(to, when_back=True, device=to.get("device") or there)
+                    }
                 if status >= 300:
                     there, name = title.split("::", 1)
                     errors.append(

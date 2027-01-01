@@ -55,6 +55,7 @@ BAND = {
     "scope": "blocked",
     "budget": "blocked",
     "memory": "blocked",
+    "unsent": "blocked",  # a sentence that may not have reached its agent
     "failed_stop": "trouble",
     "scheduled_failure": "trouble",
     "agent_closed": "trouble",

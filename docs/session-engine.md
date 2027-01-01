@@ -1113,7 +1113,14 @@ that prompt instead of resuming:
 
 Every other held prompt waits in the prompt queue: a held worker's task, a
 route step's brief, a moved session's brief, a revive's "continue". An item
-leaves the queue only when it is sent to an idle agent. While the guard owns
+leaves the queue only when it is sent to an idle agent and the send is
+confirmed; one MindFlock may already have typed (unconfirmed, or a restart
+in the middle of its send) stays, marked `unsure`, and is never typed again
+on its own (docs/web-api.md, "A sentence is never lost"). When the queue
+refuses a new session's first prompt, a launch that carries prompts seeds
+it at launch; a CLI with no prompt argument has no such launch, so the
+prompt is kept on the session's row and in Needs you, and the drain puts it
+first in the queue once the queue takes it (`prompt_delivery: "kept"`). While the guard owns
 the start, the drain neither relaunches the agent nor sends anything.
 
 **Words.** Each row carries `agent_start` (`row_state`). While retrying, the

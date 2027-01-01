@@ -599,6 +599,66 @@ def pr_checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
     )
 
 
+# --------------------------------------------------------------------------- #
+# A sentence that may not have reached the agent (core.send_outcome)
+# --------------------------------------------------------------------------- #
+def unsent_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
+    """A sentence a person sent that MindFlock could not confirm reached the
+    agent, or could not queue: the row's ``queue.unsure`` (a queue item held,
+    never typed again by itself) or ``queue.kept`` (in no queue). Send again
+    / It arrived (``POST /api/instances/{title}/unsure/{op}``)."""
+    q = row.get("queue") if isinstance(row.get("queue"), dict) else {}
+    unsure = q.get("unsure") if isinstance(q.get("unsure"), dict) else None
+    kept = [k for k in q.get("kept") or () if isinstance(k, dict) and k.get("id")]
+    if unsure:
+        what, ref = unsure, {"item_id": str(unsure.get("item_id") or "")}
+        key = "unsent:%s#%s" % (row.get("title"), ref["item_id"])
+    elif kept:
+        what, ref = kept[0], {"kept_id": str(kept[0]["id"])}
+        key = "unsent:%s#%s" % (row.get("title"), ref["kept_id"])
+    else:
+        return None
+    title = str(row.get("title") or "")
+    base = "/api/instances/%s/unsure/" % D._enc(title)
+    acts: Dict[str, List[dict]] = {
+        "yes": [D._post(base + "again", dict(ref))],
+        "no": [D._post(base + "arrived", dict(ref))],
+        "open": [D._open(title)],
+    }
+    text = str(what.get("text") or "")
+    labels = {
+        str(a.get("op")): str(a.get("label") or "")
+        for a in what.get("actions") or ()
+        if isinstance(a, dict)
+    }
+    return D._card(
+        ctx,
+        "unsent",
+        key,
+        title,
+        D._num(what.get("at")),
+        str(what.get("words") or "Sent? MindFlock couldn't confirm it arrived"),
+        "blocked",
+        yes=D._yes(
+            "Send again",
+            "MindFlock types it into the agent once more, when it is ready",
+        ),
+        no=D._no(
+            labels.get("arrived") or "It arrived", "Off the list; nothing is typed"
+        ),
+        acts=acts,
+        look_at={"text": D._one_line(text, 400)} if text.strip() else None,
+        folds=[D._details(row, [("Message", text[:4000])])],
+        extras=[{"label": "Open session", "op": "open"}],
+    )
+
+
 #: The row builders, in the order a session's cards are raised (one card a
 #: session reaches the list: the band, then the age, decide which).
-ROW_BUILDERS = (budget_card, scope_card, branch_moved_card, pr_checks_card)
+ROW_BUILDERS = (
+    unsent_card,
+    budget_card,
+    scope_card,
+    branch_moved_card,
+    pr_checks_card,
+)

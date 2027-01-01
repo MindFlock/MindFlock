@@ -185,6 +185,10 @@ def test_the_top_box_sends_several_names_to_each_of_them(fleet, surface):
     # (The top box tidies a thought: its first letter becomes a capital.)
     assert {i["text"].lower() for i in items} == {"pull the latest main"}, items
     assert {r["title"] for r in fleet.rows()} == titles
+    # worker-ui is working, so the stub never shows the sentence in its box:
+    # it is kept as unconfirmed, then let go. That card must come and go
+    # here, not under the next test's count.
+    fleet.settle_sends(["api-auth", "worker-ui"])
 
 
 # --------------------------------------------------------------------------- #
@@ -241,7 +245,10 @@ def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(
     the next Y is taken. (Plain Y on a card whose Yes sends work out only
     says why it does not press, so nothing goes out either way.) On a busy
     machine too: the half second counts from when the card is on the screen
-    (lib/fromPaint)."""
+    (lib/fromPaint). The list is counted before and after, so it starts
+    from one that holds still: no send of an earlier test still settling
+    (its "Did your message arrive?" card came and went mid-test in CI)."""
+    fleet.settle_sends()
     d = fleet.decisions()
     outward = [
         c

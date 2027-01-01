@@ -453,7 +453,13 @@ class AgentCliRunner:
             lines.append("")
             lines.append(
                 untrusted_text.fence(
-                    "\n".join(f"- {c}" for c in story.acceptance_criteria),
+                    # Each criterion cleaned on its own: one that is only an
+                    # escape sequence is shown (untrusted_text.clean), never
+                    # an empty "- " beside the others.
+                    "\n".join(
+                        f"- {untrusted_text.clean(c)}"
+                        for c in story.acceptance_criteria
+                    ),
                     f"{source} (acceptance criteria)",
                 )
             )

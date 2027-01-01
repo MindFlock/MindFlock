@@ -341,3 +341,13 @@ describe("where Home is wired", () => {
     expect(sheet).toMatch(/\.home-row-line \{[^}]*text-overflow/);
   });
 });
+
+describe("the newest entries never change height under the reader", () => {
+  it("the last entries are always drawn; content-visibility keeps only the long tail", () => {
+    const css = code("components/home/home.css");
+    expect(css).toMatch(/\.home-entry \{[^}]*content-visibility: auto;[^}]*\}/);
+    // A stand-in height first, then the real one, moved the line being read
+    // (round8 test_the_answer_says_what_it_is_doing_then_how_it_got_there).
+    expect(css).toMatch(/\.home-entry:nth-last-child\(-n \+ 12\) \{\s*content-visibility: visible;\s*\}/);
+  });
+});

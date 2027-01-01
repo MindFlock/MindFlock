@@ -35,6 +35,7 @@
  * under Ship unless Ship already offers it by name, so whatever the header
  * hides is still here. */
 
+import { lacks } from "./capabilities";
 import type { Instance } from "../api/types";
 import { instApi } from "../api/client";
 import { isMovingRow, queryClient, refreshInstances } from "../state/queries";
@@ -625,13 +626,16 @@ export function workersModes(inst: Instance, ctx: ActionCtx): WorkersMode[] {
   const on = !!inst.flock;
   const splitWhy = isRemote(inst) ? "Split runs on the machine the session lives on" : splitBlockReason(ctx.caps, inst);
   const paused = inst.status === "paused";
+  // An agent that gets no MindFlock tools can't see or message other
+  // sessions: each mode says so in its words (lib/capabilities).
+  const noTools = lacks(inst.provider, "mcp");
   return [
     {
       key: "split",
       label: "Let the agent split this now",
       letter: "S",
       note: "It proposes workers, each with its own paths; you approve them on its Team run tab",
-      why: splitWhy,
+      why: noTools || splitWhy,
       run: () => call(name, () => splitSession(inst, name)),
     },
     {
@@ -640,7 +644,7 @@ export function workersModes(inst: Instance, ctx: ActionCtx): WorkersMode[] {
       letter: "A",
       keys: ASK_WORKERS_KEYS,
       note: "Types the workers request into its terminal — add the task, press Enter",
-      why: paused ? "Its agent is paused — resume it first" : "",
+      why: noTools || (paused ? "Its agent is paused — resume it first" : ""),
       run: () => void insertWorkersRequest(title),
     },
     {
@@ -650,7 +654,7 @@ export function workersModes(inst: Instance, ctx: ActionCtx): WorkersMode[] {
       keys: FLOCK_KEYS,
       checked: on,
       note: flockModeNote(on),
-      why: "",
+      why: on ? "" : noTools,
       run: () => void toggleFlock(title),
     },
   ];

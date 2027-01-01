@@ -912,7 +912,7 @@ function Deck({
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
-      toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });
+      toast(line, { id: answerToastId(card.title || card.key), press: true, ...tellItOpts(card, op, text) });
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up

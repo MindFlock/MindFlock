@@ -77,6 +77,12 @@
     {"text": "Add dark mode", "want": "feature"},
     {"text": "support a high contrast theme for the reader", "want": "feature"},
     {"text": "fix the dark mode contrast on the buttons", "want": "small"},
-    {"text": "the theme toggle is misaligned on mobile", "want": "small"}
+    {"text": "the theme toggle is misaligned on mobile", "want": "small"},
+    {"text": "Add a loading spinner to the dashboard", "want": "small"},
+    {"text": "Add a tooltip to the export button on the reports page", "want": "small"},
+    {"text": "Change the Save button label to Save changes", "want": "small"},
+    {"text": "Add an empty-state line to the invoices list", "want": "small"},
+    {"text": "Add a log line when the nightly backup starts", "want": "small"},
+    {"text": "Make the error banner red instead of orange", "want": "small"}
   ]
 }

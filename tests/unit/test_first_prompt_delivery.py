@@ -256,7 +256,8 @@ def test_opencode_never_shows_its_update_dialog():
 
 def test_cline_prompt_follows_a_dashdash(_seed_dir):
     got = _first_launch("cline")
-    assert got.startswith('cline -i -- "$(cat ')
+    # A session that asks turns cline's default tool auto-approve off.
+    assert got.startswith('cline -i --auto-approve false -- "$(cat ')
     assert providers.get("cline").launcher_spec().prompt_arg == "-- {prompt}"
 
 

@@ -146,6 +146,11 @@ NOT_PUSHED: Dict[str, str] = {
         "Home's agent asks before it closes, deletes, merges or pushes: "
         "answered where you can read what it names (a click, no key)"
     ),
+    # core.send_outcome: a sentence a person sent that may not have arrived.
+    "unsent": (
+        "whether a sentence arrived is answered where you can read the "
+        "agent's screen: Send again types it once more (a click, no key)"
+    ),
 }
 
 

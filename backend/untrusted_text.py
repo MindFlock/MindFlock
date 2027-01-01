@@ -103,12 +103,17 @@ def _needs_escape(ch: str) -> bool:
 def clean(text: object) -> str:
     """``text`` as a string a person and an agent read the same way: line
     breaks as ``\\n``, ANSI escape sequences removed, every other control or
-    invisible format character written out as ``\\xNN`` / ``\\uNNNN``."""
+    invisible format character written out as ``\\xNN`` / ``\\uNNNN``. A
+    text that is nothing but escape sequences keeps them, written out: removed,
+    it would be empty, and a caller would quote nothing as if nothing had been
+    there (a ticket whose description was ``"\\x1b0"``)."""
     s = "" if text is None else str(text)
     if not s:
         return ""
     s = _NEWLINES_RE.sub("\n", s)
-    s = _ANSI_RE.sub("", s)
+    kept = _ANSI_RE.sub("", s)
+    if kept.strip() or not s.strip():
+        s = kept
     if not any(_needs_escape(ch) for ch in s):
         return s
     return "".join(_visible(ch) if _needs_escape(ch) else ch for ch in s)

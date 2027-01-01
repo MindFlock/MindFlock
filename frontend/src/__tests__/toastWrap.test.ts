@@ -29,6 +29,8 @@ describe("a toast's words", () => {
   it("a short toast is not marked cut and carries no title", () => {
     const html = renderToStaticMarkup(h(Toast, { item: { id: "t", title: "Started api-auth" }, onDismiss: () => {} }));
     expect(html).toContain('class="ui-toast"');
-    expect(html).toMatch(/<div class="ui-toast" role="status">/);
+    // Its id is on it (the walk tells one answer's toast by it); no cut
+    // mark, no title.
+    expect(html).toMatch(/<div class="ui-toast" data-toast-id="t" role="status">/);
   });
 });

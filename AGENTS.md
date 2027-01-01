@@ -2,7 +2,7 @@
 
 MindFlock manages fleets of coding-agent sessions: **a session = a git
 workspace + a tmux (or herdr) session running an agent CLI** (44 bundled: claude, codex,
-antigravity, aider, opencode, cline, goose, copilot and 36 more as data in
+antigravity, aider, opencode, cline, goose, copilot, gemini, qwen and 34 more as data in
 `backend/providers/`), observable and steerable from a web UI, a
 mobile page, an Electron desktop app, and the `mindflock` CLI.
 

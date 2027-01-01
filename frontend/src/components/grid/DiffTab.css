@@ -362,6 +362,12 @@
   cursor: default;
 }
 
+.diff-toolbar .diff-follow-off {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+
 /* The Map tab's badge (Pane.tsx, lib/mapEntry mapTabBadge) on the shared
    .queue-tab-badge: the zone chip's colours when it needs you, the plain
    count of changed files otherwise. */

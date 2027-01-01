@@ -10,7 +10,7 @@ section headers. If supplemental context is provided, it SHALL also appear in th
 under its own section.
 """
 
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis.strategies import lists, none, one_of, text
 
 from backend import untrusted_text
@@ -76,6 +76,17 @@ supplemental_context_strategy = one_of(none(), text(min_size=1, max_size=300))
     description=story_description,
     acceptance_criteria=acceptance_criteria_lists,
     supplemental_context=supplemental_context_strategy,
+)
+# Hypothesis found it: a description that is one escape sequence (ESC "0")
+# was cleaned to nothing and left out of the prompt without a word.
+@example(
+    name="0", description="\x1b0", acceptance_criteria=["0"], supplemental_context=None
+)
+@example(
+    name="\x1b0",
+    description="ok",
+    acceptance_criteria=["\x1b[0m"],
+    supplemental_context="\x1b0",
 )
 def test_prompt_completeness(
     name: str,

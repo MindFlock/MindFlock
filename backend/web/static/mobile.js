@@ -268,6 +268,11 @@
     // Flock: an agent that is gone has no terminal to size (Live shows a
     // note); xterm's viewport refresh throws on a never-written term.
     if (appEl.classList.contains("fl-dead") && tab !== "shell") return;
+    // A resize while a finger is down (the keyboard opening or closing as a
+    // key is pressed) waits for the press: fitting the new height adds or
+    // removes the terminal's rows, and iOS then eats the tap (20 in 20). The
+    // terminal takes its new size as the finger comes up.
+    if (termLater("term-fit", doFit)) return;
     try { fit.fit(); } catch (e) { return; }
     if (ws && ws.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
@@ -305,6 +310,10 @@
   // what came just before it in timed chunks) scrolled, and those drew all
   // the same: one tap in 50 lost on a slow runner, 15 in 15 at 6× CPU. So
   // those wait for the press too, the last of each, and run when it ends.
+  // A window resize while the finger is down (the keyboard opening or
+  // closing) has xterm measure its letters again (text written into its
+  // measure box) and rewrite its sizes' style: 20 taps in 20 eaten. Those
+  // wait too, as does fitting the new size (doFit).
   function holdTermDraws(t) {
     var rs = t && t._core && t._core._renderService;
     if (!rs || typeof rs._renderRows !== "function") return;
@@ -318,6 +327,8 @@
       ["handleFocus", "term-focus"],
       ["handleBlur", "term-focus"],
       ["clear", "term-clear"],
+      ["handleDevicePixelRatioChange", "term-measure"],
+      ["handleCharSizeChanged", "term-charsize"],
     ].forEach(function (m) {
       var own = rs[m[0]];
       if (typeof own !== "function") return;
@@ -1087,6 +1098,13 @@
   // UNREACHABLE line says it whole and a prefix would only stutter.
   function failLine(prefix, why) {
     return why === UNREACHABLE ? why : prefix + ": " + why;
+  }
+  // A send that did not go, but the server kept the words on the session
+  // (`kept: true`, core.send_outcome keep): on its row and in Needs you,
+  // Send again one press away. Said after the reason (lib/keptSend's line).
+  var KEPT_LINE = "Kept on the session: Send again from Needs you";
+  function keptTail(j) {
+    return j && j.kept === true ? ". " + KEPT_LINE : "";
   }
   function postAction(action, body) {
     return postFor(current, action, body);
@@ -12559,7 +12577,8 @@
           else if (r.status === 409 && j && j.paused) line = name + " is paused. Resume it first.";
           else if (r.status === 409 && j && j.in_dialog) { line = name + " is showing a prompt now — answer that first."; askInDialog(title); }
           else if (r.status === 409) line = "Couldn't send: " + why;
-          voiceError(why);
+          if (keptTail(j)) line = line.replace(/\.?$/, "") + keptTail(j) + ".";
+          voiceError(why + keptTail(j));
           speakLine(line).then(function (ok) { if (ok) voiceIdle("Edit it, then Send"); });
         });
       });
@@ -12632,7 +12651,8 @@
         else if (r.status === 409 && j && j.paused) line = name + " is paused. Resume it first.";
         else if (r.status === 409 && j && j.in_dialog) { line = name + " is showing a prompt now — answer that first."; askInDialog(title); }
         else if (r.status === 409) line = "Couldn't send: " + why;
-        back(why, line);
+        if (keptTail(j)) line = line.replace(/\.?$/, "") + keptTail(j) + ".";
+        back(why + keptTail(j), line);
       });
     }).catch(function (err) { back(String((err && err.message) || err), "Couldn't send."); });
   }
@@ -15791,7 +15811,7 @@
       }
       ask.busy = false;
       if (!x.r.ok) {
-        askErr(failLine("Couldn't send", x.j.error || "HTTP " + x.r.status));
+        askErr(failLine("Couldn't send", x.j.error || "HTTP " + x.r.status) + keptTail(x.j));
         askRender();
         askSelVoiceFailed(e);
         return;
@@ -15959,7 +15979,7 @@
         var why = (j && j.error) || ("HTTP " + r.status);
         if (r.status === 409 && j && j.waking) why = nameOf(e.title) + " is waking up — try again in a moment.";
         else if (r.status === 409 && j && j.paused) why = nameOf(e.title) + " is paused — resume it first.";
-        askErr("Couldn't send: " + why);
+        askErr("Couldn't send: " + why + keptTail(j));
         askRender();
       });
     }).catch(function (err) {

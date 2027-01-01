@@ -635,6 +635,44 @@
    }
   },
   {
+   "age_text": "",
+   "band": "blocked",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "The unsent card: what happened, in a sentence",
+   "id": "unsent-0a00583ba186",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "unsent",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-unsent",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-unsent"
+   },
+   "short": "Did your message arrive?",
+   "since": 1799998560.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
    "age_text": "10 min ago",
    "band": "blocked",
    "extras": [],
@@ -1348,7 +1386,7 @@
     "title": "s-verify"
    },
    "short": "Verify waits on you",
-   "since": 1799998560.0,
+   "since": 1799998620.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1386,7 +1424,7 @@
     "title": "s-verify-stop"
    },
    "short": "The verify_stop card: what happened\u2026",
-   "since": 1799998620.0,
+   "since": 1799998680.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1468,6 +1506,7 @@
   "sign_in",
   "stop",
   "team_step",
+  "unsent",
   "verify",
   "verify_stop"
  ]

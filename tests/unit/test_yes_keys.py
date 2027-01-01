@@ -56,6 +56,7 @@ PINNED = {
     # No key at all.
     "approval": "careful",  # a to-do approval: an agent does it once (publishes)
     "budget": "careful",  # raises the budget: spends money (owner asked)
+    "unsent": "careful",  # Send again: may type a sentence that arrived already
     # Per card.
     "review": "by_card",  # outward when it ships push or further; careful when a check failed
     "ship": "by_card",  # outward for push / pr / merge; commit stays here

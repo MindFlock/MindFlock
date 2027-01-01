@@ -2596,6 +2596,25 @@ LAYOUTS = {
     "copilot": parse_copilot,
 }
 
+#: Which kinds of Needs-you card each parser reads into answer buttons:
+#: ``permission`` (run this / write that?), ``question`` (the agent asks and
+#: offers choices) and ``plan`` (approve a plan before it works). Keyed by
+#: the :data:`LAYOUTS` name, plus ``claude`` and ``codex`` (their providers
+#: parse with :func:`parse_claude` / :func:`parse_codex`). A kind is listed
+#: only when a golden screen of the real CLI pins it (tests/unit/data/dialogs,
+#: tests/fixtures/providers): backend/providers/capabilities.py reads this to
+#: say which cards a CLI's sessions can answer from the card.
+LAYOUT_KINDS = {
+    "claude": ("permission", "question", "plan"),
+    "codex": ("permission",),
+    "aider": ("permission",),
+    "opencode": ("permission", "question"),
+    "cline": ("permission", "question"),
+    "goose": ("permission",),
+    "antigravity": ("permission", "question"),
+    "copilot": ("permission", "question"),
+}
+
 
 # --------------------------------------------------------------------------- #
 # The /dialog payload

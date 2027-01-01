@@ -139,6 +139,7 @@ _SHORT = {
     "budget": "Reached its budget",
     "overlap": "2 sessions change one file",
     "finish_line": "A finish line to agree to",
+    "unsent": "Did your message arrive?",
 }
 
 #: How long a row's words may be before they are cut (at a word).

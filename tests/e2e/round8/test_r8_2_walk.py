@@ -108,14 +108,17 @@ def _toasts(page) -> list:
 
 
 def _toasts_by_one(page) -> list:
-    """``[(id, words)]`` of the toasts on screen, each toast by its own
-    element: a toast that updates its words in place stays one toast."""
+    """``[(element, words, toast id)]`` of the toasts on screen, each toast
+    by its own element: a toast that updates its words in place stays one
+    toast. The toast id is ui/Toast's (``answer:<session>`` for an answer's
+    own toast, lib/answerToast)."""
     return [
         tuple(x)
         for x in page.evaluate(
             "() => [...document.querySelectorAll('.ui-toasts > *')].map(e => {"
             " if (!e.__walkId) e.__walkId = (window.__walkIds = (window.__walkIds || 0) + 1);"
-            " return [e.__walkId, (e.innerText || '').replace(/\\s+/g, ' ').trim()]; })"
+            " return [e.__walkId, (e.innerText || '').replace(/\\s+/g, ' ').trim(),"
+            " e.getAttribute('data-toast-id') || '']; })"
             ".filter(x => x[1])"
         )
     ]
@@ -227,10 +230,16 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             # for no less than the 0.8 s the walk once waited: one answer,
             # one toast is read over the whole of it, never one look.
             seen_toasts: dict = {}  # each toast's element → its last words
+            answer_els: set = set()  # the elements of this answer's own toast
+
+            def _look():
+                for k, x, tid in _toasts_by_one(page):
+                    seen_toasts[k] = x
+                    if tid == "answer:" + t:
+                        answer_els.add(k)
 
             def _moved_on():
-                for k, x in _toasts_by_one(page):
-                    seen_toasts[k] = x
+                _look()
                 if time.time() - step["answered_at"] < 0.8:
                     return False
                 try:
@@ -268,9 +277,9 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 x for x, band in bands.items() if x and band == "to_check" and x != t
             )
             NEXT.append(step)
-            for k, x in _toasts_by_one(page):
-                seen_toasts[k] = x
+            _look()
             step["toasts"] = list(seen_toasts.values())
+            step["answer_toast_elements"] = len(answer_els)
             record["ship"].append(step)
         # ---------------------------------------------------------------- 2
         # The burst, straight after: a person does not wait for the PRs.
@@ -474,9 +483,19 @@ def test_a_shipped_session_does_not_come_back_while_its_pr_is_on_the_way():
 def test_one_answer_shows_one_toast():
     """Walk item 5 / SPEC §6.3: "Looks great: commit, push, open PR ·
     csv-polish" and "Marked reviewed. Committing, pushing and opening a PR
-    into main" came as two toasts for one answer. The first ship (no toast
-    of an earlier one about) shows one, which updates."""
+    into main" came as two toasts for one answer; in one run the third ship
+    showed two. Every ship's answer shows exactly one toast on screen, by
+    its id (ui/Toast ``data-toast-id``), from the press until the next card
+    is up: never two, and never none (gone into the bell, under "N more",
+    because the corner card was up). The first ship also has no second
+    toast in other words about it."""
     assert NEXT, "the walk recorded no ship"
+    wrong = [
+        (st["session"], st["answer_toast_elements"], st["toasts"])
+        for st in NEXT
+        if st["answer_toast_elements"] != 1
+    ]
+    assert not wrong, wrong
     first = NEXT[0]
     t = first["session"]
     about = [

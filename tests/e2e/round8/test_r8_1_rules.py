@@ -536,6 +536,9 @@ def test_e_two_names_send_to_both(fleet, surface):
     # letter set upright), the same to each.
     assert {i["text"] for i in items} == {"Use the new error format"}, items
     assert {r["title"] for r in fleet.rows()} == titles
+    # A sentence the stub never shows in its box is kept as unconfirmed,
+    # then let go: that card comes and goes here, not in a later count.
+    fleet.settle_sends(["api-auth", "worker-ui"])
 
 
 # --------------------------------------------------------------------------- #

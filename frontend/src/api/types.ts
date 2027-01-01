@@ -23,6 +23,12 @@ export interface QueueSummary {
    * (backend core/send_outcome.py): Enter was pressed anyway and it is never
    * resent. Gone once the agent is seen working after it. */
   unconfirmed?: UnconfirmedSend | null;
+  /** The queue's item held because MindFlock couldn't confirm it reached the
+   * agent: never typed again by itself (backend core/send_outcome.py). */
+  unsure?: UnsureSend | null;
+  /** A person's sentences in no queue that may not have reached the agent
+   * (kept across a restart). */
+  kept?: KeptSentence[];
   /** Messages from other sessions waiting behind words a person left unsent
    * in the agent's box (backend core/queue_driver.py mail_held): they are
    * typed after those words are sent or cleared. Absent when none. */
@@ -37,6 +43,42 @@ export interface UnconfirmedSend {
   /** Epoch seconds. */
   at: number;
   text: string;
+  /** The queue item it is, while the queue holds it unsure. */
+  item_id?: string;
+  why?: string;
+}
+
+/** One of the two answers to a sentence that may not have arrived
+ * (`POST /api/instances/{title}/unsure/{op}`): "Send again", and "It
+ * arrived" (or "Leave it" for one that was never typed). */
+export interface UnsureAction {
+  op: "again" | "arrived";
+  label: string;
+}
+
+/** The queue's held item (`queue.unsure`). */
+export interface UnsureSend {
+  item_id: string;
+  text: string;
+  chars: number;
+  why: "sending" | "unconfirmed" | string;
+  via: string;
+  at: number;
+  /** The plain sentence to show. */
+  words: string;
+  actions: UnsureAction[];
+}
+
+/** A person's sentence in no queue that may not have arrived (`queue.kept`). */
+export interface KeptSentence {
+  id: string;
+  text: string;
+  chars: number;
+  why: "not_queued" | "unconfirmed" | string;
+  via: "first prompt" | "you" | string;
+  at: number;
+  words: string;
+  actions: UnsureAction[];
 }
 
 export interface BudgetStatus {

@@ -315,6 +315,19 @@ export function firstChanged(changed: Set<number>): number {
   return best || 1;
 }
 
+/** Where a file view goes as its text or its changed lines arrive: the
+ * asked line, else the first changed line, but only while the view has
+ * not been placed yet; 0 = stay where it is. The changed lines are a second
+ * answer and may come after the text has drawn at the asked line (a busy
+ * machine, a big new file): counted again, they pulled the view from line
+ * 19,999 back to line 1, and from where a person was reading when the file
+ * reloaded after an edit. */
+export function openAt(asked: number | null, placed: boolean, changed: Set<number>): number {
+  if (asked) return asked;
+  if (placed || !changed.size) return 0;
+  return firstChanged(changed);
+}
+
 /** A selection of lines as the edit box shows it: "line 4" / "lines 4–9". */
 export function linesWord(a: number, b: number): string {
   return a === b ? "line " + a : "lines " + a + "–" + b;

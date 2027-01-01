@@ -648,7 +648,9 @@ describe("review: remote rows get no split, and one children-of rule", () => {
     // Split is a Workers… mode: the entry is never offered on a remote row
     // (flockAvailable), and the mode itself refuses one too.
     expect(group).toContain("const splitWhy = isRemote(inst) ? ");
-    expect(mod(TABLE)).toContain("enabled: (c) => flockAvailable(c.inst, cfg()),\n    run: (t) => openWorkersMenu(t),");
+    expect(mod(TABLE)).toContain(
+      "enabled: (c) => flockAvailable(c.inst, cfg()) && !noTools(c),\n    why: (c) => (flockAvailable(c.inst, cfg()) ? noTools(c) : \"\"),\n    run: (t) => openWorkersMenu(t),"
+    );
     expect(group).toContain("const group = remote ? null : detachableGroup(inst);");
     expect(mod(TABLE)).toContain('!c.inst!.device && !c.title.includes("::")');
   });

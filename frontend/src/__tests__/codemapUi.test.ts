@@ -343,7 +343,10 @@ describe("the Zones dialog and Plan first", () => {
 
   it("disables Plan first on a CLI without plan support, and never sends it", () => {
     // It would leave the agent waiting on a Go the Map can't show.
-    expect(src("components/dialogs/newSession/PromptFold.tsx")).toContain("(needs an agent with plan support — Claude)");
+    // It says what the agent lacks (its `plan` capability's words), never
+    // which other agent to pick (docs/qa/all-agents-words.md).
+    expect(src("components/dialogs/newSession/PromptFold.tsx")).toContain('"(" + (planWhy || "needs an agent with plan support") + ")"');
+    expect(src("components/dialogs/NewSessionDialog.tsx")).toContain('return !planWhy && (!prov || prov.plan_supported !== false);');
     expect(src("lib/newSessionSubmit.ts")).toContain("if (planFirst && planOk) body.plan_first = true");
     expect(src("components/dialogs/NewSessionDialog.tsx")).toContain("prov.plan_supported !== false");
   });

@@ -4,7 +4,8 @@
  * next step is a person looking: one action, "Check the session" (opens its
  * Agent tab). */
 
-import type { UnconfirmedSend } from "../api/types";
+import type { KeptSentence, UnconfirmedSend, UnsureAction, UnsureSend } from "../api/types";
+import { instApi } from "../api/client";
 import { useUi } from "../state/store";
 import { selectSession } from "./sessionActions";
 import { displayName } from "../state/store";
@@ -51,4 +52,41 @@ export function toastUnconfirmed(title: string): void {
     action: { label: CHECK_SESSION_LABEL, onClick: () => checkSession(title) },
     duration: 10000,
   });
+}
+
+export { KEPT_LINE, keptOnError, sendFailedLine } from "./keptSend";
+
+/** A sentence that may not have reached the agent, as the Queue tab and
+ * the row show it: its words, its two answers, and what to post them with. */
+export interface UnsureLine {
+  key: string;
+  words: string;
+  actions: UnsureAction[];
+  ref: { item_id: string } | { kept_id: string };
+}
+
+/** The queue's held item first, then the kept sentences. Pure. */
+export function unsureLines(q: { unsure?: UnsureSend | null; kept?: KeptSentence[] | null } | null | undefined): UnsureLine[] {
+  if (!q) return [];
+  const out: UnsureLine[] = [];
+  if (q.unsure && q.unsure.item_id) {
+    out.push({ key: "item:" + q.unsure.item_id, words: q.unsure.words, actions: q.unsure.actions || [], ref: { item_id: q.unsure.item_id } });
+  }
+  for (const k of q.kept || []) {
+    if (k && k.id) out.push({ key: "kept:" + k.id, words: k.words, actions: k.actions || [], ref: { kept_id: k.id } });
+  }
+  return out;
+}
+
+/** The old one-line banner: only for an unconfirmed send no person can
+ * answer here (an agent's message, the usage-limit resume: no queue item,
+ * nothing kept). Pure. */
+export function plainUnconfirmed(q: { unconfirmed?: UnconfirmedSend | null; unsure?: UnsureSend | null; kept?: KeptSentence[] | null } | null | undefined): UnconfirmedSend | null {
+  if (!q || !q.unconfirmed || q.unconfirmed.item_id) return null;
+  return unsureLines(q).length ? null : q.unconfirmed;
+}
+
+/** Answer one: Send again or It arrived / Leave it. */
+export function answerUnsure(title: string, line: UnsureLine, op: UnsureAction["op"]): Promise<unknown> {
+  return instApi(title, "/unsure/" + op, { method: "POST", json: line.ref });
 }

@@ -204,8 +204,15 @@ def test_send_is_409_paused_and_relaunches_nothing(paused, monkeypatch):
     for body in ({"text": "hi"}, {"text": "hi", "dialog_safe": True}):
         r = c.post("/api/instances/p/send", json=body)
         assert r.status_code == 409
-        assert r.json() == {"error": PAUSED_REFUSED, "paused": True}
+        # The words are kept, not lost (core.send_outcome): Needs you's
+        # card's Send again queues them, to go in once it is resumed.
+        assert r.json() == {"error": PAUSED_REFUSED, "paused": True, "kept": True}
     assert paused.launched == [] and sent == []
+    from backend.web.core import send_outcome
+
+    assert [(k["text"], k["why"]) for k in send_outcome.kept("p")] == [
+        ("hi", send_outcome.WHY_NOT_SENT)
+    ]
 
 
 def test_a_composed_message_is_refused_too(paused, monkeypatch):

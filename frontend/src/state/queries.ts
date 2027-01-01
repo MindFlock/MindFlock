@@ -3,6 +3,7 @@
  * something polls, so the cadence is a feature, not laziness). Each poll also
  * feeds window.mindflock.__setSessions so addons see the same snapshot. */
 
+import { readProvidersFrom, type CapabilityRow, type ProviderCaps } from "../lib/capabilities";
 import { withRenames } from "../lib/renameHold";
 import { noteServerHome } from "../lib/serverPaths";
 import { useEffect } from "react";
@@ -145,11 +146,14 @@ export function refreshConfig() {
  * Providers change only when one is added or edited, so it is warmed at startup
  * and read from cache thereafter. */
 interface ProvidersResponse {
-  providers?: Array<{ name?: string; effort?: EffortCap }>;
+  providers?: Array<{ name?: string; label?: string; effort?: EffortCap; capabilities?: CapabilityRow[] }>;
   default?: string;
 }
 
 const PROVIDERS_STALE_MS = 300_000;
+
+// lib/capabilities reads each agent's features from this cache.
+readProvidersFrom(() => queryClient.getQueryData<ProvidersResponse>(["providers"])?.providers as ProviderCaps[] | undefined);
 
 function providersQuery() {
   return {
@@ -180,6 +184,15 @@ export function useProviderEfforts() {
       }
       return out;
     },
+  });
+}
+
+/** Each agent's 1.0 features (lib/capabilities): the providers list with
+ * their `capabilities` rows, from the same cache. */
+export function useProviderCaps() {
+  return useQuery({
+    ...providersQuery(),
+    select: (d: ProvidersResponse): ProviderCaps[] => d?.providers || [],
   });
 }
 
@@ -904,7 +917,11 @@ export function bridgeSessionSetEvents() {
   // …and sleep_changed / paused / resumed: the row's activity does not
   // change with them, so nothing else tells this window (another window, an
   // agent or the server itself did it) before its next poll.
-  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed", "session.sleep_changed", "session.paused", "session.resumed"])
+  // …and queue_changed: the row carries the queue (its count, a sentence
+  // that may not have reached the agent, one kept): Leave it or Send again
+  // answered anywhere takes the row's "didn't reach the agent" line off at
+  // once, not at the next poll (30 s in a window not in front).
+  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed", "session.sleep_changed", "session.paused", "session.resumed", "session.queue_changed"])
     ev.subscribe(name, refreshInstancesSoon);
   // Needs you, pushed (lib/askPush): an answer anywhere drops the row's ask
   // at once, and a new ask arrives with its prompt. Replays only refetch.

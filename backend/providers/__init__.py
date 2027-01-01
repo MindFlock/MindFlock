@@ -70,6 +70,19 @@ class _FallbackProvider(BaseProvider):
     the generic fallback behaviour for a custom/unknown program."""
 
     name = "generic"
+    # An unknown program: MindFlock knows nothing of its screens, flags or
+    # files, so it offers only what works for any program (start it, resume
+    # with --continue, type the first message in).
+    LACKS = (
+        "seed",
+        "activity",
+        "permission",
+        "question",
+        "plan",
+        "usage",
+        "mcp",
+        "model",
+    )
 
     def matches(self, program: str) -> bool:  # claims anything
         return True

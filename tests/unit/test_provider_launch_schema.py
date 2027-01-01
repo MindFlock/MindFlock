@@ -182,16 +182,15 @@ def test_an_account_route_keeps_the_model(monkeypatch):
 
 def test_builtin_providers_declare_no_session_model_args():
     # The routing tables in auth_profiles stay the only model path for the
-    # providers that shipped before model_args existed.
+    # providers that shipped before model_args existed. (cline and copilot,
+    # which no table routes, declare their own --model: test_all_agents_even.)
     for name in (
         "claude",
         "codex",
         "antigravity",
         "aider",
         "opencode",
-        "cline",
         "goose",
-        "copilot",
     ):
         assert providers.get(name).session_model_args("x") == (), name
 
