@@ -3,7 +3,7 @@ here fails on that commit and names what a person loses.
 
 The promise is ~/mindflock-v1/v1/build/briefs/w144-leftovers-simple.md (its
 seven rules). Everything runs in scratch homes, scratch repositories and a
-scratch tmux socket under /private/tmp; every tmux command names its own
+scratch tmux socket under the short temp root (tests/short_tmp.py); every tmux command names its own
 socket (-S) with "TMUX", "TMUX_PANE" taken out of its environment, and only
 this file's own scratch processes are ever signalled.
 
@@ -33,6 +33,7 @@ from backend.web.core import finished_tidy as ft
 from backend.web.core import recently_closed as rc
 from backend.web.core import removals
 from backend.web.core import worktree_gc as gc
+from tests import short_tmp
 
 # --------------------------------------------------------------- scratch home
 
@@ -55,7 +56,7 @@ def commit(cwd, name, text="x\n"):
 
 @pytest.fixture
 def home(monkeypatch):
-    base = tempfile.mkdtemp(prefix="j6h-", dir="/private/tmp")
+    base = short_tmp.mkdtemp("j6h-")
     h = os.path.join(base, "home")
     os.makedirs(h)
     gcfg = os.path.join(base, "gitconfig")
@@ -183,7 +184,7 @@ def test_a_close_leaves_running_a_job_the_agent_detached_and_lists_it(monkeypatc
     from backend.web.core import session_reap as sr
     from backend.web.core import session_teardown as st
 
-    base = tempfile.mkdtemp(prefix="j6t", dir="/private/tmp")  # a socket path is short
+    base = short_tmp.mkdtemp("j6t")  # a socket path is short
     sock = os.path.join(base, "s.sock")
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
 
@@ -351,9 +352,9 @@ def test_a_cut_process_reading_keeps_the_folder(home, tmp_path):
     from backend.web.core import disk_ledger as dl
 
     _entry, path = closed(home, "w3")
-    lines = ["p999991", "cindexer", "fcwd", "n/private/tmp"]
+    lines = ["p999991", "cindexer", "fcwd", "n" + short_tmp.root()]
     for i in range(4000):
-        lines += ["f%d" % (i + 10), "n/private/tmp/j6-other/file%d" % i]
+        lines += ["f%d" % (i + 10), "n" + short_tmp.path("j6-other", "file%d" % i)]
     lines += ["f4999", "n" + os.path.realpath(os.path.join(path, "out.bin"))]
     listing = tmp_path / "lsof.txt"
     listing.write_text("\n".join(lines) + "\n")

@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 pytestmark = [
     # Real waits (a stopped computer is given a minute): on a busy machine a
@@ -156,7 +157,7 @@ GROUPS = [
 def test_move_and_bring_back(tmp_path, cases, checks):
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
-    run = Path(tempfile.mkdtemp(prefix="mfmp-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfmp-"))
     env = {
         k: v
         for k, v in os.environ.items()
@@ -209,7 +210,7 @@ MIXED = ("idle", "working", "cancel", "conversation", "asking")
 @pytest.mark.parametrize("side", ["--b-repo", "--a-repo"], ids=["to-old", "from-old"])
 def test_move_between_versions(tmp_path, side):
     out = tmp_path / "transcript.json"
-    run = Path(tempfile.mkdtemp(prefix="mfmx-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfmx-"))
     env = {
         k: v
         for k, v in os.environ.items()
@@ -253,7 +254,7 @@ def test_the_teardown_ends_every_process_naming_its_run_folder():
     run folder, one whose command line names it, and what that one started
     are found and ended by pid; a process that is none of these is never
     touched."""
-    run = Path(tempfile.mkdtemp(prefix="mfmp-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfmp-"))
     other = subprocess.Popen(["sleep", "60"])
     # Like a server (its working folder in the run) and a stub agent (its
     # script in the run), and what one of them started.

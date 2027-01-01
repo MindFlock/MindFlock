@@ -3,7 +3,7 @@ fede66f7a ("git's note of a held worktree is locked; judge 13").
 
 Each test has its own MindFlock home (``env`` of test_finished_tidy), its
 own Trash folder (``MINDFLOCK_TRASH_DIR`` from tests/conftest.py: never the
-owner's) and, where tmux is used, its own socket under /private/tmp reached
+owner's) and, where tmux is used, its own socket under the short temp root (tests/short_tmp.py) reached
 only as ``tmux -S <that socket>`` with TMUX and TMUX_PANE taken out.
 
 Faults, worst first (the report says each one's kind):
@@ -52,6 +52,7 @@ import pytest
 from backend.web.core import holding
 
 from tests.unit.test_finished_tidy import commit, env, git, write  # noqa: F401
+from tests import short_tmp
 
 
 def _worktree(env, name, branch=""):
@@ -153,9 +154,9 @@ def test_1b_a_trash_that_cant_be_read_for_a_moment_is_not_an_emptied_one(env):
         "a Trash MindFlock couldn't read for one list was taken for emptied: "
         "git's note went, and the Put Back gives %s" % st.stderr.strip()
     )
-    assert not gone and holding.read(rec["id"]) is not None, (
-        "and MindFlock dropped its record: the row never comes back"
-    )
+    assert (
+        not gone and holding.read(rec["id"]) is not None
+    ), "and MindFlock dropped its record: the row never comes back"
 
 
 # --- 2. V2: Close ends a nohup job the person started in the Shell tab --------
@@ -208,7 +209,7 @@ def test_2_a_close_never_ends_a_nohup_job_the_person_started_in_the_shell_tab(
     from backend.web.core import session_teardown as st
     from backend.web.core import sleep as _sleep
 
-    base = tempfile.mkdtemp(prefix="j14v2", dir="/private/tmp")
+    base = short_tmp.mkdtemp("j14v2")
     sock = os.path.join(base, "s.sock")
     tenv = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
 

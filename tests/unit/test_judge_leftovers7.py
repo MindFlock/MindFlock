@@ -4,7 +4,7 @@ or says wrongly.
 
 The promise is ~/mindflock-v1/v1/build/briefs/w144-leftovers-simple.md (its
 seven rules). Everything runs in scratch homes and scratch repositories
-under /private/tmp; the only process ever signalled is one this file
+under the short temp root (tests/short_tmp.py); the only process ever signalled is one this file
 started itself.
 
 Loses the person's work:
@@ -63,7 +63,7 @@ from backend.web.core import recently_closed as rc
 from backend.web.core import removals
 from backend.web.core import session_reap
 from backend.web.core import worktree_gc as gc
-
+from tests import short_tmp
 
 # --------------------------------------------------------------- scratch home
 
@@ -94,12 +94,14 @@ def commit(cwd, name, text="x\n"):
 
 @pytest.fixture
 def home(monkeypatch):
-    base = tempfile.mkdtemp(prefix="j7h-", dir="/private/tmp")
+    base = short_tmp.mkdtemp("j7h-")
     h = os.path.join(base, "home")
     os.makedirs(h)
     gcfg = os.path.join(base, "gitconfig")
     with open(gcfg, "w") as f:
-        f.write("[gc]\n\tauto = 0\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n")
+        f.write(
+            "[gc]\n\tauto = 0\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n"
+        )
     monkeypatch.setenv("MINDFLOCK_HOME", h)
     monkeypatch.setenv("MINDFLOCK_ASSISTANT_DIR", os.path.join(base, "assistant"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", gcfg)
@@ -144,7 +146,11 @@ def closed(env, name):
         "data": {
             "title": name,
             "spawned": True,
-            "worktree": {"repo_path": env["repo"], "worktree_path": path, "branch_name": branch},
+            "worktree": {
+                "repo_path": env["repo"],
+                "worktree_path": path,
+                "branch_name": branch,
+            },
         },
     }
     rc.update(lambda items: items + [entry])
@@ -233,7 +239,9 @@ def test_reopen_keeps_what_the_person_wrote_after_a_put_away_stopped(home, monke
     for dirpath, _dirs, files in os.walk(left):
         if "README.txt" in files:
             notes.append(read(os.path.join(dirpath, "README.txt")).strip())
-    assert read(work) == "second draft, written after the stop: the one that counts\n", (
+    assert (
+        read(work) == "second draft, written after the stop: the one that counts\n"
+    ), (
         "Reopen gave back %r; the person's newer text was moved under %s "
         "with this note: %r" % (read(work), left, notes)
     )
@@ -288,7 +296,16 @@ def test_a_program_started_after_the_reading_keeps_the_folder(home):
     entry, path = closed(home, "r1")
     before = dl.Procs([])
     now = dl.Procs(
-        [{"pid": 424242, "comm": "node", "cwd": path, "files": [], "refs": [], "env": {}}]
+        [
+            {
+                "pid": 424242,
+                "comm": "node",
+                "cwd": path,
+                "files": [],
+                "refs": [],
+                "env": {},
+            }
+        ]
     )
     u = gc.Usage()
     u.proc_index, u.procs = before, before.using
@@ -320,10 +337,12 @@ def test_with_cleanup_off_settle_leaves_a_persons_deletion_alone(home, monkeypat
 
     ft.settle(rc._load_recently_closed(), None, finish=False)
 
-    assert not os.path.exists(old), (
-        "with cleanup off, settle wrote back README, which the person had "
-        "deleted (their uncommitted work); the mark still says %r"
-        % (ft.tidied(stored("d1-1")) or {}).get("state")
+    assert not os.path.exists(
+        old
+    ), "with cleanup off, settle wrote back README, which the person had " "deleted (their uncommitted work); the mark still says %r" % (
+        ft.tidied(stored("d1-1")) or {}
+    ).get(
+        "state"
     )
 
 

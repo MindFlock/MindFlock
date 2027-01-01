@@ -3,7 +3,7 @@ bb6d72b48 ("judge 16's rulings Y1-Y3 and its note").
 
 Each test has its own MindFlock home (``env`` of test_finished_tidy) and its
 own Trash folder (``MINDFLOCK_TRASH_DIR`` from tests/conftest.py: never the
-owner's). Run them with ``--basetemp`` under /private/tmp.
+owner's). Run them with ``--basetemp`` under a short temp folder.
 
 Faults, worst first:
 
@@ -193,8 +193,7 @@ def test_2_a_delete_names_a_program_not_the_sessions_working_in_its_folder(
         named = busy.to_json().get("here") if busy is not None else []
         assert named, (
             "Delete would move %s while pid %d (not the session's) works in "
-            "%s/src: no 409 card names it, and nothing tells the person"
-            % (w, p.pid, w)
+            "%s/src: no 409 card names it, and nothing tells the person" % (w, p.pid, w)
         )
     finally:
         p.kill()

@@ -1,6 +1,6 @@
 """The lead's follow-up to judge 14 (W2): a shell at its prompt, with nothing
 the person started, never raises "End them and delete". Real shells on a
-scratch tmux server (/private/tmp, ``$TMUX`` unset): plain zsh, zsh with
+scratch tmux server (the short temp root, tests/short_tmp.py; ``$TMUX`` unset): plain zsh, zsh with
 prompt helpers started the ways gitstatusd, zsh-async, a precmd hook and
 an rc-file agent start theirs, plain bash and bash with helpers; fish when
 it is installed. Each at its prompt → Delete goes straight through, the

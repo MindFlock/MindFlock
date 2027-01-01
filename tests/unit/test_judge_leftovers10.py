@@ -400,9 +400,7 @@ def test_7_a_reclone_moves_the_old_folder_beside_it_not_into_put_away(env):
 # ---------------------------------------------------------------- fault 8
 
 
-def test_8_a_pr_clone_that_fails_deletes_what_was_written_at_its_path(
-    env, monkeypatch
-):
+def test_8_a_pr_clone_that_fails_deletes_what_was_written_at_its_path(env, monkeypatch):
     """Can lose the person's file: ``scratch=True`` points at a folder that
     is not only the failed clone. ``PRProvisioner._clone`` clones straight
     into ``pr-<slug>`` (the ticket path clones into ``.clone-tmp`` for
@@ -474,6 +472,6 @@ def test_9_the_stray_sweep_deletes_a_kept_folder_named_clone_tmp_in_place(env):
     git(env["tmp"], "clone", "-q", _bare_with_main(env), clone)
     commit(clone, "mine.txt", "a commit not pushed\n")
     out = ft.sweep_strays([ws], keep=[clone], now=time.time() + 2 * 3600)
-    assert _survives(clone, "mine.txt"), (
-        "sweep_strays deleted %s in place though keep named it (%s)" % (clone, out)
-    )
+    assert _survives(
+        clone, "mine.txt"
+    ), "sweep_strays deleted %s in place though keep named it (%s)" % (clone, out)

@@ -4,7 +4,7 @@ test states what the brief (and the branch's own docstrings) promise; a
 failure here is a finding of the review report.
 
 Everything runs on scratch tmux servers (their own ``-S`` socket under
-/private/tmp), scratch git repositories and a scratch MindFlock home in
+the short temp root, tests/short_tmp.py), scratch git repositories and a scratch MindFlock home in
 pytest's tmp_path: never the real home, tmux server or repositories.
 """
 
@@ -27,6 +27,7 @@ from backend.web.core import recently_closed as rc
 from backend.web.core import session_reap as sr
 from backend.web.core import session_teardown as st
 from backend.web.core import worktree_gc as gc
+from tests import short_tmp
 
 needs_tmux = pytest.mark.skipif(
     not shutil.which("tmux") or sys.platform == "win32", reason="needs tmux"
@@ -214,7 +215,7 @@ class Tmux:
 
 @pytest.fixture
 def tmuxdir():
-    base = tempfile.mkdtemp(prefix="mfjl2", dir="/private/tmp")
+    base = short_tmp.mkdtemp("mfjl2")
     made = []
 
     def make(name="s"):

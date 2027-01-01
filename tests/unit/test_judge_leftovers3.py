@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -292,7 +293,7 @@ def test_a_replayed_teardown_after_a_reboot_never_ends_another_servers_process()
     names the boot it was made in."""
     from backend.web.core import session_reap as sr
 
-    sock = "/private/tmp/tmux-501/default"
+    sock = short_tmp.path("tmux-501", "default")
     at = 1_800_000_000.0
     captured = [{"socket": sock, "server": 4242, "ids": ["%1"], "at": at}]
     after_reboot = [

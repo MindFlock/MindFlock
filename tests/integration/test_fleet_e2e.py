@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import pytest
+from tests import short_tmp
 
 httpx = pytest.importorskip("httpx")
 
@@ -146,7 +147,7 @@ class Server:
                 # lock): its own dir — never the checkout, nor the real one a
                 # live server's exported MINDFLOCK_REPO_ROOT names.
                 "MINDFLOCK_REPO_ROOT": str(self.dir),
-                "TMUX_TMPDIR": "/tmp/mf-e2e-%s-%d" % (name, port),
+                "TMUX_TMPDIR": short_tmp.path("mf-e2e-%s-%d" % (name, port)),
                 "PORT": str(port),
                 "UVICORN_PORT": str(port),
             }

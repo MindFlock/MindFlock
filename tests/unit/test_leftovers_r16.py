@@ -11,7 +11,7 @@ the agent pane what descends from the agent is the agent's; a Delete names
 whatever would keep running in the folder that moves.
 
 Each test has its own MindFlock home and Trash (``env``); tmux runs on a
-scratch server under /private/tmp.
+scratch server under the short temp root (tests/short_tmp.py).
 """
 
 from __future__ import annotations

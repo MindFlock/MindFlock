@@ -35,6 +35,7 @@ import pytest
 from backend.web.core import holding
 
 from tests.unit.test_finished_tidy import commit, env, git, write  # noqa: F401
+from tests import short_tmp
 
 
 def _worktree(env, name, branch=""):
@@ -556,7 +557,7 @@ def test_a_moves_close_ends_only_the_agent_panes_own_tree(tmp_path, monkeypatch)
     from backend.web.core import sleep as _sleep
     from tests.unit.test_judge_leftovers6 import DETACHED_JOB, _alive
 
-    base = tempfile.mkdtemp(prefix="r13m", dir="/private/tmp")  # short socket path
+    base = short_tmp.mkdtemp("r13m")  # short socket path
     sock = os.path.join(base, "s.sock")
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
 

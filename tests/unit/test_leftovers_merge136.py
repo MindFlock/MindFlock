@@ -19,7 +19,9 @@ def stores(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_SESSION_TICKETS_FILE", str(tmp_path / "session_tickets.json")
     )
-    monkeypatch.setenv("MINDFLOCK_PROMPT_QUEUE_FILE", str(tmp_path / "prompt_queues.json"))
+    monkeypatch.setenv(
+        "MINDFLOCK_PROMPT_QUEUE_FILE", str(tmp_path / "prompt_queues.json")
+    )
     from backend.web.core import send_outcome
 
     send_outcome._reset_for_tests()
@@ -31,7 +33,9 @@ def _fill(title):
     from backend.web.core import hand_edits, send_outcome, session_tickets
 
     hand_edits.note(title, "a.py", 3, 4)
-    story = types.SimpleNamespace(id="1", slug="T-1", name="t", app_url="", state="To do")
+    story = types.SimpleNamespace(
+        id="1", slug="T-1", name="t", app_url="", state="To do"
+    )
     session_tickets.remember(title, "shortcut", story)
     send_outcome.keep(title, "hello", "send box", send_outcome.WHY_NOT_SENT)
 

@@ -17,6 +17,7 @@ from backend.web.core import session_topics as st
 
 from . import router_fleet_corpus as C
 from tests._timing import cheapest
+from tests import short_tmp
 
 
 def _rows():
@@ -678,7 +679,7 @@ def test_a_sigterm_to_the_server_writes_the_waiting_change(tmp_path, lifespan_fl
     import tempfile
 
     # A short folder: a socket path has ~100 characters on macOS.
-    short = tempfile.mkdtemp(prefix="mfst", dir="/tmp")
+    short = short_tmp.mkdtemp("mfst")
     uds = os.path.join(short, "s.sock")
     env = dict(os.environ, MINDFLOCK_TOPICS_FILE=str(store))
     p = subprocess.Popen(

@@ -413,6 +413,9 @@ class Procs:
         # empty list then means "can't tell", never "nothing is running", so
         # no leftover may read as safe on it.
         self.blind = False
+        # This user's processes whose folder and files the kernel refused to
+        # show: left out, as another user's are.
+        self.shielded: List[int] = []
         keys = []
         for i, p in enumerate(self.procs):
             if p.get("cwd"):
@@ -446,6 +449,7 @@ class Procs:
         me = os.getuid()
         skipped = {os.getpid(), *skip}
         out: List[dict] = []
+        shielded: List[int] = []
         for pid in pids:
             if pid in skipped:
                 continue
@@ -474,6 +478,18 @@ class Procs:
                 rec["cwd"] = os.readlink(os.path.join(base, "cwd")).rstrip("/") or "/"
             except FileNotFoundError:
                 continue  # it ended meanwhile
+            except PermissionError:
+                # The kernel won't show this process to its own user: it holds
+                # powers (capabilities) this user's programs lack, as a
+                # systemd --user does on many Linux systems. Its folder and
+                # files can't be read at all, as another user's can't (a
+                # process that isn't dumpable is owned by root here, and
+                # skipped above). Left out like another user's (OTHERS; the
+                # Left over page says MindFlock sees only your own programs),
+                # not read as holding every folder: that one process, always
+                # running, kept every leftover on a Linux runner.
+                shielded.append(pid)
+                continue
             except OSError as exc:
                 rec["cut"] = "its working folder couldn't be read (%s)" % exc.strerror
             if rec["cwd"].endswith(" (deleted)"):
@@ -482,6 +498,9 @@ class Procs:
                 fds = os.listdir(os.path.join(base, "fd"))
             except FileNotFoundError:
                 continue  # it ended meanwhile
+            except PermissionError:
+                shielded.append(pid)  # as its working folder above
+                continue
             except OSError as exc:
                 fds = []
                 rec["cut"] = "its open files couldn't be read (%s)" % exc.strerror
@@ -526,6 +545,7 @@ class Procs:
             out = _without_own_servers(out)
         found = cls(out, _held_lock_inodes(root))
         found.blind = OTHERS  # other users' processes were skipped (by uid)
+        found.shielded = shielded  # and this user's the kernel won't show
         return found
 
     @classmethod

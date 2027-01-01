@@ -220,7 +220,9 @@ def test_a_merge_or_bisect_under_way_is_work_for_every_door(repo, tmp_path):
     _git(side, "add", "-A")
     _git(side, "commit", "-m", "s")
     _git(path, "merge", "-s", "ours", "--no-commit", "side")  # its tree: HEAD's
-    merging = _out(path, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
+    merging = _out(
+        path, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"
+    )
     assert _out(path, "status", "--porcelain") == "" and os.path.exists(merging)
     assert ft.unseen_work(str(path), str(repo), "feature/x") == work_pin.K_BUSY
     assert reclaim_for_branch(str(repo), "feature/x", NOTHING_OWNS_IT) == ""

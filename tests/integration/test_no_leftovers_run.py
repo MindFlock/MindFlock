@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Dict, List
 
 import pytest
+from tests import short_tmp
 
 pytestmark = [
     pytest.mark.timeout(600),
@@ -143,7 +144,7 @@ def _closed_entry(sb, title):
 
 
 def test_a_sessions_whole_life_leaves_nothing_unnamed():
-    base = Path(tempfile.mkdtemp(prefix="mfnl-", dir="/tmp"))
+    base = Path(short_tmp.mkdtemp("mfnl-"))
     report: dict = {}
     sb = sandbox.Sandbox(
         scenario="empty", scratch_parent=str(base / "s"), run_dir=base / "run"

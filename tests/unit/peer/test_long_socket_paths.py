@@ -13,6 +13,7 @@ import pytest
 from backend.mcp.peer_tools import _connect_unix
 from backend.peer import bridge, paths
 from backend.peer.egress import EgressProxy
+from tests import short_tmp
 
 
 @pytest.fixture
@@ -24,7 +25,11 @@ def deep_dir(tmp_path):
 
 
 def test_unix_addr_short_path_unchanged(tmp_path):
-    p = str(tmp_path / "s.sock")[:90] if len(str(tmp_path)) < 80 else "/tmp/s.sock"
+    p = (
+        str(tmp_path / "s.sock")[:90]
+        if len(str(tmp_path)) < 80
+        else short_tmp.path("s.sock")
+    )
     with paths.unix_addr(p) as addr:
         assert addr == p
 

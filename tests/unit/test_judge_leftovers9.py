@@ -125,9 +125,11 @@ def test_1_delete_of_a_folder_outside_todays_roots_is_deleted_in_place(
         st._wipe(rec, _srv([env["root"]]), False)
     except RuntimeError:
         pass  # refusing (the folder stays) is a fine answer too
-    assert _survives(path, "draft.txt"), (
-        "Delete deleted %s in place (Kill: %s); the holding folder has nothing"
-        % (path, "git worktree remove -f" if strategy == "worktree" else "rmtree")
+    assert _survives(
+        path, "draft.txt"
+    ), "Delete deleted %s in place (Kill: %s); the holding folder has nothing" % (
+        path,
+        "git worktree remove -f" if strategy == "worktree" else "rmtree",
     )
 
 
@@ -142,7 +144,9 @@ def _held_busy_folder(env):
     loose = commit(path, "loose.txt", "a commit no branch has\n")
     write(os.path.join(path, "staged.txt"), "staged, never committed\n")
     git(path, "add", "staged.txt")
-    rec, err = holding.put(path, "the person put it away", repo=env["repo"], kind="put_away")
+    rec, err = holding.put(
+        path, "the person put it away", repo=env["repo"], kind="put_away"
+    )
     assert rec and not err, err
     return rec, path, loose
 
@@ -188,12 +192,16 @@ def test_2_empty_pressed_while_put_back_runs_wrecks_the_folder_put_back(
     head = git(path, "rev-parse", "HEAD", check=False)
     staged = git(path, "diff", "--cached", "--name-only", check=False)
     reachable = git(
-        env["repo"], "for-each-ref", "--contains", loose, "--format=%(refname)",
+        env["repo"],
+        "for-each-ref",
+        "--contains",
+        loose,
+        "--format=%(refname)",
         check=False,
     )
-    assert head == loose and "staged.txt" in staged, (
-        "the folder put back lost its git: HEAD %r, staged %r" % (head, staged)
-    )
+    assert (
+        head == loose and "staged.txt" in staged
+    ), "the folder put back lost its git: HEAD %r, staged %r" % (head, staged)
     assert reachable, "the commit %s is on no ref any more" % loose
 
 
@@ -244,7 +252,9 @@ def test_3_empty_says_its_branch_stays_after_the_branch_is_gone(env, monkeypatch
     row = next(i for i in holding.summary()["items"] if i["path"] == path)
 
     def pinned() -> bool:
-        return bool(git(env["repo"], "for-each-ref", "--contains", work, "refs/mindflock"))
+        return bool(
+            git(env["repo"], "for-each-ref", "--contains", work, "refs/mindflock")
+        )
 
     assert pinned(), "after Delete with its branch, no ref holds %s" % work
     took, why = holding.empty(row["id"])
@@ -276,7 +286,9 @@ def test_4_a_nested_worktree_is_left_registered_at_a_path_that_is_gone(env):
     loose = commit(inner, "inner.txt", "the agent's commit, on no branch\n")
     write(os.path.join(inner, "staged.txt"), "staged in the inner worktree\n")
     git(inner, "add", "staged.txt")
-    rec, err = holding.put(path, "the person put it away", repo=env["repo"], kind="put_away")
+    rec, err = holding.put(
+        path, "the person put it away", repo=env["repo"], kind="put_away"
+    )
     assert rec and not err, err
     listing = git(env["repo"], "worktree", "list", "--porcelain")
     git(env["repo"], "worktree", "prune")  # git gc, once the hold is 3 months old
@@ -295,7 +307,7 @@ def test_4_a_nested_worktree_is_left_registered_at_a_path_that_is_gone(env):
 def test_5_disk_cleanup_deletes_a_temp_clone_in_place_with_its_ignored_files(
     env, monkeypatch
 ):
-    """"Empty is the ONLY real delete" is not true: Disk cleanup's agents'
+    """ "Empty is the ONLY real delete" is not true: Disk cleanup's agents'
     leftovers (disk_ledger.remove, run by the button AND by the background
     pass under cleanup.mode = auto, worktree_gc_driver._collect_ledger)
     delete in place through removals.remove — no move, no Put back. A
@@ -331,7 +343,9 @@ def test_5_disk_cleanup_deletes_a_temp_clone_in_place_with_its_ignored_files(
     if not item["safe"]:
         return  # held back: nothing is deleted, the fault is gone
     dl.remove(item)
-    assert _survives(clone, "keys.local"), (
-        "Disk cleanup deleted %s in place, keys.local with it (safe: %s)"
-        % (clone, item.get("safe_reason"))
+    assert _survives(
+        clone, "keys.local"
+    ), "Disk cleanup deleted %s in place, keys.local with it (safe: %s)" % (
+        clone,
+        item.get("safe_reason"),
     )

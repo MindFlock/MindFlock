@@ -10,7 +10,7 @@ work: an untracked file, an unstaged edit, a staged file (staged), and its
 own ``.env.local`` (ignored, kept aside).
 
 A kill is a ``BaseException`` no ``except Exception`` catches. Real git;
-scratch home, repos and folders under /private/tmp only; TMUX unset; no
+scratch home, repos and folders under the short temp root (tests/short_tmp.py) only; TMUX unset; no
 tmux, no server."""
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 
 class Killed(BaseException):
@@ -37,7 +38,7 @@ def git(cwd, *args, check=True) -> str:
 
 @pytest.fixture
 def home(monkeypatch):
-    base = Path(tempfile.mkdtemp(prefix="pak-", dir="/private/tmp"))
+    base = Path(short_tmp.mkdtemp("pak-"))
     h = base / "home"
     (h / "worktrees").mkdir(parents=True)
     (base / "assistant").mkdir()

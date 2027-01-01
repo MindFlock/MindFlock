@@ -140,8 +140,16 @@ def test_empty_counts_a_submodules_branch_kept_in_the_worktrees_git_folder(env):
     assert copy, os.listdir(trash)
     alive = os.path.isdir(sub_git) and (
         subprocess.run(
-            ["git", "--git-dir", sub_git, "--work-tree", copy[-1], "cat-file",
-             "-e", fix + "^{commit}"],
+            [
+                "git",
+                "--git-dir",
+                sub_git,
+                "--work-tree",
+                copy[-1],
+                "cat-file",
+                "-e",
+                fix + "^{commit}",
+            ],
             capture_output=True,
         ).returncode
         == 0
@@ -151,9 +159,17 @@ def test_empty_counts_a_submodules_branch_kept_in_the_worktrees_git_folder(env):
         "fix (%s) with it" % (sub_git, fix[:10])
     )
     branch = subprocess.run(
-        ["git", "--git-dir", sub_git, "--work-tree", copy[-1], "rev-parse",
-         "refs/heads/fix"],
-        capture_output=True, text=True,
+        [
+            "git",
+            "--git-dir",
+            sub_git,
+            "--work-tree",
+            copy[-1],
+            "rev-parse",
+            "refs/heads/fix",
+        ],
+        capture_output=True,
+        text=True,
     ).stdout.strip()
     assert branch == fix, branch
 
@@ -341,9 +357,17 @@ def test_empty_counts_a_commit_only_a_per_worktree_ref_holds(env):
     # Still named: by the worktree's own ref (read from the main repository
     # as worktrees/<id>/refs/...), or by any ref a fix moves it to.
     own = subprocess.run(
-        ["git", "-C", repo, "rev-parse", "--verify", "-q",
-         "worktrees/w-wtref/refs/worktree/keep"],
-        capture_output=True, text=True,
+        [
+            "git",
+            "-C",
+            repo,
+            "rev-parse",
+            "--verify",
+            "-q",
+            "worktrees/w-wtref/refs/worktree/keep",
+        ],
+        capture_output=True,
+        text=True,
     ).stdout.strip()
     alive = own == keep or _reachable(repo, keep)
     assert alive, (

@@ -21,6 +21,7 @@ import pytest
 
 from backend.web.core import session_reap as sr
 from backend.web.core import session_teardown as st
+from tests import short_tmp
 
 needs_tmux = pytest.mark.skipif(
     not shutil.which("tmux") or sys.platform == "win32", reason="needs tmux"
@@ -110,7 +111,7 @@ class Tmux:
 
 @pytest.fixture
 def tmuxdir():
-    base = tempfile.mkdtemp(prefix="mfjl", dir="/tmp")
+    base = short_tmp.mkdtemp("mfjl")
     made = []
 
     def make(name="s"):

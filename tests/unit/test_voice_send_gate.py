@@ -21,6 +21,7 @@ from backend.web.core import prompt_queue as pq
 from backend.web.core import voice_actions
 from tests.unit.test_prompt_queue import client, qfile  # noqa: F401
 from tests.unit.test_typing_guard import DIALOG, PLAIN, screens  # noqa: F401
+from tests import short_tmp
 
 
 @pytest.fixture
@@ -287,7 +288,7 @@ def test_live_tmux_round_trip(tmp_path, monkeypatch):
 
     if not shutil.which("tmux"):
         pytest.skip("no tmux")
-    sock_dir = "/tmp/mf-c6g-%d" % os.getpid()
+    sock_dir = short_tmp.path("mf-c6g-%d" % os.getpid())
     os.makedirs(sock_dir, exist_ok=True)
     sock = os.path.join(sock_dir, "s")
     out = tmp_path / "out"

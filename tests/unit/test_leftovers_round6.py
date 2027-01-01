@@ -32,6 +32,7 @@ from tests.unit.test_judge_leftovers6 import (  # noqa: F401 — home: a fixture
     no_programs,
     stored,
 )
+from tests import short_tmp
 
 
 def _kill_before_removal(monkeypatch, entry, *, person=False):
@@ -175,7 +176,7 @@ def _fake_proc(root, pid, cwd, nfds, last):
     os.symlink(cwd, os.path.join(base, "cwd"))
     for i in range(nfds - 1):
         os.symlink(
-            "/private/tmp/j6-other/f%d" % i, os.path.join(base, "fd", "%05d" % i)
+            short_tmp.path("j6-other", "f%d" % i), os.path.join(base, "fd", "%05d" % i)
         )
     os.symlink(last, os.path.join(base, "fd", "99999"))  # read last
 
@@ -185,7 +186,9 @@ def test_the_proc_reader_says_cant_tell_past_its_cap(home, tmp_path):
     root = str(tmp_path / "proc")
     # More files open than are read, none of the read ones in the folder:
     # the one past the cap may be there.
-    _fake_proc(root, 4242, "/private/tmp", dl.FDS_MAX + 1, "/private/tmp/j6-other/last")
+    _fake_proc(
+        root, 4242, short_tmp.root(), dl.FDS_MAX + 1, short_tmp.path("j6-other", "last")
+    )
     procs = dl.Procs.scan(proc_root=root)
     why = procs.using(path)
     assert dl.cant_tell(why) and "4242" in why and "more than" in why, why
@@ -197,14 +200,16 @@ def test_the_proc_reader_says_cant_tell_past_its_cap(home, tmp_path):
 def test_the_proc_reader_under_its_cap_reads_nothing_here(home, tmp_path):
     _entry, path = closed(home, "c2")
     root = str(tmp_path / "proc")
-    _fake_proc(root, 4243, "/private/tmp", 10, "/private/tmp/elsewhere")
+    _fake_proc(root, 4243, short_tmp.root(), 10, short_tmp.path("elsewhere"))
     assert dl.Procs.scan(proc_root=root).using(path) == ""
 
 
 def test_an_lsof_that_fails_part_way_cant_tell(tmp_path):
     """lsof's 1: something couldn't be read, and it doesn't say which."""
     fake = tmp_path / "lsof"
-    fake.write_text("#!/bin/sh\nprintf 'p1\\ncx\\nfcwd\\nn/private/tmp\\n'\nexit 1\n")
+    fake.write_text(
+        "#!/bin/sh\nprintf 'p1\\ncx\\nfcwd\\nn%s\\n'\nexit 1\n" % short_tmp.root()
+    )
     fake.chmod(0o755)
     assert dl.Procs.scan_lsof(lsof=str(fake)).blind
 
@@ -212,12 +217,12 @@ def test_an_lsof_that_fails_part_way_cant_tell(tmp_path):
 def test_lsof_permission_denied_on_a_file_cant_tell(tmp_path):
     fake = tmp_path / "lsof"
     fake.write_text(
-        "#!/bin/sh\nprintf 'p7\\ncx\\nfcwd\\nn/private/tmp\\nf3\\n"
-        "n/private/tmp/x (stat: Permission denied)\\n'\n"
+        "#!/bin/sh\nprintf 'p7\\ncx\\nfcwd\\nn%s\\nf3\\n"
+        "n%s (stat: Permission denied)\\n'\n" % (short_tmp.root(), short_tmp.path("x"))
     )
     fake.chmod(0o755)
     procs = dl.Procs.scan_lsof(lsof=str(fake))
-    assert dl.cant_tell(procs.using("/private/tmp/somewhere-else")), procs.procs
+    assert dl.cant_tell(procs.using(short_tmp.path("somewhere-else"))), procs.procs
 
 
 # ---------------------------------------------------------- the pass

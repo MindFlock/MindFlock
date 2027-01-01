@@ -34,6 +34,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -104,7 +105,7 @@ def _environ(pid: int) -> dict:
 
 @pytest.fixture
 def fake_machine(monkeypatch):
-    base = Path(tempfile.mkdtemp(prefix="mfpv-it-", dir="/tmp"))
+    base = Path(short_tmp.mkdtemp("mfpv-it-"))
     home = base / "home"
     (home / ".mindflock").mkdir(parents=True)
     (home / ".mindflock" / "state.json").write_text(

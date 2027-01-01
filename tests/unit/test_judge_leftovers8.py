@@ -91,9 +91,9 @@ def test_a_new_file_in_a_node_modules_git_tracks_is_not_called_rebuildable(env):
     write(mine, "the person's fix, nowhere else\n")
     assert git(path, "status", "--porcelain") == ""  # git calls it clean
     ft.tidy(entry, usage(env))
-    assert os.path.exists(mine), (
-        "a file next to tracked files in node_modules was taken as rebuildable"
-    )
+    assert os.path.exists(
+        mine
+    ), "a file next to tracked files in node_modules was taken as rebuildable"
 
 
 # ---------------------------------------------------------------- 3
@@ -225,9 +225,13 @@ def test_an_install_switched_to_off_still_lists_what_a_pressed_close_left(
     monkeypatch.setattr(session_reap, "find", lambda caps, since=0: [(me, 1.0)])
     monkeypatch.setattr(session_reap, "listening", lambda pids: {p: [] for p in pids})
     monkeypatch.setattr(session_reap, "note_left", lambda t, f, rows: seen.extend(rows))
-    monkeypatch.setattr(session_reap, "end", lambda procs, *a, **k: seen.extend(procs) or [])
+    monkeypatch.setattr(
+        session_reap, "end", lambda procs, *a, **k: seen.extend(procs) or []
+    )
     cap = {"tree": [{"pid": me, "exe": "/bin/sleep"}]}
-    pressed = st.Teardown(id="y", title="w", worktree="/f", panes={"agent": cap}, pressed=True)
+    pressed = st.Teardown(
+        id="y", title="w", worktree="/f", panes={"agent": cap}, pressed=True
+    )
     st._reap_marked(pressed, "agent")
     assert seen, (
         "on an install switched to off, a pressed close neither ended nor "

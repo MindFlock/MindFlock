@@ -2,7 +2,7 @@
 git gc, real renames and a scratch tmux server. Each test has its own
 MindFlock home and its own Trash folder (``MINDFLOCK_TRASH_DIR``,
 tests/conftest.py): never the owner's; the tmux tests run their own server
-under /private/tmp, with ``$TMUX`` unset so nothing reaches the real one.
+under the short temp root (tests/short_tmp.py), with ``$TMUX`` unset so nothing reaches the real one.
 
 * W1 — MindFlock never knows a Trash was emptied: nothing goes because a
   folder is absent. Such a record is a row, "No longer in the Trash", with
@@ -36,6 +36,7 @@ from backend.web.core import holding
 
 from tests.unit.test_finished_tidy import commit, env, git, write  # noqa: F401
 from tests.unit.test_leftovers_r13 import _admin, _aged_gc, _has, _worktree
+from tests import short_tmp
 
 
 def _rec(hid):
@@ -191,7 +192,7 @@ def test_w1_the_forget_route_is_owner_only_and_forget_all_needs_each_name(
 def scratch_tmux(monkeypatch):
     if not shutil.which("tmux"):
         pytest.skip("tmux is not installed")
-    base = "/private/tmp/mf-r14-%s" % uuid.uuid4().hex[:8]
+    base = short_tmp.path("mf-r14-%s" % uuid.uuid4().hex[:8])
     os.makedirs(base)
     monkeypatch.delenv("TMUX", raising=False)
     monkeypatch.delenv("TMUX_PANE", raising=False)

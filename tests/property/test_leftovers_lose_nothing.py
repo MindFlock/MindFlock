@@ -1,7 +1,7 @@
 """After any automatic pass of the leftover cleanup, every byte that is not
 rebuildable and not in a branch still exists where it was.
 
-Random closed folders (real git, a scratch home under /private/tmp): each
+Random closed folders (real git, a scratch home under the short temp root): each
 with some of — a tracked edit, a staged edit, a new file, an ignored file
 only there, an .env like or unlike the main checkout's, a rebuildable
 folder, a commit on a detached HEAD, a nested checkout — some renamed by
@@ -32,6 +32,7 @@ from backend.web.core import holding
 from backend.web.core import recently_closed as rc
 from backend.web.core import removals
 from backend.web.core import worktree_gc as gc
+from tests import short_tmp
 
 FEATURES = (
     "edit",  # a tracked file changed
@@ -78,7 +79,7 @@ def write(path, text):
 
 @contextlib.contextmanager
 def scratch():
-    base = tempfile.mkdtemp(prefix="mf-prop-", dir="/private/tmp")
+    base = short_tmp.mkdtemp("mf-prop-")
     with pytest.MonkeyPatch.context() as m:
         home = os.path.join(base, "home")
         os.makedirs(os.path.join(home, "worktrees"))

@@ -3,7 +3,7 @@
 
 Each test has its own MindFlock home (``env`` of test_finished_tidy), its
 own Trash folder (``MINDFLOCK_TRASH_DIR`` from tests/conftest.py: never the
-owner's). Run them with ``--basetemp`` under /private/tmp.
+owner's). Run them with ``--basetemp`` under a short temp folder.
 
 Faults, worst first (the report says each one's kind):
 
@@ -245,9 +245,12 @@ def test_3_put_takes_a_repository_whose_worktree_is_in_the_trash(env):
     assert os.path.isdir(os.path.join(clone, ".git", "worktrees", "w-of-clone"))
 
     rec2, err2 = holding.put(clone, "the session was deleted")
-    assert rec2 is None and err2, (
-        "the clone was put away though a worktree of it is in the Trash: its "
-        "git note and its pins went with it (%s)" % (rec2 or {}).get("folder")
+    assert (
+        rec2 is None and err2
+    ), "the clone was put away though a worktree of it is in the Trash: its " "git note and its pins went with it (%s)" % (
+        rec2 or {}
+    ).get(
+        "folder"
     )
 
 

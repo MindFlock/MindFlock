@@ -21,6 +21,7 @@ import time
 import pytest
 
 from backend.web.core import session_reap as sr
+from tests import short_tmp
 
 pytestmark = pytest.mark.skipif(
     not shutil.which("tmux") or sys.platform == "win32", reason="needs tmux"
@@ -106,7 +107,7 @@ class Tmux:
 
 @pytest.fixture
 def scratch():
-    base = tempfile.mkdtemp(prefix="mfrp", dir="/tmp")
+    base = short_tmp.mkdtemp("mfrp")
     servers = []
 
     def make(name):

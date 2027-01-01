@@ -3,7 +3,7 @@
 
 Each test has its own MindFlock home (``env`` of test_finished_tidy) and its
 own Trash folder (``MINDFLOCK_TRASH_DIR`` from tests/conftest.py: never the
-owner's). Run them with ``--basetemp`` under /private/tmp.
+owner's). Run them with ``--basetemp`` under a short temp folder.
 
 Faults, worst first:
 
@@ -156,7 +156,9 @@ def _forget_after_the_trash_is_emptied(env, w):
     tp = _rec(hid)["trash_path"]
     shutil.rmtree(tp)
     info = os.path.join(
-        os.path.dirname(os.path.dirname(tp)), "info", os.path.basename(tp) + ".trashinfo"
+        os.path.dirname(os.path.dirname(tp)),
+        "info",
+        os.path.basename(tp) + ".trashinfo",
     )
     os.remove(info)
     assert [r["id"] for r in holding.lost()] == [hid]

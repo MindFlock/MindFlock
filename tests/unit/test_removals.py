@@ -19,6 +19,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -485,7 +486,7 @@ def test_a_scratch_server_never_keeps_an_inherited_tmux_socket(tmp_path):
     cleanup would reach the real server. Dropped, whatever socket it names."""
     from backend.web.core import session_reap as sr
 
-    real = "/private/tmp/tmux-%d/default" % os.getuid()
+    real = sr._default_socket({})  # the person's own tmux socket
     for inherited in (real, str(tmp_path / "other" / "sock")):
         env = {
             "TMUX": inherited + ",4242,0",
@@ -508,9 +509,7 @@ def test_after_the_start_a_scratch_cleanup_cannot_reach_the_other_server(tmp_pat
 
     from backend.web.core import session_reap as sr
 
-    base = _P(
-        tempfile.mkdtemp(prefix="mfsk", dir="/private/tmp")
-    )  # a socket path is short
+    base = _P(short_tmp.mkdtemp("mfsk"))  # a socket path is short
     a_sock = str(base / "a.sock")
     b_dir = base / "b"
     b_dir.mkdir()

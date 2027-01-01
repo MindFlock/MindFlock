@@ -2,7 +2,7 @@
 (fc2eda756): one failing test per fault found. Each test says what the owner
 loses, or what is taken from under a session, and the exact steps.
 
-Real git; scratch homes, repos and folders under /private/tmp only (never
+Real git; scratch homes, repos and folders under the short temp root (tests/short_tmp.py) only (never
 the real ~/.mindflock, ~/.mindflock-assistant, tmux server or port 8765):
 MINDFLOCK_HOME and MINDFLOCK_ASSISTANT_DIR point into a fresh scratch folder,
 TMUX and TMUX_PANE are unset, and the scratch folder is removed afterwards.
@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 
 def git(cwd, *args, check=True):
@@ -42,7 +43,7 @@ def _repo(path: Path, ignore: str = "") -> Path:
 
 @pytest.fixture
 def scratch(monkeypatch):
-    base = Path(tempfile.mkdtemp(prefix="judge4-", dir="/private/tmp"))
+    base = Path(short_tmp.mkdtemp("judge4-"))
     home = base / "home"
     (home / "worktrees").mkdir(parents=True)
     (base / "assistant").mkdir()
@@ -376,13 +377,13 @@ def test_a_bisect_under_way_keeps_the_folder(scratch):
 # --------------------------------------------------------------------------- #
 def test_a_scratch_server_forgets_the_default_tmux_server_it_was_started_from():
     """Ends what is not its own. Steps: from a shell inside one of the
-    person's MindFlock sessions ($TMUX=/private/tmp/tmux-<uid>/default,…,
-    $TMUX_PANE=%12) start a scratch server: MINDFLOCK_HOME=/private/tmp/x
-    TMUX_TMPDIR=/private/tmp/x/tmux mindflock serve. At start
+    person's MindFlock sessions ($TMUX=<tmp>/tmux-<uid>/default,…,
+    $TMUX_PANE=%12) start a scratch server: MINDFLOCK_HOME=<tmp>/x
+    TMUX_TMPDIR=<tmp>/x/tmux mindflock serve. At start
     session_reap.leave_pane_env drops TMUX only when it "names the default
     socket", and it works the default out from the SCRATCH TMUX_TMPDIR — so
     the person's real default socket is "not default" and kept
-    (TMUX=/private/tmp/tmux-<uid>/default,0,0). $TMUX beats TMUX_TMPDIR, so
+    (TMUX=<tmp>/tmux-<uid>/default,0,0). $TMUX beats TMUX_TMPDIR, so
     every bare `tmux` the scratch server runs (mux.run: list-panes for
     session_reap.panes, kill-session at a close) goes to the person's real
     server: a scratch close of a session that shares a name with a real one
@@ -390,11 +391,11 @@ def test_a_scratch_server_forgets_the_default_tmux_server_it_was_started_from():
     from backend.web.core import session_reap as sr
 
     uid = os.getuid()
-    real = "/private/tmp/tmux-%d/default" % uid
+    real = sr._default_socket({})  # the person's own tmux socket
     env = {
         "TMUX": real + ",45436,12",
         "TMUX_PANE": "%12",
-        "TMUX_TMPDIR": "/private/tmp/judge4-scratch/tmux",
+        "TMUX_TMPDIR": short_tmp.path("judge4-scratch", "tmux"),
     }
 
     sr.leave_pane_env(env)

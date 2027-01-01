@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -206,7 +207,7 @@ def test_theme_own_leaves_the_scenarios_look_alone():
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def outside_home():
-    d = tempfile.mkdtemp(prefix="mfpv-test-", dir="/tmp")
+    d = short_tmp.mkdtemp("mfpv-test-")
     try:
         yield Path(d)
     finally:

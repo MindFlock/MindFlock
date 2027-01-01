@@ -10,7 +10,8 @@
 The old versions run as themselves: their ``backend/`` is taken from the
 tag (``git archive``) and run in a child process on the same scratch home.
 A checkout without the tags (a shallow clone) skips those. Scratch homes,
-repos and trees under /private/tmp only; TMUX unset; no tmux, no server."""
+repos and trees under the short temp root (tests/short_tmp.py) only; TMUX unset; no tmux, no server.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,7 +71,7 @@ OLD_TAGS = ("v0.21.0", "v0.22.1", "v0.23.1", "v0.24.0", "v0.24.2")
 
 @pytest.fixture(scope="module")
 def old_trees():
-    base = Path(tempfile.mkdtemp(prefix="lv-old-", dir="/private/tmp"))
+    base = Path(short_tmp.mkdtemp("lv-old-"))
     trees = {}
     try:
         for tag in OLD_TAGS:
@@ -103,7 +105,7 @@ def old_trees():
 
 @pytest.fixture
 def home(monkeypatch):
-    base = Path(tempfile.mkdtemp(prefix="lv-", dir="/private/tmp"))
+    base = Path(short_tmp.mkdtemp("lv-"))
     h = base / "home"
     (h / "worktrees").mkdir(parents=True)
     (base / "assistant").mkdir()

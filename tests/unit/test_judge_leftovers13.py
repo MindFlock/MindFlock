@@ -120,8 +120,16 @@ def test_a_submodules_branch_outlives_a_worktree_in_the_trash(scratch):
     _three_months_in_the_trash(repo)
     alive = os.path.isdir(sub_git) and (
         subprocess.run(
-            ["git", "--git-dir", sub_git, "--work-tree", str(env["tmp"]),
-             "cat-file", "-e", fix + "^{commit}"],
+            [
+                "git",
+                "--git-dir",
+                sub_git,
+                "--work-tree",
+                str(env["tmp"]),
+                "cat-file",
+                "-e",
+                fix + "^{commit}",
+            ],
             capture_output=True,
         ).returncode
         == 0
@@ -149,9 +157,17 @@ def test_a_per_worktree_ref_outlives_a_worktree_in_the_trash(scratch):
     assert not err, err
     _three_months_in_the_trash(repo)
     own = subprocess.run(
-        ["git", "-C", repo, "rev-parse", "--verify", "-q",
-         "worktrees/w-wtref/refs/worktree/keep"],
-        capture_output=True, text=True,
+        [
+            "git",
+            "-C",
+            repo,
+            "rev-parse",
+            "--verify",
+            "-q",
+            "worktrees/w-wtref/refs/worktree/keep",
+        ],
+        capture_output=True,
+        text=True,
     ).stdout.strip()
     assert own == keep or _reachable(repo, keep), (
         "the worktree is in the Trash; git gc pruned its note and "
@@ -358,8 +374,16 @@ def test_move_to_trash_never_takes_a_folder_outside_the_holding_folder(scratch):
     os.makedirs(os.path.join(hroot, hid))
     with open(os.path.join(hroot, hid, holding.RECORD), "w") as f:
         json.dump(
-            {"v": 1, "id": hid, "path": live, "folder": live, "name": "repo",
-             "state": "trashed", "trash_path": "/nonexistent", "pins": []},
+            {
+                "v": 1,
+                "id": hid,
+                "path": live,
+                "folder": live,
+                "name": "repo",
+                "state": "trashed",
+                "trash_path": "/nonexistent",
+                "pins": [],
+            },
             f,
         )
     holding.clear_stuck()
@@ -369,4 +393,3 @@ def test_move_to_trash_never_takes_a_folder_outside_the_holding_folder(scratch):
         "a record naming %s (listed: %s) made Move to Trash take the person's "
         "live repository; err=%r" % (live, hid in listed, err)
     )
-

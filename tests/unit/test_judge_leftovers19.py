@@ -187,14 +187,30 @@ def test_1_the_tmux_server_never_holds_the_first_sessions_folder(tmp_path, monke
         )
 
     try:
-        assert tmux(
-            "new-session", "-d", "-s", "mindflock_first", "-c", str(first),
-            "sleep 600",
-        ).returncode == 0
-        assert tmux(
-            "new-session", "-d", "-s", "mindflock_second", "-c", str(second),
-            "sleep 600",
-        ).returncode == 0
+        assert (
+            tmux(
+                "new-session",
+                "-d",
+                "-s",
+                "mindflock_first",
+                "-c",
+                str(first),
+                "sleep 600",
+            ).returncode
+            == 0
+        )
+        assert (
+            tmux(
+                "new-session",
+                "-d",
+                "-s",
+                "mindflock_second",
+                "-c",
+                str(second),
+                "sleep 600",
+            ).returncode
+            == 0
+        )
         tmux("kill-session", "-t", "mindflock_first")  # the first one closed
         time.sleep(0.5)
         assert tmux("has-session", "-t", "mindflock_second").returncode == 0
@@ -205,8 +221,7 @@ def test_1_the_tmux_server_never_holds_the_first_sessions_folder(tmp_path, monke
             "the first session is closed and nothing runs in its folder, yet "
             "the process reading says %r: the tmux server's own argument line "
             "(new-session -c <folder>) 'holds' it for as long as any session "
-            "lives, so Put away answers 'A program is still running in it'"
-            % why
+            "lives, so Put away answers 'A program is still running in it'" % why
         )
     finally:
         tmux("kill-server")
@@ -230,7 +245,7 @@ def test_2_docs_never_say_a_cleanup_deletes_in_place():
         (
             "docs/web-ui.md",
             (
-                "The toast says \"Deleted *name* permanently",
+                'The toast says "Deleted *name* permanently',
                 "Last check: delete *name* permanently?",
             ),
         ),

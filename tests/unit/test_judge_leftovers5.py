@@ -3,7 +3,7 @@
 failing test per fault found. Each test says what the owner loses, or what
 is ended that was not the session's own, and the exact steps.
 
-Real git; scratch homes, repos and folders under /private/tmp only (never
+Real git; scratch homes, repos and folders under the short temp root (tests/short_tmp.py) only (never
 the real ~/.mindflock, ~/.mindflock-assistant, tmux server or port 8765):
 MINDFLOCK_HOME and MINDFLOCK_ASSISTANT_DIR point into a fresh scratch folder,
 TMUX and TMUX_PANE are unset, and the scratch folder is removed afterwards.
@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 
 def git(cwd, *args, check=True):
@@ -44,7 +45,7 @@ def _repo(path: Path, ignore: str = "") -> Path:
 
 @pytest.fixture
 def scratch(monkeypatch):
-    base = Path(tempfile.mkdtemp(prefix="judge5-", dir="/private/tmp"))
+    base = Path(short_tmp.mkdtemp("judge5-"))
     home = base / "home"
     (home / "worktrees").mkdir(parents=True)
     (base / "assistant").mkdir()
@@ -207,7 +208,7 @@ def test_a_close_leaves_a_server_the_person_started_running(scratch):
             listening = "LISTEN" in out
             time.sleep(0.2)
         assert listening, "the scratch server never listened"
-        captured = sr.capture([pid], ["%1"], "/private/tmp/judge5-no-such-socket")
+        captured = sr.capture([pid], ["%1"], short_tmp.path("judge5-no-such-socket"))
         assert captured and any(r["pid"] == pid for r in captured["tree"])
         procs = sr.find([captured], since=0.0)
         assert any(p_ == pid for p_, _s in procs), "find() did not see the server"

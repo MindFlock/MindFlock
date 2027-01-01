@@ -203,6 +203,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its ticket and its messages kept for Send again go with it; the file
   view's and First commit's git calls carry the pinned git settings like
   every other git MindFlock runs.
+- **Linux: one program you can't see no longer keeps every leftover.** A
+  program of yours that Linux won't show you (it holds powers your other
+  programs lack, as a `systemd --user` often does) was read as possibly
+  holding every folder, so nothing in Left over could go on such a
+  machine. It is left out now, as another user's program is, and the
+  Left over list still says MindFlock sees only your own programs.
 
 - **Rebase and push, the Sync step, team-run merges and the development
   checkout's update keep your checkout first (judge 18).** Wherever

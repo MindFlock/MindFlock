@@ -4,7 +4,7 @@ f76eacb39 ("judge 17's rulings Z1-Z2").
 Every test has its own scratch git config (``GIT_CONFIG_GLOBAL`` in
 ``tmp_path``: never the owner's ``~/.gitconfig``), its own MindFlock home
 and its own Trash folder (tests/conftest.py). Run with ``--basetemp`` under
-/private/tmp.
+a short temp folder.
 
 Faults, worst first:
 

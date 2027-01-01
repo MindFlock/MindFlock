@@ -1140,15 +1140,18 @@ not hold it either, and a Put away only moves the folder whole). MindFlock's
 own tmux server is never "a program running in it"; its sessions' programs
 are read as any process. Where it can't be read, the folder stays, and the reason says MindFlock can't see which programs are
 running. A reading that was cut can't tell either: a process with more
-than 4000 open files (only that many are read), or one whose working
-folder or an open file couldn't be read, may hold a file in any folder,
+than 4000 open files (only that many are read), or one whose folder was
+read but an open file couldn't be, may hold a file in any folder,
 so every folder stays while it runs ("MindFlock can't tell whether
 process 812 (indexer) holds a file in it: it has 5210 files open, more
 than MindFlock reads"); an `lsof` that ends with an error is read as
 blind, and so are arguments `ps` couldn't read. Other users' processes
 are not read (finding which of them could hold a folder isn't cheap:
-system programs always run): the Left over list says so, end such a
-program before you tidy.
+system programs always run), and neither is one of your own that Linux
+won't show you at all (its working folder refused: it holds powers your
+other programs lack, as a `systemd --user` often does; read as holding
+every folder, it kept every leftover on such a machine): the Left over
+list says so, end such a program before you tidy.
 
 **Put it away** (Tidy up, the person's press) takes a kept folder: its mark
 "going" is written first, then the last look (a program started, a Reopen

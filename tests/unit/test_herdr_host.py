@@ -20,6 +20,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from tests import short_tmp
 
 pytest.importorskip("pyte")
 if os.name == "nt":  # pragma: no cover
@@ -79,7 +80,7 @@ def end_host():
 @pytest.fixture
 def herdr(monkeypatch):
     """A herdr of our own (short paths: a Unix socket's is limited)."""
-    root = tempfile.mkdtemp(prefix="mfh", dir="/tmp")
+    root = short_tmp.mkdtemp("mfh")
     bin_dir = os.path.join(root, "bin")
     os.makedirs(bin_dir)
     os.makedirs(os.path.join(root, "work"))

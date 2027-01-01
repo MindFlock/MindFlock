@@ -44,6 +44,7 @@ from tests.unit.test_judge_leftovers7 import (  # noqa: F401 — home: a fixture
     stored,
     write,
 )
+from tests import short_tmp
 
 
 def _left_notes():
@@ -202,7 +203,8 @@ def test_an_argument_line_naming_the_folder_never_holds_it(tmp_path):
 def test_arguments_that_cant_be_read_are_blind(tmp_path, monkeypatch):
     fake = tmp_path / "lsof"
     fake.write_text(
-        "#!/bin/sh\nprintf 'p%d\\ncsh\\nfcwd\\nn/private/tmp\\n'\n" % os.getpid()
+        "#!/bin/sh\nprintf 'p%d\\ncsh\\nfcwd\\nn%s\\n'\n"
+        % (os.getpid(), short_tmp.root())
     )
     fake.chmod(0o755)
     monkeypatch.setattr(dl, "_ps_args", lambda pids: None)

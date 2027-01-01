@@ -24,6 +24,7 @@ from backend.peer import agent_api as aa
 from backend.peer import share as sh
 from backend.web.core import mailbox
 from tests.unit.peer.test_share import LINK, repo  # noqa: F401 — fixture
+from tests import short_tmp
 
 TOKEN = "t0k3n-" + "x" * 40
 TITLE = "peer-share-session"
@@ -33,7 +34,7 @@ VICTIM = "orchestrator"
 @pytest.fixture
 def short_home(monkeypatch):
     """AF_UNIX paths max out at 108 bytes; pytest's tmp_path is too deep."""
-    d = tempfile.mkdtemp(prefix="mfp", dir="/tmp")
+    d = short_tmp.mkdtemp("mfp")
     monkeypatch.setenv("MINDFLOCK_PEER_HOME", d)
     yield d
     sh._rmtree(d)
@@ -874,7 +875,7 @@ async def test_stop_cancels_long_waits(share, svc):
 
 def test_short_home_cleanup_helper():
     """The fixture's rmtree copes with what tests leave in a share."""
-    d = tempfile.mkdtemp(prefix="mfp", dir="/tmp")
+    d = short_tmp.mkdtemp("mfp")
     os.makedirs(os.path.join(d, "a", "b"))
     os.chmod(os.path.join(d, "a"), 0o500)
     sh._rmtree(d)

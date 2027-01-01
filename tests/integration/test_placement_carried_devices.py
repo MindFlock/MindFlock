@@ -22,6 +22,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 pytestmark = [
     pytest.mark.skipif(
@@ -49,7 +50,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_starts_between_real_computers(tmp_path, part, steps):
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
-    run = Path(tempfile.mkdtemp(prefix="mfca-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfca-"))
     env = {
         k: v
         for k, v in os.environ.items()
