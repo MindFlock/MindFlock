@@ -94,7 +94,7 @@ import { LOOKING, leadOf, serverCommandText, piecesForEnter, previewKey, seenPie
 import { namesLine } from "./placer";
 import { noticeIfAway, quickSend } from "../home/quickSend";
 import { useHomeLately } from "../home/homeSay";
-import { openHome } from "../home/homeOpen";
+import { hereFor, openHome, useHomeOver } from "../home/homeOpen";
 import { placeWords as homePlaceWords } from "../home/homeApi";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
@@ -581,8 +581,11 @@ export function TopBox({ host }: { host: KeymapHost }) {
   }, [open, findText, searchTick]);
 
   // The project you are in: the session in focus (new work and schedules
-  // the text names no project for run there).
-  const here = useUi((s) => s.focused);
+  // the text names no project for run there); none while Home is open
+  // large over the grid, which hides it (homeOpen.hereFor).
+  const homeOver = useHomeOver();
+  const focusedNow = useUi((s) => s.focused);
+  const here = homeOver ? null : focusedNow;
   // Where each thought goes, one thought or several: the server's split and
   // places (POST /api/dispatch/preview), the very ones Enter sends. Until it
   // has answered, each line is still looking (judge 10 newcomer 1).
@@ -659,7 +662,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // answer came: it is asked now and awaited a moment; none came, the
     // text goes alone and the trail says where each piece went. An edit
     // that left a pick on no line sends nothing: the lines to check say so.
-    const hereNow = useUi.getState().focused;
+    const hereNow = hereFor(useUi.getState().focused);
     const shown = server.key === previewKey(t, hereNow) ? serverPieces : null;
     const lines = Object.keys(picks).length ? shown : await piecesForEnter(t, hereNow, shown);
     const plan = sendPlan(t, picks, lines, pickedFrom.current);
@@ -690,7 +693,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (!t || sending) return;
     setSending(true);
     try {
-      await quickSend(t, useUi.getState().focused, [{ quote: t, to: { kind: "session", title }, picked: true }]);
+      await quickSend(t, hereFor(useUi.getState().focused), [{ quote: t, to: { kind: "session", title }, picked: true }]);
       write("");
       setOnePlace(false);
       setPicks({});
@@ -1248,6 +1251,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
                       onDo={(i) => {
                         setCursor(destAt(i));
                         wb.viewProps.onDo(i);
+                      }}
+                      // A session picked under Pick one is where Enter sends
+                      // now: its row takes the highlight (the desktop walk:
+                      // Enter still did what Send it said, a schedule).
+                      onPick={(picked) => {
+                        wb.viewProps.onPick(picked);
+                        setCursor(destAt(DEST_ORDER.indexOf("send")));
                       }}
                     />
                   </div>

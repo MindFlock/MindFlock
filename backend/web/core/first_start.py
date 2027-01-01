@@ -166,13 +166,26 @@ def untracked_count(path: str) -> int:
     return min(FILE_COUNT_CAP, sum(1 for line in r.stdout.splitlines() if line.strip()))
 
 
+def shown(path: str, home: Optional[str] = None) -> str:
+    """``path`` as the person reads it: under the home folder, ``~/…``
+    (``/home/ann2`` is not under ``/home/ann``); elsewhere, as it is."""
+    home = (home if home is not None else os.path.expanduser("~")).rstrip(os.sep)
+    if home and path == home:
+        return "~"
+    if home and path.startswith(home + os.sep):
+        return "~" + path[len(home) :]
+    return path
+
+
 def project_fact(path: str, kept: bool) -> dict:
-    """``{path, name, kept, commits, files}`` for one git folder."""
+    """``{path, shown, name, kept, commits, files}`` for one git folder
+    (``shown``: :func:`shown`, where the start line says it is)."""
     from backend.web.core import git_ops
 
     has = git_ops._git_has_commits(path)
     return {
         "path": path,
+        "shown": shown(path),
         "name": os.path.basename(path.rstrip(os.sep)) or path,
         "kept": kept,
         "commits": has,

@@ -13,7 +13,7 @@ import { topBoxDraft } from "../../lib/topBoxOpen";
 import { putEntry } from "./useHome";
 import { giveBackToField, refusalWords } from "./homeActs";
 import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
-import { keepHomeMode, keptHomeMode, onHomeNew, takeHomeNew } from "./homeOpen";
+import { keepHomeMode, keptHomeMode, onHomeNew, takeHomeNew, useHomeOver } from "./homeOpen";
 import { takeHeldKeys } from "./heldKeys";
 import { codesOnly, pressEnter, useTopBoxFiles } from "../omnibox/topBoxFiles";
 import { NewStart } from "./NewStart";
@@ -149,7 +149,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
   const mine = useRef(text);
   mine.current = text;
   const box = useRef<HTMLTextAreaElement | null>(null);
-  const here = useUi((s) => s.focused);
+  // The grid's focused session, unless Home open large hides it
+  // (homeOpen.hereFor).
+  const homeOver = useHomeOver();
+  const focusedNow = useUi((s) => s.focused);
+  const here = homeOver ? null : focusedNow;
   const [mode, setMode] = useState<HomeMode>(keptHomeMode);
   const modes = fieldModes(agent);
   // Who a line that names nothing goes to (Best place only): shown on the
@@ -314,7 +318,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
       {newMode ? (
         <NewStart
           text={text}
-          here={here || null}
+          // Where a new session starts: the focused session's project, also
+          // under Home open large (a project, not a place the words go: the
+          // router's `here` stays out while Home hides it). Without it the
+          // plan had no project, and Enter or "Start 3" started nothing.
+          here={focusedNow || null}
           repoFirst={repoFirst}
           keepFirst={keepFirst}
           computers={computers}

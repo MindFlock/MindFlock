@@ -50,6 +50,9 @@ export interface FirstStartAgent {
 
 export interface FirstStartProject {
   path: string;
+  /** Where it is, as the person reads it ("~/my-project"); older servers
+   * send none. */
+  shown?: string;
   name: string;
   kept: boolean;
   commits: boolean;
@@ -97,10 +100,20 @@ export function startWords(f: FirstStart): string {
     case "commits":
       return (p?.name || "This project") + " has no commits yet, so the agent's own copy would be empty.";
     case "ready":
-      return "Works in " + (p?.name || "your project") + " with " + a + ".";
+      // Where it is too: "Start a new project" makes one without asking, and
+      // a found project can be any folder of the person's (the walk: "which
+      // my-project?").
+      return "Works in " + (p?.name || "your project") + (p?.shown && p.shown !== p.name ? " (" + middleCut(p.shown) + ")" : "") + " with " + a + ".";
     default:
       return "";
   }
+}
+
+/** A long path cut in its middle: the start says where, the end names it. */
+function middleCut(path: string, max = 48): string {
+  if (path.length <= max) return path;
+  const head = Math.ceil((max - 1) * 0.4);
+  return path.slice(0, head) + "\u2026" + path.slice(path.length - (max - 1 - head));
 }
 
 /** The needs a session could only fail with: Home's Enter waits for them. */

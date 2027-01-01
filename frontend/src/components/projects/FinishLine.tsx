@@ -132,12 +132,22 @@ function Editor({ page, onDone, start }: { page: ProjectPage; onDone(): void; st
   );
 }
 
-function provenance(page: ProjectPage): string {
+/** Who proposed the finish line, truly: MindFlock wrote a line from the
+ * first prompt (its own rule, no agent asked); an agent's reports are that
+ * agent's (the desktop walk: a line made from the prompt read "proposed by
+ * fix-broken-footer-links’s agent"). Pure. */
+export function provenance(page: Pick<ProjectPage, "finish_line">): string {
   const f = page.finish_line;
-  const by = f.proposed_by?.session ? `proposed by ${f.proposed_by.session}’s agent` : "";
-  const from = (f.proposed_by?.from || []).length ? ` from your ${f.proposed_by.from.map((x) => (x === "prompt" ? "first prompt" : "reports")).join(" and its ")}` : "";
+  const from = f.proposed_by?.from || [];
+  const who = f.proposed_by?.session;
+  const parts: string[] = [];
+  if (from.includes("prompt")) parts.push("proposed from your first prompt");
+  if (from.includes("report")) parts.push(who ? `from ${who}’s reports` : "from its agent’s reports");
+  let by = parts.join(" and ");
+  if (!from.length && who) by = `proposed by ${who}’s agent`;
+  else if (!from.includes("prompt") && by) by = "proposed " + by;
   const agreed = f.agreed ? (f.agreed_words ? `agreed by you ${f.agreed_words}` : "agreed by you") : "not agreed yet";
-  return [by + from, agreed].filter(Boolean).join(" · ");
+  return [by, agreed].filter(Boolean).join(" · ");
 }
 
 /** `editing` / `onEditing`: the page holds whether the editor is open, so the

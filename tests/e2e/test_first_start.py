@@ -53,7 +53,10 @@ def _first_prompt(srv, page) -> dict:
 
     line = page.locator(".start-line")
     expect(line).to_have_attribute("data-need", "ready", timeout=20_000)
-    expect(line).to_contain_text("Works in %s with" % srv.repo.name)
+    # Its name, then where it is (the sandbox's repo is outside its home
+    # folder, so the path is shown whole, cut in its middle when long).
+    expect(line).to_contain_text("Works in %s (" % srv.repo.name)
+    expect(line).to_contain_text("%s) with" % srv.repo.name)
     # Nothing over Home: no first-run card, no dialog, no welcome card, no
     # tour, no Setup chip before there is anything to set up.
     page.wait_for_timeout(3000)  # the old card came about 3 s after open

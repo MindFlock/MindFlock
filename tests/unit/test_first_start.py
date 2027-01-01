@@ -212,3 +212,13 @@ class TestRoutes:
     def test_a_veteran_sees_no_first_start(self, monkeypatch):
         monkeypatch.setattr(server, "_is_onboarded", lambda: True)
         assert TestClient(server.app).get("/api/first-start").json() == {"due": False}
+
+
+def test_where_a_project_is_said_from_the_home_folder():
+    # The start line says where the project is (the desktop walk: "Start a
+    # new project" made one without saying where).
+    assert fs.shown("/home/ann/my-project", home="/home/ann") == "~/my-project"
+    assert fs.shown("/home/ann", home="/home/ann/") == "~"
+    # Not under the home folder, only a name that starts the same.
+    assert fs.shown("/home/ann2/x", home="/home/ann") == "/home/ann2/x"
+    assert fs.shown("/srv/repo", home="/home/ann") == "/srv/repo"

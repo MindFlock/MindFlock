@@ -1140,3 +1140,26 @@ def test_send_now_reaches_dispatchs_own_route():
     assert (
         'elif act == "now":' in src and "_d.dispatch_now(batch, piece, request)" in src
     )
+
+
+def test_a_choice_names_its_computer_without_dot_local():
+    """The desktop walk: a Needs you card offered "A new session ·
+    laptop.local" where Home said "on laptop"; the page's own rule
+    (lib/hostName shortHost) drops ".local"."""
+    from backend.web.core import home as core
+
+    me = {"key": "laptop.local", "label": "laptop.local"}
+    label_of = lambda k: {"mac-mini": "mac-mini.LOCAL"}.get(k, "")  # noqa: E731
+    assert core._choice_label({"kind": "new"}, me, label_of) == "A new session · laptop"
+    assert (
+        core._choice_label({"kind": "session", "title": "docs"}, me, label_of)
+        == "docs · laptop"
+    )
+    assert (
+        core._choice_label(
+            {"kind": "session", "title": "mac-mini::search-index"}, me, label_of
+        )
+        == "search-index · mac-mini"
+    )
+    # A name that only has "local" in it keeps it.
+    assert core._shown_computer("localhost-box") == "localhost-box"

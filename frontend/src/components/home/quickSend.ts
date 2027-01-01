@@ -23,6 +23,29 @@ export async function quickSend(text: string, here: string | null, pieces?: SayB
   return entry;
 }
 
+/** One line the work box placed itself (its Send to <session> or Start a
+ * new session): POST /api/home/start, so it is an entry in Home's thread
+ * like Enter's, with Home's wait and Undo (the desktop walk: a session
+ * started from that row was nowhere in Home). */
+export type QuickItem = { action: "continue"; to: string } | { action: "new"; repo?: string; route?: string };
+
+export async function quickStart(text: string, item: QuickItem, opts: { start_anyway?: boolean } = {}): Promise<HomeEntry> {
+  const res = await api<{ entry: HomeEntry }>("/api/home/start", {
+    method: "POST",
+    json: {
+      text,
+      via: "quick",
+      request_id: newRequestId(),
+      items: [{ line: text, ...item }],
+      ...(opts.start_anyway ? { start_anyway: true } : {}),
+    },
+  });
+  const entry = res.entry;
+  for (const b of new Set(entry.legs.map((l) => l.batch).filter((b): b is string => !!b))) useDispatch.getState().follow(b);
+  if (!homeOnScreen()) sayQuickSent(entry);
+  return entry;
+}
+
 /** The notice for a send made while Home is not on screen; null when there
  * is nothing still to come. Pure but for the toast. */
 export function quickNotice(entry: Pick<HomeEntry, "legs">): { words: string; act: "undo" | "choose" | "open"; ms: number } | null {

@@ -208,6 +208,35 @@ describe("19: said once", () => {
     expect(mixed.map((r) => r.label)).toEqual(["api · studio", "api · mac-mini"]);
   });
 
+  it("the first sort says how many of your sessions its offers cover", async () => {
+    // The desktop walk: "Your sessions look like 3 pieces of work" with 7
+    // open (only the newest sessions alone are offered).
+    const { sortLede } = await import("../components/projects/FirstSort");
+    const one = { sessions: [{}] } as never;
+    const two = { sessions: [{}, {}] } as never;
+    expect(sortLede([one, one, one], 0, 7)).toBe("Of your 7 sessions, 3 look like 3 pieces of work.");
+    expect(sortLede([two, one], 0, 3)).toBe("Your sessions look like 2 pieces of work.");
+    expect(sortLede([one], 0, 4)).toBe("Of your 4 sessions, 1 looks like 1 piece of work.");
+    expect(sortLede([one, one], 1, 9)).toBe("Left to sort: 2 pieces of work.");
+    // Before the list has come: as before.
+    expect(sortLede([one, one], 0, 0)).toBe("Your sessions look like 2 pieces of work.");
+  });
+
+  it("the finish line says who proposed it, truly", async () => {
+    // The desktop walk: MindFlock's own line from the first prompt read
+    // "proposed by fix-broken-footer-links’s agent".
+    const { provenance } = await import("../components/projects/FinishLine");
+    const page = (from: string[], session: string | null, agreed = false) =>
+      ({ finish_line: { proposed_by: { session, from }, agreed, agreed_words: "" } }) as never;
+    expect(provenance(page(["prompt"], "footer-links"))).toBe("proposed from your first prompt · not agreed yet");
+    expect(provenance(page(["report"], "footer-links"))).toBe("proposed from footer-links’s reports · not agreed yet");
+    expect(provenance(page(["prompt", "report"], "footer-links", true))).toBe(
+      "proposed from your first prompt and from footer-links’s reports · agreed by you"
+    );
+    expect(provenance(page([], "footer-links"))).toBe("proposed by footer-links’s agent · not agreed yet");
+    expect(provenance(page([], null))).toBe("not agreed yet");
+  });
+
   it("an offer of one session reads right", () => {
     expect(offerHead({ sessions: [{}] } as never)).toBe("This session looks like a piece of work of its own:");
     expect(offerHead({ sessions: [{}, {}, {}] } as never)).toBe("These 3 sessions look like one piece of work:");

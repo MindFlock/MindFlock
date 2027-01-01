@@ -16,6 +16,7 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { toast } from "../../lib/toast";
 import { errorWords, makeFromOffer, moveSession, notOne, type ListRow, type Offer } from "./projectsApi";
 import { openProjects } from "./address";
+import { useInstances } from "../../state/queries";
 
 function sessionsWords(o: Offer): string {
   const n = o.sessions.length;
@@ -28,6 +29,19 @@ function sessionsWords(o: Offer): string {
 export function offerHead(o: Pick<Offer, "sessions">): string {
   const n = o.sessions.length;
   return n === 1 ? "This session looks like a piece of work of its own:" : `These ${n} sessions look like one piece of work:`;
+}
+
+/** The first sort's first words. ``total``: the person's sessions; when
+ * the offers cover fewer (only the newest sessions alone are offered), it
+ * says so (the desktop walk: "Your sessions look like 3 pieces of work"
+ * with 7 open). Pure. */
+export function sortLede(offers: readonly Pick<Offer, "sessions">[], kept: number, total: number): string {
+  const k = offers.length;
+  const pieces = k + " " + (k === 1 ? "piece" : "pieces") + " of work";
+  if (kept) return "Left to sort: " + pieces + ".";
+  const covered = offers.reduce((n, o) => n + o.sessions.length, 0);
+  if (total > covered) return "Of your " + total + " sessions, " + covered + (covered === 1 ? " looks like " : " look like ") + pieces + ".";
+  return "Your sessions look like " + pieces + ".";
 }
 
 /** Keep · Not one · Merge into…, shared by the first sort and the card. */
@@ -151,13 +165,14 @@ function SortGroup({ offer, kept, last }: { offer: Offer; kept: readonly Pick<Li
  * while groups are left (a kept one joins "Merge into…" for the next), until
  * "Done sorting". */
 export function FirstSort({ offers, kept, onDone }: { offers: readonly Offer[]; kept: readonly Pick<ListRow, "id" | "name">[]; onDone(): void }) {
+  const sessions = useInstances().data?.length ?? 0;
   return (
     <div className="pj-col">
       <div className="pj-head">
         <h1 className="pj-title">Projects</h1>
       </div>
       <p className="pj-sort-lede">
-        {kept.length ? "Left to sort: " : "Your sessions look like "} {offers.length} {offers.length === 1 ? "piece" : "pieces"} of work. Keep the ones you'd call a project; the rest stay outside any project.
+        {sortLede(offers, kept.length, sessions)} Keep the ones you'd call a project; the rest stay outside any project.
       </p>
       <ul className="pj-groups" aria-label="Groups to sort">
         {offers.map((o) => (
