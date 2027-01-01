@@ -338,6 +338,51 @@ class TestExchange:
         assert "SECRET" not in json.dumps(rep) and "run_this" not in rep
         assert len(rep["label"]) == 40
 
+    def test_the_link_speed_is_the_link_not_the_other_computers_work(self, monkeypatch):
+        """A busy computer on the same network answered in 350 ms, 340 of
+        them its own probes: timed whole, Auto scored it "its link is slow".
+        The answer says how long it took to build; the link is the rest. An
+        older MindFlock (no built_ms) keeps the whole round trip."""
+        answers = {
+            "busy": {"host": "busy", "built_ms": 340},
+            "older": {"host": "older"},
+        }
+
+        async def fake(dev, path, timeout):
+            await asyncio.sleep(0.35)
+            return 200, dict(answers[dev["key"]])
+
+        X.FETCH["fn"] = fake
+        monkeypatch.setattr(
+            X, "_connected", lambda: [{"key": k, "host": k} for k in answers]
+        )
+        asyncio.run(X.refresh_all())
+        peers = X.peers()
+        assert peers["busy"]["rtt_ms"] < P.SLOW_MS, peers["busy"]
+        assert peers["older"]["rtt_ms"] >= 340, peers["older"]
+        assert "built_ms" not in peers["busy"]["report"]  # not part of the report
+
+    def test_link_ms_ignores_a_built_ms_it_cannot_use(self):
+        assert X.link_ms(400, {"built_ms": 150}) == 250
+        assert X.link_ms(400, {"built_ms": 150.7}) == 250
+        assert X.link_ms(400, {"built_ms": 900}) == 0  # never below 0
+        for bad in (True, -5, "300", None, [1]):
+            assert X.link_ms(400, {"built_ms": bad}) == 400, bad
+        assert X.link_ms(400, None) == 400
+
+    def test_the_report_says_how_long_it_took_to_build(self, monkeypatch):
+        from backend.web.routes import placement as R
+
+        def slow(fresh=False):
+            import time as _t
+
+            _t.sleep(0.2)
+            return {"v": 1, "device": "here"}
+
+        monkeypatch.setattr(R._caps, "collect", slow)
+        body = json.loads(asyncio.run(R.get_capabilities()).body)
+        assert body["device"] == "here" and 200 <= body["built_ms"] < 2000, body
+
     def test_offline_peer_goes_stale_and_older_peer_is_unsupported(self, monkeypatch):
         answers = {"a": (0, None), "b": (404, None)}
 

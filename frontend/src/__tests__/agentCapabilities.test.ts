@@ -6,7 +6,11 @@ import type { Instance } from "../api/types";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { hasFeature, lacks, lacksWords } = await import("../lib/capabilities");
+const { freshStarts, hasFeature, lacks, lacksWords, summaryMoveWords } = await import("../lib/capabilities");
+const { moveLineWords } = await import("../components/devices/MoveToMenu");
+const { hereSession } = await import("../components/bars/items/memory/MemoryPopover");
+import MEMORY_POPOVER from "../components/bars/items/memory/MemoryPopover.tsx?raw";
+const { decisionCards } = await import("../lib/decisions");
 const { queryClient } = await import("../state/queries");
 const { rowStatus } = await import("../components/sidebar/rowStatus");
 const { deriveSessionState } = await import("../lib/sessionState");
@@ -16,6 +20,10 @@ import PROMPT_FOLD from "../components/dialogs/newSession/PromptFold.tsx?raw";
 import DIALOG from "../components/dialogs/NewSessionDialog.tsx?raw";
 import MENU from "../lib/sessionMenu.ts?raw";
 import PANE from "../components/grid/Pane.tsx?raw";
+import OFFLINE_BAR from "../components/sidebar/OfflineBar.tsx?raw";
+import HELD_BODY from "../components/grid/HeldBody.tsx?raw";
+import SKY_DRAWER from "../components/flights/SkyDrawer.tsx?raw";
+import VERB_ROWS from "../components/omnibox/verbRows.ts?raw";
 
 const row = (feature: string, words: string | null) => ({ feature, title: feature, has: words === null, words });
 const PROVIDERS = [
@@ -106,5 +114,61 @@ describe("where the UI shows them", () => {
 
   it("waking an agent that can't resume says it restarts fresh", () => {
     expect(PANE).toContain('{lacks(inst.provider, "resume") || "It carries on with the same conversation."}');
+  });
+
+  it("a restart of an agent that can't resume never promises its conversation", () => {
+    queryClient.setQueryData(["providers"], { providers: PROVIDERS });
+    try {
+      const FRESH = "Restarts Cline fresh: it can't pick up its last conversation.";
+      expect(freshStarts([{ provider: "cline" }, { provider: "claude" }, { provider: "cline" }])).toBe(FRESH);
+      expect(freshStarts([{ provider: "claude" }, null, {}])).toBe("");
+      // The Needs you card for one stopped agent, and the card several share.
+      const down = (title: string, provider: string) =>
+        ({ title, provider, status: "running", activity: "offline", activity_since: 1_800_000_000 }) as unknown as Instance;
+      const one = (provider: string) => decisionCards({ instances: [down("a", provider)] })[0];
+      expect(one("cline").approve.why).toBe(FRESH);
+      expect(one("claude").approve.why).toBe("Starts the agent again, with its conversation");
+      const both = decisionCards({ instances: [down("a", "cline"), down("b", "claude")] })[0];
+      expect(both.group?.titles).toHaveLength(2);
+      expect(both.approve.why).toBe("Starts each agent again, two at a time. " + FRESH);
+      const calm = decisionCards({ instances: [down("a", "claude"), down("b", "claude")] })[0];
+      expect(calm.approve.why).toBe("Starts each agent again, two at a time, with its conversation");
+    } finally {
+      queryClient.removeQueries({ queryKey: ["providers"] });
+    }
+    // The Offline bar, a held pane, the sky's Offline list and the top box's
+    // rows read the same sentence.
+    expect(OFFLINE_BAR).toContain("const fresh = freshStarts(offline);");
+    expect(OFFLINE_BAR).toContain('(fresh ? "; " : ", resuming its conversation; ")');
+    expect(HELD_BODY).toContain('lacks(provider, "resume") ? ". " + lacks(provider, "resume") : ", resuming its conversation"');
+    expect(PANE).toContain("provider={inst.provider}");
+    expect(SKY_DRAWER).toContain('const fresh = lacks(provider, "resume");');
+    expect(SKY_DRAWER).toContain("provider={inst?.provider}");
+    expect(VERB_ROWS).toContain('const fresh = lacks(inst?.provider, "resume");');
+    expect(VERB_ROWS).not.toContain("again, with its conversation\"");
+  });
+
+  it("a move of an agent whose conversation goes as a summary never says nothing is lost", () => {
+    const withCarry = [
+      { name: "claude", label: "Claude Code", carry: true },
+      { name: "gemini", label: "Gemini CLI", carry: false },
+      { name: "older" },
+    ];
+    const SUMMARY = "Gemini CLI's conversation goes as a summary: it carries on there from what was said, not the conversation itself.";
+    expect(summaryMoveWords(withCarry, "gemini")).toBe(SUMMARY);
+    expect(summaryMoveWords(withCarry, "claude")).toBe("");
+    expect(summaryMoveWords(withCarry, "older")).toBe(""); // a server without the field: as before
+    expect(summaryMoveWords(null, "gemini")).toBe("");
+    queryClient.setQueryData(["providers"], { providers: withCarry });
+    try {
+      const line = { title: "t", device: "mac-mini", label: "mac-mini", stage: "waiting" } as Parameters<typeof moveLineWords>[0];
+      expect(moveLineWords(line, "gemini")?.title).toBe("Moves to mac-mini at its next pause. It finishes its turn first. " + SUMMARY);
+      expect(moveLineWords(line, "claude")?.title).toBe("Moves to mac-mini at its next pause. It finishes its turn first so nothing is lost.");
+      expect(moveLineWords(line)?.title).toBe("Moves to mac-mini at its next pause. It finishes its turn first so nothing is lost.");
+    } finally {
+      queryClient.removeQueries({ queryKey: ["providers"] });
+    }
+    expect(hereSession({ title: "t", provider: "gemini", program: "gemini", status: "running" } as Instance).provider).toBe("gemini");
+    expect(MEMORY_POPOVER).toContain('summaryMove(row.provider) ? "It finishes its turn first. " + summaryMove(row.provider)');
   });
 });

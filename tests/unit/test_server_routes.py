@@ -1432,6 +1432,21 @@ def test_list_providers_excludes_generic():
     assert all("usage_window" in p for p in body["providers"])
 
 
+def test_list_providers_says_whose_conversation_travels_on_a_move():
+    """The Move words read ``carry``: claude and codex carry the
+    conversation to another computer (device_carry); any other agent
+    carries on there from a summary."""
+    from backend import providers as _providers
+
+    rows = {p["name"]: p for p in client.get("/api/providers").json()["providers"]}
+    assert all(isinstance(p["carry"], bool) for p in rows.values())
+    assert rows["claude"]["carry"] is True and rows["codex"]["carry"] is True
+    for name, p in rows.items():
+        want = _providers.resolve(name).device_carry() is not None
+        assert p["carry"] is want, name
+    assert rows["gemini"]["carry"] is False
+
+
 def test_cursor_autoadopt_roundtrip():
     original = server._CURSOR_AUTOADOPT_ENABLED
     try:

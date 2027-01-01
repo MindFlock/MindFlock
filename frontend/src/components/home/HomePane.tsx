@@ -11,7 +11,7 @@ import { Button } from "../ui/Button";
 import { clockWords } from "../../lib/tileState";
 import { fetchEarlier, useHome } from "./useHome";
 import { EntryView, type EntryProps } from "./HomeThread";
-import { needsYou, legRowTitle, type AnsweredHere, type HomeAgent, type HomeComputer, type HomeHost, type HomeLeg } from "./homeApi";
+import { computerWords, needsYou, legRowTitle, type AnsweredHere, type HomeAgent, type HomeComputer, type HomeHost, type HomeLeg } from "./homeApi";
 import { ConfirmBlock, LegActs, LegAnswer, ReplyActs, openHomeAgent, useAnsweredHere } from "./homeActs";
 import { HomeField, PendingSends } from "./HomeField";
 import { StartLine } from "../firstrun/StartLine";
@@ -56,7 +56,7 @@ export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
     <div className="home-top">
       <div className="home-comps">
         <span className={"home-comps-home" + (host.on ? "" : " is-off")} title={host.computer}>
-          {host.this_computer ? "Lives on this computer" : "Lives on " + host.computer}
+          {host.this_computer ? "Lives on this computer" : "Lives on " + computerWords(host.computer)}
           {host.on ? "" : " · off"}
         </span>
         <span className="home-comps-all">
@@ -67,7 +67,7 @@ export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
               title={c.name + (c.on ? "" : " is off") + (c.version ? " · MindFlock " + c.version : "")}
             >
               <span className="home-comp-dot" aria-hidden="true" />
-              {c.name}
+              {computerWords(c.name)}
               {c.can_host === false && c.version ? <span className="home-comp-ver">{c.version}</span> : null}
             </span>
           ))}
@@ -92,14 +92,14 @@ export function OffBanner({ host }: { host: HomeHost }) {
     );
   }
   if (host.on) return null;
-  const here = host.computers.find((c) => c.this_computer)?.name || "this computer";
+  const here = computerWords(host.computers.find((c) => c.this_computer)?.name) || "this computer";
   return (
     <div className="home-off" role="status">
       <Icon name="moon" size={14} />
       <div className="home-off-text">
-        <b>{host.computer} is off.</b> Home lives there, so above is its last copy
+        <b>{computerWords(host.computer)} is off.</b> Home lives there, so above is its last copy
         {host.copy_at ? " (" + clockWords(host.copy_at) + ")" : ""}. What you send now goes straight from {here} to the session, and joins
-        Home's thread when {host.computer} is back. Questions for Home's agent wait for it.
+        Home's thread when {computerWords(host.computer)} is back. Questions for Home's agent wait for it.
         {host.pending ? " " + host.pending + " sent from here wait to join." : ""}
       </div>
     </div>

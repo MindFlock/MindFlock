@@ -1020,8 +1020,12 @@ export function NotificationsBell() {
           {notifs.length ? (
             <div className="notif-list">
               {needRows.length > 0 && (
+                // The alerts the badge counts ("3 new alerts"): what
+                // happened, not what waits. Never "Needs you": a question
+                // answered since still has its row here, and the line above
+                // already says where what waits lives (whole-day walk).
                 <div className="mf-mlabel" id="notif-group-need">
-                  Needs you
+                  Alerts
                 </div>
               )}
               {needRows.map(renderRow)}

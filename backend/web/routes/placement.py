@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -72,7 +73,14 @@ router = APIRouter(lifespan=_lifespan)
 
 @router.get("/api/placement/capabilities")
 async def get_capabilities(fresh: bool = False) -> JSONResponse:
-    return JSONResponse(await asyncio.to_thread(_caps.collect, fresh=bool(fresh)))
+    t0 = time.monotonic()
+    body = await asyncio.to_thread(_caps.collect, fresh=bool(fresh))
+    # How long this computer spent on the answer (its probes, the wait for a
+    # thread): the asking computer takes it off the round trip, so the link
+    # speed it weighs is the link's, not how busy this computer is
+    # (core.placement_exchange.refresh_one).
+    body["built_ms"] = round((time.monotonic() - t0) * 1000)
+    return JSONResponse(body)
 
 
 def _devices_body() -> dict:

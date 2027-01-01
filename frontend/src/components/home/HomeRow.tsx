@@ -11,7 +11,7 @@
 import { useUi } from "../../state/store";
 import { Icon } from "../../icons";
 import { useOneCount } from "../../lib/oneList";
-import { homeRowLine } from "./homeApi";
+import { computerWords, homeRowLine } from "./homeApi";
 import { useAnsweredHere } from "./homeActs";
 import { useHome } from "./useHome";
 import { HOME_WINDOW, openHome, useHomeOver } from "./homeOpen";
@@ -26,7 +26,7 @@ export function HomeRow() {
   const onScreen = useHomeOver() || tile;
   const needs = useOneCount()?.count || 0;
   if (!data) return isPending ? <HomeRowWait /> : null;
-  const line = homeRowLine(data.entries, needs, answered) || (data.host.on ? "Say what you want done" : data.host.computer + " is off");
+  const line = homeRowLine(data.entries, needs, answered) || (data.host.on ? "Say what you want done" : computerWords(data.host.computer) + " is off");
   return (
     <li className={"inst home-row" + (onScreen ? " active" : "")} data-title={HOME_WINDOW}>
       <div

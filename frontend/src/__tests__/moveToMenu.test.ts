@@ -583,7 +583,7 @@ describe("the old Move dialog retires; no dialog and no toast", () => {
     expect(GROUPS_SRC).toContain('id="device-forget-confirm"');
   });
   it("the row shows the move on line 2 and keeps the menu's computers read while it is open", () => {
-    expect(ROW_SRC).toContain("<MoveRowLine line={moveLine} />");
+    expect(ROW_SRC).toContain("<MoveRowLine line={moveLine} provider={inst.provider} />");
     expect(ROW_SRC).toContain("useMoveData(!!menuAt, inst);");
   });
   it("the selection bar has Move to ▾ before Close", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { AuthProfile } from "../api/types";
-import { accountRows, swapLabel } from "../lib/accountRows";
+import { accountRows, fitsAgent, swapLabel } from "../lib/accountRows";
 
 const P = (id: string, label?: string): AuthProfile => ({ id, label, kind: "account" });
 const PROFILES = [P("work", "Work"), P("personal", "Personal")];
@@ -50,6 +50,38 @@ describe("accountRows", () => {
     // nothing to inherit, so the menu must not offer a row for it.
     const rows = accountRows("", "gone", PROFILES);
     expect(rows.map((r) => r.id)).toEqual(["default", "work", "personal"]);
+  });
+});
+
+describe("accountRows for one agent", () => {
+  const routes = (id: string, agents: string[], env?: Record<string, string>): AuthProfile => ({
+    id,
+    label: id,
+    kind: "account",
+    supported_agents: agents,
+    ...(env ? { env } : {}),
+  });
+  const MIXED = [routes("work-claude", ["claude"]), routes("router", ["aider", "codex"]), routes("raw", ["claude"], { HTTP_PROXY: "x" }), P("old")];
+
+  it("leaves out an account with no route for the session's agent", () => {
+    const ids = accountRows("", "", MIXED, "codex").map((r) => r.id);
+    expect(ids).toEqual(["default", "router", "raw", "old"]);
+  });
+
+  it("keeps every account when the agent is not known", () => {
+    expect(accountRows("", "", MIXED).map((r) => r.id)).toEqual(["default", "work-claude", "router", "raw", "old"]);
+  });
+
+  it("keeps the session's own pin, checked, even without a route", () => {
+    const rows = accountRows("work-claude", "", MIXED, "codex");
+    expect(rows.find((r) => r.id === "work-claude")).toEqual({ id: "work-claude", label: "work-claude", current: true });
+  });
+
+  it("reads env overrides and unknown routes as fitting, like the New dialog", () => {
+    expect(fitsAgent(MIXED[2], "gemini")).toBe(true);
+    expect(fitsAgent(MIXED[3], "gemini")).toBe(true);
+    expect(fitsAgent(MIXED[0], "gemini")).toBe(false);
+    expect(fitsAgent(MIXED[0], "claude")).toBe(true);
   });
 });
 

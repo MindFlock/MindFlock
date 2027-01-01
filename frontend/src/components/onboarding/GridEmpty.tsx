@@ -8,6 +8,10 @@
  * window). */
 
 import type { MouseEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { queryClient } from "../../state/queries";
+import { closedRows } from "../omnibox/omniModel";
 import { Icon, type IconName } from "../../icons";
 import { openWaiting } from "../../lib/todoHub";
 import { newSession, openRoutesView } from "../../lib/viewMode";
@@ -55,13 +59,33 @@ export const LOOP_CARDS: ReadonlyArray<{ id: string; icon: IconName; title: stri
  * line and the way back to Home's box, never the loop's three cards. */
 export const GRID_FIRST_LINE = "Say what you want done in Home, and an agent starts on it.";
 
+/** The empty Grid's heading: "No sessions yet" only while nothing was
+ * ever closed here. With a session in Recently closed there were sessions,
+ * and "yet" read as if the one just closed was gone (whole-day walk); the
+ * rail beside it offers it back ("1 closed: Reopen", sidebar/RailEmpty). */
+export function gridEmptyTitle(closedCount: number): string {
+  return closedCount > 0 ? "No open sessions" : "No sessions yet";
+}
+
 export function GridEmpty({ firstDay = false }: { firstDay?: boolean }) {
+  // The rail's query (sidebar/Sidebar): the same key, one fetch; the app's
+  // own client, so the empty Grid needs no provider of its own.
+  const { data: closed } = useQuery(
+    {
+      queryKey: ["recently-closed"],
+      queryFn: () => api<unknown[]>("/api/recently-closed"),
+      staleTime: 30_000,
+      retry: false,
+    },
+    queryClient
+  );
+  const title = gridEmptyTitle(closedRows(closed, []).length);
   if (firstDay)
     return (
       <Empty
         flock
         className="grid-empty"
-        title="No sessions yet"
+        title={title}
         line={GRID_FIRST_LINE}
         action={
           <Button
@@ -81,7 +105,7 @@ export function GridEmpty({ firstDay = false }: { firstDay?: boolean }) {
     <Empty
       flock
       className="grid-empty"
-      title="No sessions yet"
+      title={title}
       line={GRID_EMPTY_LINE}
       action={
         <>

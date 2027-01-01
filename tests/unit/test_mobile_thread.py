@@ -139,6 +139,18 @@ def test_a_good_send_is_two_lines():
 
 
 @needs_node
+def test_a_computer_has_the_name_the_desktop_gives_it():
+    """A Mac names itself "studio.local"; the desktop's Home and status bar
+    say "studio". The phone says it the same way, so one computer never
+    reads as two."""
+    one = leg(computer="studio.local")
+    assert run(f"T.wellLine({json.dumps(one)})") == "api-auth on studio · working"
+    assert run(f"T.legPlace({json.dumps(one)})") == "api-auth · studio (this one)"
+    assert run('T.computerWords("Studio.LOCAL")') == "Studio"
+    assert run("T.computerWords(null)") == ""
+
+
+@needs_node
 def test_a_start_right_route_that_never_began_says_so_as_on_the_desktop():
     """start-right-everywhere: the desktop's line says "<name> has not
     started: ..." and what to do; the phone said "idle"."""

@@ -437,8 +437,10 @@ not CI: CI still runs everything.
 
 A plain `uv run pytest` is **serial** — that is what the run-tests hook and
 most quick local runs use, and it stays that way. The `dev` group also ships
-`pytest-xdist` and `pytest-timeout`, which do nothing until you pass their
-flags:
+`pytest-xdist`, which does nothing until you pass `-n`, and `pytest-timeout`,
+which fails any one test that runs past 300 s (`timeout` in `pyproject.toml`,
+local runs too, so a hang fails in minutes instead of holding a run for hours;
+`--timeout=N` overrides it, `--timeout=0` turns it off):
 
 ```bash
 uv run pytest -n 4 --dist worksteal              # the suite on 4 workers
@@ -466,6 +468,15 @@ Parallel-safety rules the suite already follows, which a new test must too:
   `-S` path / `TMUX_TMPDIR` under `/tmp` named per test or per pid (macOS
   `tmp_path` is too long for a unix socket) — and never `kill-server` on the
   default one.
+- **A scratch MindFlock ends with the process that started it**, even a
+  killed one. `mfpreview.sandbox` and `tests/e2e/_server.py` arm a
+  `scripts/mfpreview/guard.py` Guard once their socket and folders exist.
+  It is a small process outside the test's process tree that holds a pipe
+  from the test. If that pipe closes without `done` (SIGKILL, a memory
+  reaper), the guard ends the server's process group and the tmux server by
+  its socket, and removes the scratch folders. A harness of your own that
+  starts a server or tmux does the same: `Guard(socket, dirs)`,
+  `.watch(pgid)`, `.done()` at the end of its stop.
 - **Ports come from the kernel** (`bind(("127.0.0.1", 0))`), never a fixed
   number.
 

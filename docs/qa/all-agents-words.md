@@ -21,11 +21,11 @@ row.
 | What goes wrong today | Where | Feature | Example words |
 |---|---|---|---|
 | Sleep is offered, but the server refuses it for cline, amp, openclaw, ante, jcode and prime-agent (`backend/web/core/sleep.py:764`) | `frontend/src/lib/sessionActionTable.ts:435-440`; `frontend/src/components/bars/items/memory/thisComputerModel.ts:416` with `MemoryPopover.tsx:216-220`; `backend/web/static/mobile-select.js:43,192`; `frontend/src/lib/wake.ts:59-68` shows the raw refusal | `wake` | "Cline doesn't sleep: it can't resume its conversation, so it stays running." |
-| "Resuming its conversation", which is false for those six | `OfflineBar.tsx:164`, `HeldBody.tsx:111`, `SkyDrawer.tsx:157`, `lib/decisions.ts:660,695`, `omnibox/verbRows.ts:89,96`, `lib/sessionActionTable.ts:443`, `lib/sessionState.ts:824`, `grid/Pane.tsx:894` | `resume` | "Restarts Cline fresh: it can't pick up its last conversation." |
+| "Resuming its conversation", which is false for those six (done: every place below reads the `resume` row; several agents at once through `lib/capabilities.freshStarts`) | `OfflineBar.tsx:164`, `HeldBody.tsx:111`, `SkyDrawer.tsx:157`, `lib/decisions.ts:660,695`, `omnibox/verbRows.ts:89,96`, `lib/sessionActionTable.ts:443`, `lib/sessionState.ts:824`, `grid/Pane.tsx:894` | `resume` | "Restarts Cline fresh: it can't pick up its last conversation." |
 | The Workers menu ("Ask for workers once", "Workers on every prompt", Alt+G) for a CLI that gets no MindFlock tools | `lib/sessionMenu.ts:631-649`, `lib/sessionActionTable.ts:269-275,296-311` | `mcp` | "Aider doesn't get MindFlock's tools: it can't see or message other sessions." |
-| Loop's "Clear the agent's context each run", which only claude, codex and copilot can do | `backend/web/core/flight_kinds/loop.py:489`, `flights/StopParts.tsx:592`, `lib/flightDiagram.ts:376` | (its own check: the CLI's clear command) | "Gemini CLI has no clear-context command, so each run carries on in the same conversation." |
+| Loop's "Clear the agent's context each run", which only claude, codex and copilot can do (done: the run still goes, and its note says so, by the agent's label; `flights.loop_back` carries the Loop's `why`) | `backend/web/core/flight_kinds/loop.py:489`, `flights/StopParts.tsx:592`, `lib/flightDiagram.ts:376` | (its own check: the CLI's clear command) | "Gemini CLI has no clear-context command, so this run carries on in the same conversation." |
 | Cost shows ~$0.00 when tokens can't be read | `lib/paneMenuReadout.ts:21-26` | `usage` | "MindFlock can't read Cline's token use: its cost is unknown, not $0." |
-| Move copy says "nothing is lost", but without `device_carry` the conversation travels as a summary | `devices/MoveToMenu.tsx:289`, `MemoryPopover.tsx:212` | (its own check: `device_carry`) | "Gemini CLI's conversation goes as a summary." |
+| Move copy says "nothing is lost", but without `device_carry` the conversation travels as a summary (done: `/api/providers` sends `carry`; `lib/capabilities.summaryMove`) | `devices/MoveToMenu.tsx:289`, `MemoryPopover.tsx:212` | (its own check: `device_carry`) | "Gemini CLI's conversation goes as a summary." |
 | Plan first copy says "pick Claude" | `dialogs/newSession/PromptFold.tsx:158,172`; `CodeMapTab.tsx:540` assumes plan support before the first poll (should default to false) | `plan` | "Plan first isn't available for Codex: it starts working right away." |
 | The row reads idle while the agent waits on a question it can't see | the session row's state chip and the Needs you list | `activity` | see the table below |
 
@@ -33,7 +33,9 @@ Smaller fixes that need no new words:
 
 - The Account menu lists other agents' accounts (`grid/Pane.tsx:1059-1062`,
   `lib/paneHeader.ts:688-697`, `AccountChip.tsx:52` with
-  `lib/accountRows.ts:27-48`): filter by `supported_agents`.
+  `lib/accountRows.ts:27-48`): filter by `supported_agents` (done:
+  `lib/accountRows.fitsAgent`, the same rule the New dialog steers by;
+  the session's own pin stays).
 - Voice "interrupt" always sends Escape (`lib/voiceDesktop.ts:3816`,
   `backend/web/routes/voice.py:566-572`, `mobile.js:11085`): use the
   provider's Stop key.

@@ -1059,7 +1059,7 @@ function PaneImpl({
   const agentWord = agentTabName(inst.provider || inst.program || "");
   const accounts = (() => {
     const profiles = authProfiles?.profiles || [];
-    return profiles.length ? accountRows(inst.profile_id || "", authProfiles?.default_profile || "", profiles) : [];
+    return profiles.length ? accountRows(inst.profile_id || "", authProfiles?.default_profile || "", profiles, inst.provider || "") : [];
   })();
   const swapAccount = (id: string) =>
     void instApi<{ ok: boolean; note?: string; unchanged?: boolean }>(title, "/profile", { json: { profile_id: id } })
@@ -1488,6 +1488,7 @@ function PaneImpl({
             key="held"
             title={title}
             reason={inst.held_reason}
+            provider={inst.provider}
             hidden={tab !== "agent"}
             onStarted={() => {
               // The hold is released: the agent-term div mounts again and

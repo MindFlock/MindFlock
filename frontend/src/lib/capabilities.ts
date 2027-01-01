@@ -35,6 +35,9 @@ export interface ProviderCaps {
   name?: string;
   label?: string;
   capabilities?: CapabilityRow[];
+  /** Whether a move to another computer carries the conversation itself
+   * (the CLI's device_carry); false: it goes as a summary. */
+  carry?: boolean;
 }
 
 /** Where the cached `/api/providers` answer is read from: state/queries
@@ -75,4 +78,34 @@ export function hasFeature(providers: readonly ProviderCaps[] | null | undefined
 /** {@link lacksWords} over the cached list (for code outside React). */
 export function lacks(provider: string | null | undefined, feature: Feature): string {
   return lacksWords(cachedProviders(), provider, feature);
+}
+
+/** For a restart of `rows`: the sentence of each of their agents that can't
+ * pick up its last conversation ("Cline can't pick up its last
+ * conversation: a restart begins a new one."), once per agent; "" when
+ * every one can (or nothing is known yet), so the caller's "with its
+ * conversation" stays true. */
+export function freshStarts(rows: readonly ({ provider?: string | null } | null | undefined)[]): string {
+  const out: string[] = [];
+  for (const r of rows) {
+    const w = lacks(r?.provider, "resume");
+    if (w && !out.includes(w)) out.push(w);
+  }
+  return out.join(" ");
+}
+
+/** Moving a session to another computer: "" when its agent's conversation
+ * itself travels (or nothing is known yet), else the sentence saying it goes
+ * as a summary, so no Move words promise "nothing is lost". Pure over
+ * `providers`. */
+export function summaryMoveWords(providers: readonly ProviderCaps[] | null | undefined, provider: string | null | undefined): string {
+  if (!provider || !providers) return "";
+  const p = providers.find((x) => x && x.name === provider);
+  if (!p || p.carry !== false) return "";
+  return (p.label || provider) + "'s conversation goes as a summary: it carries on there from what was said, not the conversation itself.";
+}
+
+/** {@link summaryMoveWords} over the cached list. */
+export function summaryMove(provider: string | null | undefined): string {
+  return summaryMoveWords(cachedProviders(), provider);
 }

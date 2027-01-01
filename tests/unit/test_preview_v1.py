@@ -579,9 +579,13 @@ def test_stub_paints_a_recorded_screen_as_the_dialog(tmp_path):
         marker = (tmp_path / "markers").glob("*")
         assert any("clarify" in m.read_text() for m in marker)
     finally:
+        # Close the terminal before the wait: on macOS a killed child with
+        # output still unread in its terminal cannot finish exiting while
+        # the other end stays open, and waitpid then waits forever (a whole
+        # suite run hung here).
         os.kill(pid, 9)
-        os.waitpid(pid, 0)
         os.close(fd)
+        os.waitpid(pid, 0)
 
 
 def test_stub_asks_a_question_in_steps_and_goes_on_one_step_per_answer(tmp_path):
@@ -641,6 +645,10 @@ def test_stub_asks_a_question_in_steps_and_goes_on_one_step_per_answer(tmp_path)
         os.write(fd, b"1")
         assert "esc to interrupt" in frame()
     finally:
+        # Close the terminal before the wait: on macOS a killed child with
+        # output still unread in its terminal cannot finish exiting while
+        # the other end stays open, and waitpid then waits forever (a whole
+        # suite run hung here).
         os.kill(pid, 9)
-        os.waitpid(pid, 0)
         os.close(fd)
+        os.waitpid(pid, 0)

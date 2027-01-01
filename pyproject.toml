@@ -65,8 +65,8 @@ dev = [
     # docs/development.md); a plain `pytest` stays serial for developers and
     # the run-tests hook — xdist only acts when -n is passed.
     "pytest-xdist",
-    # CI passes --timeout so one hung test fails with its traceback instead of
-    # silently eating the job's timeout-minutes; inert without the flag.
+    # One hung test fails with its traceback after `timeout` below (CI passes
+    # the same --timeout) instead of holding a run, and its slot, for hours.
     "pytest-timeout",
     # Shared git hooks (.pre-commit-config.yaml): workspace auto-setup runs
     # `uv run --all-groups pre-commit install`, so it must be a real dependency.
@@ -131,3 +131,6 @@ wheel-exclude = ["**/run.sh", "**/README.md", "**/*.log"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# Per test, local runs too (pytest-timeout): a local full run once sat
+# four hours on one test that could never end; --timeout overrides it.
+timeout = 300

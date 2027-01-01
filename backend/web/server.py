@@ -18419,6 +18419,11 @@ def list_providers() -> JSONResponse:
                     {k: row[k] for k in ("feature", "title", "has", "words")}
                     for row in _provider_capabilities.report(p)
                 ],
+                # Moving a session to another computer: whether the
+                # conversation itself travels (the CLI's ``device_carry``,
+                # core.session_handoff) or the agent carries on there from a
+                # summary. The Move words say which before the move.
+                "carry": p.device_carry() is not None,
             }
         )
     default = ENGINE.default_program()

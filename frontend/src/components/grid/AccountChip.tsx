@@ -57,7 +57,7 @@ export function AccountChip({ inst }: { inst: Instance }) {
   // The rows are built from the session's stored PIN, not the identity it
   // resolves to (see lib/accountRows for why that distinction is the whole
   // point).
-  const rows = accountRows(inst.profile_id || "", data?.default_profile || "", profiles);
+  const rows = accountRows(inst.profile_id || "", data?.default_profile || "", profiles, inst.provider || "");
 
   // The OpenRouter catalog is fetched once per menu-open (the key answers
   // in ~1s; a failure just leaves the picker out — the swap rows still work).

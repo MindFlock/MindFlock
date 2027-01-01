@@ -184,6 +184,23 @@ describe("the empty Grid", () => {
     expect(html).toContain(">Open Home<");
     expect(html).not.toContain("Comes in");
   });
+
+  it("says No open sessions, not No sessions yet, once one was closed", async () => {
+    const { gridEmptyTitle } = await import("../components/onboarding/GridEmpty");
+    expect(gridEmptyTitle(0)).toBe("No sessions yet");
+    expect(gridEmptyTitle(1)).toBe("No open sessions");
+    const { queryClient } = await import("../state/queries");
+    queryClient.setQueryData(["recently-closed"], [{ id: "c1", title: "recipe-box", exists: true }]);
+    try {
+      for (const firstDay of [false, true]) {
+        const html = renderToStaticMarkup(createElement(GridEmpty, { firstDay }));
+        expect(html).toContain("No open sessions");
+        expect(html).not.toContain("No sessions yet");
+      }
+    } finally {
+      queryClient.removeQueries({ queryKey: ["recently-closed"] });
+    }
+  });
 });
 
 describe("every tour speaks the vocabulary", () => {

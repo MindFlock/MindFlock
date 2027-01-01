@@ -18,7 +18,9 @@ Everything the server could touch is redirected into a scratch directory:
 * a throwaway git repository as the working directory, with its own git
   identity.
 
-Teardown kills the server by pid and the scratch tmux server by socket.
+Teardown kills the server by pid and the scratch tmux server by socket;
+a guard (``scripts/mfpreview/guard.py``) does the same if this process is
+killed before it gets there.
 """
 
 from __future__ import annotations
@@ -38,6 +40,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from mfpreview.guard import Guard  # noqa: E402
 
 STUB_AGENT = """#!/bin/sh
 # Stub coding agent for the journey tests: accepts any args, announces itself,
@@ -150,11 +156,15 @@ class SandboxServer:
         self.tmux_socket = self.tmux_tmpdir / ("tmux-%d" % os.getuid()) / "default"
         self.proc: Optional[subprocess.Popen] = None
         self.env: Dict[str, str] = {}
+        #: Ends the server and tmux if this process dies without stop()
+        #: (mfpreview.guard).
+        self._guard: Optional[Guard] = None
 
     # -- lifecycle ---------------------------------------------------------
     def start(self, timeout: float = 60.0) -> None:
         self._lay_out_scratch()
         self._build_env()
+        self._guard = Guard(self.tmux_socket, dirs=(self.tmux_tmpdir,))
         self.log = open(self.log_path, "w")  # noqa: SIM115 — lives with the process
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "backend.web.run", "local"],
@@ -164,6 +174,7 @@ class SandboxServer:
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+        self._guard.watch(self.proc.pid)
         if not _wait_http(self.base_url + "/api/remote/hello", timeout):
             self.stop()
             raise RuntimeError(
@@ -203,6 +214,9 @@ class SandboxServer:
         except Exception:  # noqa: BLE001
             pass
         shutil.rmtree(self.tmux_tmpdir, ignore_errors=True)
+        guard, self._guard = self._guard, None
+        if guard is not None:
+            guard.done()
 
     # -- helpers for tests ---------------------------------------------------
     def api(self, path: str) -> Any:

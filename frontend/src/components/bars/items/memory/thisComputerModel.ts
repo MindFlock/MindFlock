@@ -58,6 +58,8 @@ function plural(n: number, one: string, many: string): string {
 export interface HereSession {
   title: string;
   agent: string;
+  /** The resolved agent (Instance.provider), for what it can do. */
+  provider?: string;
   /** working · idle · asleep · other (asks, failed, starting…). */
   state: "working" | "idle" | "asleep" | "other";
   /** Asleep because memory was low (SleepInfo.reason "memory"). */
@@ -362,6 +364,7 @@ export type BigAction =
 export interface BigRow {
   title: string;
   agent: string;
+  provider?: string;
   /** "3.1 GB", "42% CPU", "asleep", or "". */
   amount: string;
   action: BigAction;
@@ -421,7 +424,7 @@ export function biggestOf(input: ThisComputerInput): BigRow[] {
       else if (target) action = { kind: "move", device: target.key, label: target.name };
       else action = { kind: "stays", why: "no computer can take it" };
     }
-    return { title: s.title, agent: s.agent, amount, action };
+    return { title: s.title, agent: s.agent, ...(s.provider ? { provider: s.provider } : {}), amount, action };
   });
 }
 

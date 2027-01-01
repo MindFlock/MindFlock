@@ -10,6 +10,10 @@ const ROOT = process.env.MF_ROOT || path.resolve(__dirname, "..", "..", "..", ".
 const { chromium } = require(path.join(ROOT, "frontend", "node_modules", "playwright-core"));
 const STATIC = path.join(ROOT, "backend", "web", "static");
 const PORT = Number(process.env.MF_PORT) || 18779;
+// MF_PART a | b | c | d runs one part of the scenarios (each opens its own pages
+// and sets the state it reads), so the four can run side by side; unset, all.
+const PART = process.env.MF_PART || "";
+const inPart = (p) => !PART || PART === p;
 const CHROME = process.env.MF_CHROME || "/usr/bin/google-chrome";
 
 const state = {
@@ -446,6 +450,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
   page.on("console", (msg) => { if (msg.type() === "error" && !/WebSocket|ws:\/\/|404|409/.test(msg.text())) errors.push(msg.text()); });
   await page.route("**/api/**", mock);
   try {
+    if (inPart("a")) {
     await page.goto(`http://127.0.0.1:${PORT}/mobile.html?s=login-fix`, { waitUntil: "load" });
     await waitFor(page, () => window.mfVoice && document.getElementById("picker-title").textContent === "Login fix", 5000, "first poll");
     check("page loaded, session selected", (await page.evaluate(() => document.getElementById("picker-title").textContent)) === "Login fix");
@@ -1343,6 +1348,8 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.voiceCfg = null;
 
 
+    }
+    if (inPart("b")) {
     // ---- the wider vocabulary: numbered rows, stop phrases anywhere, answers
     state.voiceCfg = { stt: "phone", tts: "phone", approve_dialogs: true };
     state.routeStatus = 0;
@@ -2519,6 +2526,8 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.ntfy = { ask_popup: false, active: false };
     state.voiceCfg = null;
 
+    }
+    if (inPart("c")) {
     // ---- the wake word: a lone "MindFlock" starts listening
     // The mic is page3's controllable tone; the page is hidden at will
     // (__hidden + a visibilitychange); every caption is logged (__caps).
@@ -3182,7 +3191,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageG.evaluate(() => window.__tone(0.002));
     await waitFor(pageG, () => document.getElementById("compose").value === "", 2000, "disregarded");
     const tookGD = Date.now() - offGD;
-    check("guess: 'disregard' acts on the guess at once (" + tookGD + " ms), no /end, the stream DELETEd", tookGD < 800 && state.streamEnds.indexOf(sidGD) < 0 && state.streamDeletes.indexOf(sidGD) >= 0 && (await vstate(pageG)) === "listening", JSON.stringify([tookGD, state.streamEnds, state.streamDeletes]));
+    // The DELETE is an arrival (its request may land a moment after the box
+    // empties): read again until it holds; "no /end" is read at once.
+    const endedGD = state.streamEnds.indexOf(sidGD) >= 0;
+    await settle(() => state.streamDeletes.indexOf(sidGD) >= 0);
+    check("guess: 'disregard' acts on the guess at once (" + tookGD + " ms), no /end, the stream DELETEd", tookGD < 800 && !endedGD && state.streamEnds.indexOf(sidGD) < 0 && state.streamDeletes.indexOf(sidGD) >= 0 && (await vstate(pageG)) === "listening", JSON.stringify([tookGD, state.streamEnds, state.streamDeletes]));
     // A held word the next word rules out is typed, and nothing fires.
     const sidGH = await nextSid();
     state.streamScript[sidGH] = [{ committed: "", partial: "go over" }, { committed: "go over", partial: "the bridge" }, { committed: "the bridge", partial: "" }];
@@ -3200,6 +3213,8 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageG.close();
     state.voiceCfg = null;
 
+    }
+    if (inPart("d")) {
     // ---- smooth: the mic is never deaf between phrases. When a phrase ends
     // the recorder goes on recording the NEXT one at once and its stream
     // opens alongside the last one's /end and the router; the next listen
@@ -4082,6 +4097,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const diagCapN = await diagOf(page404);
     check("capture: …Diagnostics says the worklet did not load", /Recorder: WAV 16 kHz \(ScriptProcessor\)[^|\n]* — the worklet: /.test(diagCapN), diagCapN.replace(/\n/g, " | "));
     await page404.close();
+    }
   } catch (e) {
     console.log("HARNESS ERROR", e && e.stack || e);
     results.push({ name: "harness", ok: false, detail: String(e) });

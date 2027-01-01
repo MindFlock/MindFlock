@@ -13,6 +13,11 @@
  * With no app default configured, `""` and `"default"` mean the same thing, so
  * the inherit row would be a second spelling of the ambient row: it is left
  * out rather than shown as a duplicate.
+ *
+ * Given the session's agent, a profile with no route for it is left out
+ * (`fitsAgent`): on that agent it would run on the CLI's own login, the row
+ * right above it. The session's own pin always stays, so the check mark is
+ * never lost.
  */
 
 import type { AuthProfile } from "../api/types";
@@ -24,10 +29,21 @@ export interface AccountRow {
   current: boolean;
 }
 
+/** Whether this profile can run this agent, as the New dialog steers it
+ * (dialogs/newSession/AgentAccount): a profile with raw `env` overrides
+ * applies to every CLI, and one whose routes are unknown is not judged. */
+export function fitsAgent(p: AuthProfile, agent: string): boolean {
+  const supported = p.supported_agents || [];
+  if (!agent || !supported.length) return true;
+  if (p.env && Object.keys(p.env).length) return true;
+  return supported.includes(agent);
+}
+
 export function accountRows(
   pin: string,
   defaultProfileId: string,
-  profiles: AuthProfile[]
+  profiles: AuthProfile[],
+  agent = ""
 ): AccountRow[] {
   const appDefault = profiles.find((p) => p.id === defaultProfileId);
   const inheriting = pin === "" && !!appDefault;
@@ -42,6 +58,7 @@ export function accountRows(
   }
   rows.push({ id: "default", label: "CLI's own login", current: onAmbient });
   for (const p of profiles) {
+    if (pin !== p.id && !fitsAgent(p, agent)) continue;
     rows.push({ id: p.id, label: p.label || p.id, current: pin === p.id });
   }
   return rows;

@@ -82,7 +82,7 @@ export function DeviceChip({ inst, device }: { inst: Instance; device: string })
   const here = selfName(useDevices().data);
   const pinned = !remote && isPinned(inst);
   if (!remote && !line && !pinned) return null;
-  const words = moveLineWords(line);
+  const words = moveLineWords(line, inst?.provider);
   const label = line && !line.back && line.stage !== "failed" ? "to " + (line.label || line.device) : remote ? device : here || device;
   const rec = moveOf(inst, moves);
   const entries = deviceChipEntries({
