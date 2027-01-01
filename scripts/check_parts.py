@@ -13,8 +13,8 @@ Stdlib only (CI calls it before ``uv sync``).
 Usage::
 
     # the files of part 2 of 4, one per line (what the CI part passes pytest)
-    python3 scripts/check_parts.py plan --part 2/4
-    python3 scripts/check_parts.py plan --part 1/3 --under tests/e2e \\
+    python3 scripts/check_parts.py plan --part 2/6
+    python3 scripts/check_parts.py plan --part 1/6 --under tests/e2e \\
         --exclude tests/e2e/liveround
 
     # after a full run with --junitxml: refresh the per-file seconds
