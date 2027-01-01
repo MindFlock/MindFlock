@@ -170,7 +170,10 @@ every 30 s.
 
 - Each report is sanitized: bounded and typed, unknown keys and `path:` repos
   dropped.
-- The link's round trip is measured.
+- The link's round trip is measured, less the time the other computer says
+  it spent building its report (`built_ms`: its probes take 0.2-0.5 s on a
+  busy Mac, which read as a slow link). An older MindFlock sends none and
+  keeps the whole round trip.
 - A report is stale after 120 s. A computer that stops answering is marked with
   `offline_since`; a disconnected computer is forgotten after 30 min.
 
@@ -1678,7 +1681,7 @@ by side. `tests/integration/test_placement_carried_devices.py` runs them.
 
 | Route | What |
 |---|---|
-| `GET /api/placement/capabilities` | this computer's report |
+| `GET /api/placement/capabilities` | this computer's report, with `built_ms`: how long building it took (the asking computer takes it off the link's round trip) |
 | `GET /api/placement/devices` | this computer plus the peers' reports; `active` = Auto is on and more than one computer answers |
 | `POST /api/placement/refresh` | re-pull every peer's report now |
 | `POST /api/placement/decide` | `{prompt, repo_path, general, program, spawned?, resolve?}` → the decision (`resolve` adds `target_repo_path`) |

@@ -65,6 +65,7 @@ import {
   type Targets,
 } from "./thisComputerModel";
 import "./memoryPopover.css";
+import { summaryMove } from "../../../../lib/capabilities";
 
 export const POPOVER_WIDTH = 380;
 
@@ -86,9 +87,10 @@ export function useMemoryEpisode(enabled: boolean): EpisodeStatus | null {
 /** A local session as the popover reads it. */
 export function hereSession(inst: Instance): HereSession {
   const agent = inst.program || inst.provider || "";
-  if (inst.sleeping) return { title: inst.title, agent, state: "asleep", sleptForMemory: inst.sleeping.reason === "memory" };
+  const provider = inst.provider ? { provider: inst.provider } : {};
+  if (inst.sleeping) return { title: inst.title, agent, ...provider, state: "asleep", sleptForMemory: inst.sleeping.reason === "memory" };
   const st = deriveSessionState(inst).state;
-  return { title: inst.title, agent, state: st === "working" ? "working" : st === "idle" && inst.status !== "paused" ? "idle" : "other" };
+  return { title: inst.title, agent, ...provider, state: st === "working" ? "working" : st === "idle" && inst.status !== "paused" ? "idle" : "other" };
 }
 
 function refreshMoves() {
@@ -209,7 +211,7 @@ function BigAction({ row, h }: { row: BigRow; h: BigHandlers }) {
   switch (a.kind) {
     case "move":
       return (
-        <Button size="sm" variant="secondary" title="It finishes its turn first so nothing is lost" onClick={() => h.onMove?.(row.title, a.device)}>
+        <Button size="sm" variant="secondary" title={summaryMove(row.provider) ? "It finishes its turn first. " + summaryMove(row.provider) : "It finishes its turn first so nothing is lost"} onClick={() => h.onMove?.(row.title, a.device)}>
           Move to {a.label}
         </Button>
       );

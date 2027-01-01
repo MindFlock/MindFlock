@@ -99,8 +99,13 @@ var MindFlockThread = (function () {
       }),
     });
   }
+  /** A computer's name as the desktop says it (components/home/homeApi
+   * computerWords): without a Mac's ".local", so one computer has one name. */
+  function computerWords(name) {
+    return String(name || "").replace(/\.local$/i, "");
+  }
   function placeWords(session, computer, here) {
-    var where = computer ? computer + (here ? " (this one)" : "") : "";
+    var where = computer ? computerWords(computer) + (here ? " (this one)" : "") : "";
     if (session && where) return session + " · " + where;
     return session || where;
   }
@@ -111,7 +116,7 @@ var MindFlockThread = (function () {
       case "new":
         return leg.session
           ? placeWords(leg.session, leg.computer, leg.this_computer)
-          : "A new session" + (leg.computer ? " on " + leg.computer + (leg.this_computer ? " (this one)" : "") : "");
+          : "A new session" + (leg.computer ? " on " + computerWords(leg.computer) + (leg.this_computer ? " (this one)" : "") : "");
       case "idea": return "Kept as an idea";
       case "schedule": return "Scheduled";
       case "ticket": return "A ticket";
@@ -134,7 +139,7 @@ var MindFlockThread = (function () {
   /** What a part says while it is still on its way. */
   function legMoving(leg, nowMs) {
     var now = (nowMs == null ? Date.now() : nowMs) / 1000;
-    if (leg.state === "later") return "waits for " + (leg.computer || "its computer");
+    if (leg.state === "later") return "waits for " + (computerWords(leg.computer) || "its computer");
     if (leg.state === "stopping") return (leg.undo && leg.undo.words) || "";
     if (leg.state === "waiting") {
       var left = leg.goes_at ? Math.max(0, Math.ceil(leg.goes_at - now)) : Math.ceil(leg.seconds_left || 0);
@@ -158,7 +163,7 @@ var MindFlockThread = (function () {
     return !!(leg.start && leg.start.step === "started" && leg.start.stalled);
   }
   function wellLine(leg) {
-    var where = leg.session ? leg.session + (leg.computer ? " on " + leg.computer : "") : legPlace(leg);
+    var where = leg.session ? leg.session + (leg.computer ? " on " + computerWords(leg.computer) : "") : legPlace(leg);
     var state = (sessionWord(leg.session_state) || legMoving(leg)).toLowerCase();
     return state ? where + " · " + state : where;
   }
@@ -388,7 +393,7 @@ var MindFlockThread = (function () {
   function fromWords(e) {
     var via = e.from && e.from.via;
     var how = via === "quick" ? "Ctrl+P" : via === "new" ? "In New" : via === "phone" ? "From the phone" : "";
-    var where = e.from && !e.from.this_computer && e.from.computer ? "on " + e.from.computer : "";
+    var where = e.from && !e.from.this_computer && e.from.computer ? "on " + computerWords(e.from.computer) : "";
     return [how, where].filter(Boolean).join(" · ");
   }
   function clockWords(at) {
@@ -1028,7 +1033,7 @@ var MindFlockThread = (function () {
     paintAway();
     var p = T.page;
     var host = p.host || { computer: "", computers: [] };
-    T.els.where.textContent = "Lives on " + host.computer + (host.this_computer ? " (this one)" : "") + (host.on === false ? " · off" : "");
+    T.els.where.textContent = "Lives on " + computerWords(host.computer) + (host.this_computer ? " (this one)" : "") + (host.on === false ? " · off" : "");
     paintNeeds();
     var St = window.MindFlockStack;
     T.abTarget = St && St.inline ? answerTarget(p.entries, T.answering) : "";
@@ -1412,7 +1417,7 @@ var MindFlockThread = (function () {
     applyChanges: applyChanges, projectWaits: projectWaits, projectWord: projectWord, repoChoices: repoChoices,
     computerChoices: computerChoices, cleanName: cleanName, sendFiles: sendFiles, answerTarget: answerTarget, legWords: legWords,
     needsWords: needsWords, needsRows: needsRows, needsYou: needsYou, mergeEntries: mergeEntries, applyLive: applyLive, stampEntry: stampEntry,
-    legPlace: legPlace, sessionWord: sessionWord, legMoving: legMoving, legWell: legWell, startStalled: startStalled, wellLine: wellLine,
+    computerWords: computerWords, legPlace: legPlace, sessionWord: sessionWord, legMoving: legMoving, legWell: legWell, startStalled: startStalled, wellLine: wellLine,
     heldChoices: heldChoices, askingWords: askingWords, legActions: legActions, confirmButton: confirmButton,
     isHomeHash: isHomeHash, codeParts: codeParts, replyOpen: replyOpen, elapsedWords: elapsedWords, replyLine: replyLine, tookWords: tookWords, sendsNow: sendsNow,
     withGivenBack: withGivenBack, fieldModes: fieldModes, placeholder: placeholder, planButton: planButton,

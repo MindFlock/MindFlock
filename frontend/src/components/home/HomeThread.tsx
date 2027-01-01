@@ -15,6 +15,7 @@ import { TextWithFiles } from "./HomeFiles";
 import { talkTo } from "./homeTalk";
 import {
   askingWords,
+  computerWords,
   elapsedWords,
   legRowTitle,
   placeWords,
@@ -59,7 +60,7 @@ export function legPlace(leg: HomeLeg): string {
     case "new":
       return leg.session
         ? placeWords(leg.session, leg.computer, leg.this_computer)
-        : "A new session" + (leg.computer ? " on " + leg.computer + (leg.this_computer ? " (this one)" : "") : "");
+        : "A new session" + (leg.computer ? " on " + computerWords(leg.computer) + (leg.this_computer ? " (this one)" : "") : "");
     case "idea":
       return "Kept as an idea";
     case "schedule":
@@ -75,7 +76,7 @@ export function legPlace(leg: HomeLeg): string {
 
 /** What a leg says after its place while it is still on its way. */
 export function legMoving(leg: HomeLeg, now = Date.now()): string {
-  if (leg.state === "later") return "waits for " + (leg.computer || "its computer");
+  if (leg.state === "later") return "waits for " + (computerWords(leg.computer) || "its computer");
   if (leg.state === "stopping") return leg.undo?.words || "";
   if (leg.state === "waiting") {
     // Start right's interview says its own wait in its block.
@@ -98,7 +99,7 @@ export function legWell(leg: Pick<HomeLeg, "state" | "kind" | "asking" | "error"
 
 /** A well part's one line: "api-auth on laptop", then its state. Pure. */
 export function wellWords(leg: HomeLeg): { where: string; state: string } {
-  const where = leg.session ? leg.session + (leg.computer ? " on " + leg.computer : "") : legPlace(leg);
+  const where = leg.session ? leg.session + (leg.computer ? " on " + computerWords(leg.computer) : "") : legPlace(leg);
   const chip = sessionChip(leg.session_state);
   return { where, state: (chip?.label || legMoving(leg)).toLowerCase() };
 }
@@ -380,7 +381,7 @@ export function sameWords(a: string | null | undefined, b: string | null | undef
 }
 
 export function fromWords(e: HomeEntry): string {
-  const by = e.from.via === "phone" ? "the phone" : e.from.this_computer ? "" : e.from.computer;
+  const by = e.from.via === "phone" ? "the phone" : e.from.this_computer ? "" : computerWords(e.from.computer);
   const how = e.from.via === "quick" ? "the top box" : e.from.via === "new" ? "New" : "";
   if (by && how) return "From " + by + ", in " + how;
   if (by) return "From " + by;

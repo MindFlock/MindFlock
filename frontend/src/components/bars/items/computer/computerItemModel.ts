@@ -24,6 +24,7 @@
 import type { CpuReading, Device, DevicesResponse, MemoryReading } from "../../../../api/types";
 import type { CapabilityReport, PeerEntry, PlacementDevices } from "../../../../lib/placement";
 import { deviceLabel } from "../../../../lib/devices";
+import { shortHost } from "../../../../lib/hostName";
 import { fmtMb } from "../../../../lib/sessionMemory";
 import { fmtUsedOfTotal, machineFromReading, type MemoryDetail } from "../../../usage/memoryModel";
 import { cpuLine } from "../../../usage/cpuModel";
@@ -57,10 +58,7 @@ export interface ComputerState {
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** "mac-mini.local" → "mac-mini". */
-export function shortHost(name: string): string {
-  return name.replace(/\.local$/i, "");
-}
+export { shortHost } from "../../../../lib/hostName";
 
 function memLevel(v: unknown): MemLevel {
   return v === "ok" || v === "low" || v === "critical" ? v : "unknown";

@@ -4,6 +4,7 @@ driver flying "Notify → Loop back to the agent" against tmp stores and a fake
 server (never the real engine or ``~/.mindflock``)."""
 
 import asyncio
+import json
 import time
 from types import SimpleNamespace
 
@@ -318,6 +319,47 @@ def test_fresh_clears_the_context_first(srv, agent, sent, pings, monkeypatch):
     f = fly(NOTIFY, LOOP(times=2, prompt="again", fresh=True))
     assert _drive(f["id"])["state"] == "done"
     assert sent == [("s", "/clear"), ("s", "again")]
+
+
+def test_fresh_on_an_agent_without_a_clear_command_says_so(
+    srv, agent, sent, pings, monkeypatch
+):
+    """Only claude, codex and copilot can clear their context: for any other
+    agent the Loop still runs, and its note says this run carries on in the
+    same conversation instead of leaving the switch to do nothing unsaid."""
+    seen = []
+    monkeypatch.setattr(L, "_clear_command", lambda title: None)
+    monkeypatch.setattr(
+        L, "_no_clear", lambda title: seen.append(title) or L.NO_CLEAR % "Gemini CLI"
+    )
+    f = fly(NOTIFY, LOOP(times=2, prompt="again", fresh=True))
+    got = _drive(f["id"])
+    assert got["state"] == "done"
+    assert sent == [("s", "again")]
+    assert seen == ["s"]
+    notes = json.dumps(got)
+    assert (
+        "Gemini CLI has no clear-context command, so this run carries on in the same conversation"
+        in notes
+    )
+
+
+def test_no_clear_names_the_agent(monkeypatch):
+    """By the name a person knows it by (its provider's label), and only for
+    an agent with no clear command."""
+    from backend import providers
+
+    monkeypatch.setattr(L, "_provider_of", lambda title: providers.resolve("gemini"))
+    assert L._no_clear("s") == L.NO_CLEAR % "Gemini CLI"
+    monkeypatch.setattr(L, "_provider_of", lambda title: providers.resolve("aider"))
+    assert L._no_clear("s") == L.NO_CLEAR % "Aider"
+    for cleared in ("claude", "codex", "copilot"):
+        monkeypatch.setattr(
+            L, "_provider_of", lambda title, n=cleared: providers.resolve(n)
+        )
+        assert L._no_clear("s") == "", cleared
+    monkeypatch.setattr(L, "_provider_of", lambda title: None)
+    assert L._no_clear("s") == ""
 
 
 def test_no_prompt_of_its_own_resends_the_sessions_prompt(

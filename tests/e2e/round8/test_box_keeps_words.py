@@ -118,14 +118,37 @@ def _send_idea(page, words):
     page.keyboard.press("Escape")
 
 
+def _aim(page, button):
+    """The pointer on the button where it is now, as a person's is before
+    they press. The corner stack moves its toasts clear of a card that comes
+    or grows (lib/cornerStack), so a spot read a moment earlier can be
+    stale: on a slow browser the press landed where the notice had been, on
+    a terminal, and the box closed with nothing undone. So: aim, and aim
+    again until the button holds still under the pointer."""
+    was = None
+    for _ in range(50):
+        spot = button.bounding_box()
+        x, y = spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2
+        page.mouse.move(x, y)
+        under = button.evaluate(
+            "(b, [x, y]) => b.contains(document.elementFromPoint(x, y))", [x, y]
+        )
+        if under and was == (x, y):
+            return
+        was = (x, y) if under else None
+        page.wait_for_timeout(100)
+    raise AssertionError(
+        "the Undo button never held still under the pointer: %r" % (spot,)
+    )
+
+
 def test_undo_works_with_the_box_open_again(fleet, surface):
     page = surface("desk", "")
     _send_idea(page, "dark mode for the pdf")
     _open(page)
     undo = page.locator(".ui-toasts").get_by_role("button", name="Undo")
     # A real press: down and up where the button is.
-    spot = undo.bounding_box()
-    page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+    _aim(page, undo)
     page.mouse.down()
     page.wait_for_timeout(80)
     page.mouse.up()

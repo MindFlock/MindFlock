@@ -53,6 +53,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from mfpreview.guard import Guard
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: Ports a preview never takes: the owner's dev server and the installed app.
@@ -406,6 +408,9 @@ class Sandbox:
         self.env: Dict[str, str] = {}
         self._lock_fd: Optional[int] = None
         self._log = None
+        #: Ends what this preview started if its process dies without
+        #: stop() (mfpreview.guard): armed once there is something to end.
+        self._guard: Optional[Guard] = None
         self.real_tmux = real_tmux()
         self.spec = scenario_spec(scenario)
         agent = self.spec.get("agent") or "signed-in"
@@ -700,6 +705,12 @@ class Sandbox:
             self.lay_out()
             self.build_env()
             assert_isolated(self.env, self.scratch, self.port)
+            self._guard = Guard(
+                self.tmux_socket,
+                dirs=() if self.keep else (self.scratch,),
+                preview_id=self.id,
+                tmux=self.real_tmux,
+            )
             self.write_state("starting")
             self._boot(timeout)
             self.write_state("booted")
@@ -719,6 +730,8 @@ class Sandbox:
             start_new_session=True,
             preexec_fn=_die_with_parent,
         )
+        if self._guard is not None:
+            self._guard.watch(self.proc.pid)
         deadline = time.time() + timeout
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -790,6 +803,9 @@ class Sandbox:
             except OSError:
                 pass
         self.release()
+        guard, self._guard = self._guard, None
+        if guard is not None:
+            guard.done()
         return report
 
     # -- helpers ----------------------------------------------------------------

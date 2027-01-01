@@ -68,6 +68,7 @@ import { UNREAD_RETRY, UNREAD_RETRY_TITLE } from "./stopAsks";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 import { failureLine, isScheduledRun, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
+import { lacks } from "./capabilities";
 import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
 import { isPlanDialog, planPromptCard } from "./planPrompt";
 import { pastReview } from "./pastReview";
@@ -643,8 +644,13 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
 
 const LEAVE: DecisionAction = { label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" };
 
+/** A restart's words for an agent that picks up its conversation; one that
+ * can't says so instead (lib/capabilities, the `resume` row). */
+const AGAIN_WITH = "Starts the agent again, with its conversation";
+
 /** The agent's terminal is gone (it exited, crashed, or was killed for
- * memory): Restart brings it back, resuming its conversation. */
+ * memory): Restart brings it back, resuming its conversation (or, for an
+ * agent that can't, in a new one, said so). */
 function agentStoppedCard(inst: Instance, why: string, verb = ""): DecisionCard {
   return {
     key: "stopped:" + inst.title + "@" + String(inst.activity_since || 0),
@@ -655,7 +661,7 @@ function agentStoppedCard(inst: Instance, why: string, verb = ""): DecisionCard 
     want: "Its agent stopped — nothing runs until it is restarted",
     reason: why,
     prep: { diff: diffOf(inst) },
-    approve: { label: verb && verb !== "Restart" ? verb : "Restart it", op: { op: "restart" }, why: "Starts the agent again, with its conversation" },
+    approve: { label: verb && verb !== "Restart" ? verb : "Restart it", op: { op: "restart" }, why: lacks(inst.provider, "resume") || AGAIN_WITH },
     reject: { ...LEAVE, why: "Takes it off this list. The agent stays stopped" },
     steer: { label: "Restart it with a note", op: { op: "revive_send" }, why: "Restarts it. Your note goes in when it is ready", placeholder: "What should it do when it's back?" },
     hasDiff: hasDiffHere(inst),
@@ -680,6 +686,9 @@ export function namesLine(names: readonly string[], max = 3): string {
 export function agentsStoppedCard(cards: readonly DecisionCard[]): DecisionCard {
   const titles = cards.map((c) => c.title);
   const since = Math.min(...cards.map((c) => c.since || Infinity));
+  // Each own card's Restart words: an agent that can't pick up its
+  // conversation said so there, and says so here (once per sentence).
+  const fresh = [...new Set(cards.map((c) => c.approve?.why || "").filter((w) => w && w !== AGAIN_WITH))];
   return {
     key: "stopped-all:" + [...titles].sort().join("|"),
     kind: "agent_stopped",
@@ -690,7 +699,7 @@ export function agentsStoppedCard(cards: readonly DecisionCard[]): DecisionCard 
     // (The view says them by the names they are shown under.)
     reason: namesLine(titles),
     prep: {},
-    approve: { label: "Restart all", op: { op: "restart_all", titles }, why: "Starts each agent again, two at a time, with its conversation" },
+    approve: { label: "Restart all", op: { op: "restart_all", titles }, why: "Starts each agent again, two at a time" + (fresh.length ? ". " + fresh.join(" ") : ", with its conversation") },
     reject: { ...LEAVE, why: "Takes it off this list. The agents stay stopped" },
     steer: { label: TELL, op: null, why: "Open a session to restart it with a note", placeholder: "" },
     hasDiff: false,

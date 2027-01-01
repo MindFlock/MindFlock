@@ -20,6 +20,7 @@ import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 import { HALT_POINT_REASON } from "../../lib/flightDiagram";
 import { openAsk } from "../../lib/ask";
 import { deriveSessionState } from "../../lib/sessionState";
+import { lacks } from "../../lib/capabilities";
 import { reviveSession, startSession } from "../../lib/revive";
 import { AnswerStrip } from "../AnswerStrip";
 import { WaitingRow as OutboxWaitingRow } from "../outbox/WaitingRow";
@@ -138,7 +139,7 @@ function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string):
           Review the plan
         </button>
       ) : revive ? (
-        <ReviveButton title={row.title} start={revive === "start"} />
+        <ReviveButton title={row.title} start={revive === "start"} provider={inst?.provider} />
       ) : null}
     </div>
   );
@@ -146,7 +147,8 @@ function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string):
 
 
 /** The drawer's Restart for an offline agent (a held one: startSession). */
-function ReviveButton({ title, start }: { title: string; start: boolean }) {
+function ReviveButton({ title, start, provider }: { title: string; start: boolean; provider?: string }) {
+  const fresh = lacks(provider, "resume");
   const [busy, setBusy] = useState(false);
   const word = ACTION_WORDS.restart;
   return (
@@ -154,7 +156,7 @@ function ReviveButton({ title, start }: { title: string; start: boolean }) {
       type="button"
       className="btn btn-primary btn-sm fl-btn"
       disabled={busy}
-      title={start ? "Restart the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation"}
+      title={(start ? "Restart the agent — it was held offline after a crash" : fresh ? "Relaunch the agent" : "Relaunch the agent, resuming its conversation") + (fresh ? ". " + fresh : "")}
       onClick={() => {
         setBusy(true);
         void (start ? startSession(title) : reviveSession(title)).finally(() => setBusy(false));

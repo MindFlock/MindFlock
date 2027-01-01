@@ -13,12 +13,21 @@ import { renameSession } from "../../lib/renameSession";
 import { reviveSession, startSession } from "../../lib/revive";
 import { deriveSessionState } from "../../lib/sessionState";
 import { wakeSession } from "../../lib/wake";
+import { lacks } from "../../lib/capabilities";
 import { useUi } from "../../state/store";
 import { reopenRowWords, type ClosedRow } from "./omniModel";
 import { openSettings } from "../../lib/openSettings";
 import { BRING_BACK, bringBack, requestMove } from "../devices/MoveToMenu";
 import type { Instance } from "../../api/types";
 import type { NameAsk, NameVerb } from "./verbOnName";
+
+/** How a restart of `inst`'s agent carries on: with its conversation, or
+ * (an agent that can't pick it up, lib/capabilities) the sentence saying it
+ * starts a new one. */
+function again(inst: Instance | undefined): string {
+  const fresh = lacks(inst?.provider, "resume");
+  return fresh ? ". " + fresh : ", with its conversation";
+}
 
 /** A row as the top box draws it (TopBox's Row, the fields used here). */
 export interface VerbRow {
@@ -86,14 +95,14 @@ function reopenRow(r: { title: string; name: string }, closed: boolean, why: str
   if (inst?.status === "paused")
     return { ...base, label: "Resume " + r.name, sub: why + "Paused · Enter starts the agent again in the same worktree", run: () => void resumeSession(r.title) };
   if (inst?.sleeping)
-    return { ...base, label: "Wake " + r.name, sub: why + "Asleep · Enter starts the agent again, with its conversation", run: () => void wakeSession(r.title) };
+    return { ...base, label: "Wake " + r.name, sub: why + "Asleep · Enter starts the agent again" + again(inst), run: () => void wakeSession(r.title) };
   if (ss?.state === "offline" && ss.held)
     return { ...base, label: "Start " + r.name, sub: why + "Held after a crash · Enter starts its agent", run: () => void startSession(r.title) };
   if (ss?.state === "offline" && ss.restartable)
     return {
       ...base,
       label: (ss.restartLabel || "Restart") + " " + r.name,
-      sub: why + "Its agent is down · Enter starts it again, with its conversation",
+      sub: why + "Its agent is down · Enter starts it again" + again(inst),
       run: () => void reviveSession(r.title),
     };
   return { ...base, label: "Open " + r.name, sub: why + "It is open and its agent is running · Enter opens it", icon: "chev-r", run: () => selectSession(r.title, { open: true }) };

@@ -460,8 +460,53 @@ def test_fresh_clears_the_context_before_each_repeat(srv, row, sent):
 def test_fresh_with_no_clear_command_sends_nothing(srv, row, sent, monkeypatch):
     monkeypatch.setattr(L, "_provider_of", lambda title: BaseProvider())
     f = fly(AGENT, {"kind": "loop", "config": {"times": 2, "fresh": True}})
-    assert _drive(f["id"])["state"] == "done"
+    got = _drive(f["id"])
+    assert got["state"] == "done"
     assert sent == [("s", "improve the sky")] * 2
+    # ...and the run says it was not cleared, instead of the switch doing
+    # nothing unsaid.
+    looped = [h["note"] for h in got["history"] if h["event"] == "looped"]
+    assert len(looped) == 1 and looped[0].startswith(
+        "run 2 of 2 — back to Agent works — "
+    ), looped
+    assert looped[0].endswith(
+        "has no clear-context command, so this run carries on in the same"
+        " conversation"
+    ), looped
+
+
+def test_fresh_on_gemini_names_it_in_the_runs_note(srv, row, sent, monkeypatch):
+    from backend import providers
+
+    monkeypatch.setattr(L, "_provider_of", lambda title: providers.resolve("gemini"))
+    f = fly(AGENT, {"kind": "loop", "config": {"times": 2, "fresh": True}})
+    got = _drive(f["id"])
+    looped = [h["note"] for h in got["history"] if h["event"] == "looped"]
+    assert looped == [
+        "run 2 of 2 — back to Agent works — Gemini CLI has no clear-context"
+        " command, so this run carries on in the same conversation"
+    ], looped
+
+
+def test_loop_back_says_why_after_its_note():
+    flight = {
+        "steps": [
+            {"id": "a", "kind": "agent", "title": "Agent works", "config": {}},
+            {"id": "l", "kind": "loop", "title": "Loop", "config": {"times": 3}},
+        ],
+        "step_states": {
+            "a": F._blank_step_state(),
+            "l": dict(F._blank_step_state(), state="running"),
+        },
+        "history": [],
+        "cursor": 1,
+    }
+    F.loop_back(flight, "l", 0, 100.0, why="it could not clear")
+    assert flight["step_states"]["l"]["note"] == (
+        "run 2 of 3 — back to Agent works — it could not clear"
+    )
+    F.loop_back(flight, "l", 0, 101.0)
+    assert flight["step_states"]["l"]["note"] == "run 3 of 3 — back to Agent works"
 
 
 def test_the_driver_waits_out_the_limit(srv, row, sent, monkeypatch):

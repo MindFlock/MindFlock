@@ -6,7 +6,8 @@ device (:func:`remote.connected_devices` — reachable, remote control on, a
 credential for it) for ``GET /api/placement/capabilities`` over the same
 authenticated link every other device call rides, and keeps the answer in
 memory with how long it took (``rtt_ms``, the link speed placement weighs for
-interactive work). Nothing is stored on disk; nothing is pushed.
+interactive work: the round trip less the time the other computer spent
+building its answer, :func:`link_ms`). Nothing is stored on disk; nothing is pushed.
 
 A device that stops answering keeps its last report, marked ``stale`` with
 ``offline_since``; after :data:`FORGET_AFTER` s it is dropped. A device whose
@@ -249,6 +250,18 @@ def sanitize(raw: Any) -> Dict[str, Any]:
     }
 
 
+def link_ms(round_trip: int, body: Any) -> int:
+    """The link's share of ``round_trip``: less the time the other computer
+    says it spent building its answer (``built_ms``). Timed whole, a busy
+    computer on the same network read as a slow link (its GPU probe alone
+    took 290-420 ms under load): Auto then scored it "its link is slow". An
+    older MindFlock sends no ``built_ms`` and keeps the whole round trip."""
+    built = body.get("built_ms") if isinstance(body, dict) else None
+    if isinstance(built, bool) or not isinstance(built, (int, float)) or built < 0:
+        return round_trip
+    return max(0, round_trip - int(built))
+
+
 async def refresh_one(dev: dict) -> Dict[str, Any]:
     """Fetch one device's report now and file it; returns its entry."""
     key = str(dev.get("key") or "")
@@ -259,7 +272,7 @@ async def refresh_one(dev: dict) -> Dict[str, Any]:
         status, body = await FETCH["fn"](dev, PATH, TIMEOUT)
     except Exception:  # noqa: BLE001 — the fake or the link failed
         status, body = 0, None
-    rtt = round((time.monotonic() - t0) * 1000)
+    rtt = link_ms(round((time.monotonic() - t0) * 1000), body)
     if status == 200 and isinstance(body, dict):
         rep = sanitize(body)
         rep["device"] = key  # the LINK names it, not the report

@@ -167,7 +167,7 @@ describe("See what's using it", () => {
   });
   it("a move asked for answers in the row's place at once: its line, Cancel, and Try again after a refusal (judge 2, D5)", () => {
     expect(POP_SRC).toContain("const line = useMoveLine(inst ?? { title });");
-    expect(POP_SRC).toContain("const said = moveLineWords(line);");
+    expect(POP_SRC).toContain("const said = moveLineWords(line, inst?.provider);");
     expect(POP_SRC).toContain("{said.cancel && (");
     expect(POP_SRC).toContain("cancelMove(title);");
     expect(POP_SRC).toContain('{line.stage === "failed" && !line.back && (');

@@ -71,7 +71,11 @@ When the flight reaches the Loop again, these steps happen in order:
    `detail.target: "agent"`, and the note is "run 3 of 5 — back to the
    agent".
 2. **`fresh`:** the provider's `clear_context_command()` is delivered first.
-   A provider without one gets nothing.
+   A provider without one gets nothing typed, and the run still goes; its
+   note says so after the usual one, by the agent's label: "run 3 of 5 —
+   back to the agent — Gemini CLI has no clear-context command, so this run
+   carries on in the same conversation" (the Loop returns it as `why`;
+   `flights.loop_back` adds it).
 3. **The prompt is delivered** to the session's agent through
    `flight_driver._deliver`, the same path the Agent stop uses (the prompt
    queue, which wakes a sleeping agent). The prompt is the first non-empty

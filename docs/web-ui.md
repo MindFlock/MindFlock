@@ -407,6 +407,11 @@ on its own branch. Under the words, one card a line says what will happen:
 - While New session is chosen, Home's thread folds to one line ("1 needs
   you · show") so the cards have the room; that line, or Escape, brings it
   back.
+- Home's row in the session list says what is left: *3 need you · 2
+  working*. The working number counts sessions, as the status bar does:
+  two sends still on their way to one session are one. Home names every
+  computer as the status bar does, without a Mac's `.local`, and so does
+  Home on the phone.
 - **In the top box:** with Ctrl+P open, the **New session** chip (or
   Ctrl+N / Alt+N) shows the same cards under the box's words, and Enter
   starts what they say; the terminals stay in sight. Alt+N again goes back
@@ -752,8 +757,10 @@ says so.
   clipboard and marks them told, with Undo. MindFlock never sends it.
 
 On a first visit, Projects shows the groups your sessions look like:
-**Keep**, **Not one** or **Merge into…** each. With no project and nothing
-to group, it says so and offers **Start work**.
+**Keep**, **Not one** or **Merge into…** each. Keeping the last group
+opens that project, where the finish line it proposed asks *Is this the
+finish line?* With no project and nothing to group, it says so and offers
+**Start work**.
 
 **Numbers**, beside **All** in the bar, is what was Reports: how the work is
 going in numbers, counted across your computers and kept for 180 days. Its
@@ -2032,7 +2039,9 @@ parent shows its purpose too: the indent says whose worker it is.
 **An empty rail says so, once.** With no sessions at all (the list read,
 not still loading) the rail holds one quiet line, *No sessions yet — New
 (Alt+N) starts one.* (`#rail-empty`) — words, not a second New session
-button; the main area's empty state has that.
+button; the main area's empty state has that. With a session in Recently
+closed the rail says *1 closed: Reopen* instead, and the main area's
+heading is *No open sessions*, never *No sessions yet*.
 
 **The row's lines, and where its marks go.** A row reads, top to bottom:
 the **name's line** (Alt+N number, status dot, name, state chip; ⋮ ✕ at its
@@ -4893,8 +4902,9 @@ the bell turns into a row, so a new kind must be classified:
   line shipped, a clean team run, computers and people joining or leaving, a
   shared session, an update available or done.
 
-`#notif-badge` (a pill beside the bell, in the bar's own two colours; *Notifications, 3 need you*) is the unread rows
-that need you. The panel lists those first under **Needs you**, then the rest
+`#notif-badge` (a pill beside the bell, in the bar's own two colours; *Notifications, 3 new alerts*) is the unread rows
+that need you. The panel lists those first under **Alerts** (what happened,
+not what waits: a question answered since keeps its row), then the rest
 under **Everything else**, dimmed (hover brings a row back to full ink); with
 no row that needs you there are no headings. What blocks an agent right now is
 Decisions' count on the top bar. A usage limit, memory or disk trouble and a

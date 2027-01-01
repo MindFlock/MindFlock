@@ -6498,10 +6498,16 @@ def apply(flight: dict, action: dict, now: float) -> dict:
             _hist(flight, now, sid, "halted", reason)
         elif agent:
             loop_back(
-                flight, sid, to, now, to_agent=True, sent_at=action.get("sent_at")
+                flight,
+                sid,
+                to,
+                now,
+                to_agent=True,
+                sent_at=action.get("sent_at"),
+                why=str(action.get("why") or ""),
             )
         else:
-            loop_back(flight, sid, to, now)
+            loop_back(flight, sid, to, now, why=str(action.get("why") or ""))
     elif kind == "advance":
         if not action.get("keep"):
             ss["state"] = "skipped"
@@ -7073,6 +7079,7 @@ def loop_back(
     now: float,
     to_agent: bool = False,
     sent_at: Optional[float] = None,
+    why: str = "",
 ) -> dict:
     """A Loop stop's repeat (docs/flights.md "Round 16"): one more run
     counted on the loop step's detail (``runs`` += 1, ``last_start`` =
@@ -7086,7 +7093,10 @@ def loop_back(
     so ``to_index`` is 0 and stop 0 (its parallel group) carries
     ``detail.after_turn`` / ``turn_from``: it does not fly until that prompt's
     turn has ended (:func:`_after_turn`, the gate a chain that took off on a
-    prompt uses)."""
+    prompt uses).
+
+    ``why``: what the run could not do as asked, said after the note (the
+    Loop kind's "has no clear-context command" when its agent can't clear)."""
     steps = flight["steps"]
     i = _step_index(flight, loop_sid)
     if not 0 <= to_index < i:
@@ -7112,6 +7122,8 @@ def loop_back(
         " of %d" % times if times else "",
         "the agent" if to_agent else steps[to_index]["title"],
     )
+    if why:
+        note += " — " + why
     ss["state"] = "running"
     ss["note"] = note
     _hist(flight, now, loop_sid, "looped", note)

@@ -298,6 +298,35 @@ def _clear_command(title: str) -> Optional[str]:
     return fn() if callable(fn) else None
 
 
+#: A Loop with "Clear the agent's context each run" on a session whose agent
+#: has no clear command: the run still goes, and its note says it was not
+#: cleared (only claude, codex and copilot have one).
+NO_CLEAR = (
+    "%s has no clear-context command, so this run carries on in the same conversation"
+)
+
+
+def _no_clear(title: str) -> str:
+    """:data:`NO_CLEAR` for ``title``'s agent when it has no clear command;
+    "" when it has one or the session isn't known."""
+    prov = _provider_of(title)
+    if prov is None:
+        return ""
+    fn = getattr(prov, "clear_context_command", None)
+    if callable(fn) and fn():
+        return ""
+    from backend.providers import config as _provider_config
+
+    label = _provider_config.provider_identity(prov).get("label") or getattr(
+        prov, "name", ""
+    )
+    return NO_CLEAR % (label or "This agent")
+
+
+def _with(note: str, why: str) -> str:
+    return (note + " — " + why) if note and why else (note or why)
+
+
 def _last_prompt(title: str) -> str:
     """The session's newest user prompt, whole (the pinned line's source)."""
     from backend.web.core import agent_state
@@ -322,16 +351,19 @@ async def _run_prompt(flight, step, action, now) -> dict:
         raise _kinds.StepFailed(
             "no prompt to repeat — give the Loop a prompt of its own"
         )
+    why = ""
     if step["config"].get("fresh"):
         cmd = await asyncio.to_thread(_clear_command, title)
         if cmd:
             await asyncio.to_thread(D._deliver, title, cmd)
+        else:
+            why = await asyncio.to_thread(_no_clear, title)
     await asyncio.to_thread(D._deliver, title, text)
     ss = flight["step_states"][step["id"]]
     runs = int(ss["detail"].get("runs") or 0) + 1
     return {
         "action": "wait",
-        "note": "run %d: sent your prompt again" % (runs + 1),
+        "note": _with("run %d: sent your prompt again" % (runs + 1), why),
         "detail": {
             "runs": runs,
             "last_start": now,
@@ -362,16 +394,20 @@ async def _run_agent(flight, step, action, now) -> dict:
     if not text:
         raise _kinds.StepFailed(F.LOOP_AGENT_NO_PROMPT)
     cleared = False
+    why = ""
     if step["config"].get("fresh"):
         cmd = await asyncio.to_thread(_clear_command, title)
         if cmd:
             await asyncio.to_thread(D._deliver, title, cmd)
             cleared = True
+        else:
+            why = await asyncio.to_thread(_no_clear, title)
     await asyncio.to_thread(D._deliver, title, text)
     return {
         "action": "loop",
         "to": F.LOOP_AGENT,
         "note": action.get("note") or "",
+        "why": why,
         "cleared": cleared,
         "sent_at": now,
     }
@@ -417,15 +453,19 @@ async def _run(flight, step, action, now) -> dict:
     if to is None:
         raise _kinds.StepFailed(F.NOTHING_TO_REPEAT)
     sent = False
+    why = ""
     if step["config"].get("fresh") and flight["session"]:
         cmd = await asyncio.to_thread(_clear_command, flight["session"])
         if cmd:
             await asyncio.to_thread(D._deliver, flight["session"], cmd)
             sent = True
+        else:
+            why = await asyncio.to_thread(_no_clear, flight["session"])
     return {
         "action": "loop",
         "to": flight["steps"][to]["id"],
         "note": action.get("note") or "",
+        "why": why,
         "cleared": sent,
     }
 

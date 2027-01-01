@@ -23,6 +23,7 @@ import { isMemoryCancel, sleptLine, withMemoryConfirm } from "../../lib/memoryCo
 import { useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import { refreshInstances, useInstances, useMemory } from "../../state/queries";
+import { freshStarts } from "../../lib/capabilities";
 import { agentMissing, deriveSessionState, forceActivity, type AgentInstallRow } from "../../lib/sessionState";
 import { useSetup } from "../setup/useSetup";
 import { toast } from "../../lib/toast";
@@ -155,14 +156,18 @@ export function useOfflineBar(): ReactNode {
   };
   // "Restart" for one, "Restart all" for several: the same sweep either way.
   const many = titles.length !== 1;
+  // An agent that can't pick up its conversation starts a new one: said so
+  // (lib/capabilities freshStarts) instead of "resuming its conversation".
+  const fresh = freshStarts(offline);
   const startAll = (
     <button
       type="button"
       className="ob-btn"
       disabled={busy || !titles.length}
       title={
-        "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; " +
+        "Restart " + (many ? "every offline agent, two at a time" : "the offline agent") + (fresh ? "; " : ", resuming its conversation; ") +
         "an agent that died mid-task is told to continue where it left off." +
+        (fresh ? " " + fresh : "") +
         (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : "")
       }
       onClick={() => void run()}

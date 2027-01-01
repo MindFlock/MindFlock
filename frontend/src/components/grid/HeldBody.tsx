@@ -20,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { Instance, SetupStatus } from "../../api/types";
 import { agentName } from "../../lib/agentNames";
+import { lacks } from "../../lib/capabilities";
 import { startSession } from "../../lib/revive";
 import { heldLine } from "../../lib/heldOffline";
 import { STATE_WORDS } from "../../lib/stateWords";
@@ -68,11 +69,15 @@ function useMissingAgent(title: string): { name: string; isDefault: boolean } | 
 export function HeldBody({
   title,
   reason,
+  provider,
   hidden,
   onStarted,
 }: {
   title: string;
   reason?: string | null;
+  /** The session's agent (Instance.provider): one that can't pick up its
+   * conversation is not promised it (lib/capabilities). */
+  provider?: string;
   hidden: boolean;
   /** The server took the Start: mount the terminal again. */
   onStarted?: () => void;
@@ -108,7 +113,7 @@ export function HeldBody({
               className={"paused-resume held-start " + btnClass("primary")}
               type="button"
               disabled={busy}
-              title="Restart the agent in the same worktree, resuming its conversation"
+              title={"Restart the agent in the same worktree" + (lacks(provider, "resume") ? ". " + lacks(provider, "resume") : ", resuming its conversation")}
               onClick={(e) => {
                 e.stopPropagation();
                 setBusy(true);

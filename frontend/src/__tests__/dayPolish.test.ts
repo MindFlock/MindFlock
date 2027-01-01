@@ -215,8 +215,14 @@ describe("19: said once", () => {
 
   it("keeping a project in the first sort says so once: the Kept line, no toast", () => {
     const src = read("components/projects/FirstSort.tsx");
-    expect(src).toContain("onClick={() => void a.keep(false, true)}");
+    expect(src).toContain("onClick={() => void a.keep(last, true)}");
     expect(src).toContain("if (!quiet) toast(");
+  });
+
+  it("keeping the last group opens its page, where its finish line asks", () => {
+    const src = read("components/projects/FirstSort.tsx");
+    expect(src).toContain("last={offers.length === 1}");
+    expect(src).toContain("if (open) openProjects({ id: p.id });");
   });
 });
 

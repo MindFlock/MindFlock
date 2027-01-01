@@ -3,6 +3,8 @@
  * and the pure helpers every Home surface reads them with. No React here, so
  * the sidebar's row (in app.js) and the pane (in the lazy chunk) share it. */
 
+import { shortHost } from "../../lib/hostName";
+
 export type HomeVia = "home" | "quick" | "new" | "phone";
 export type HomeMode = "auto" | "new" | "ask";
 export type EntryState = "needs_you" | "working" | "done" | "failed";
@@ -316,24 +318,35 @@ export function needsWords(n: number): string {
 }
 
 /** The line under "Home" in the session list: "10 need you · 5 working" —
- * `need` is THE count (lib/oneList); the working ones are Home's sends
- * still on their way. */
+ * `need` is THE count (lib/oneList); the working ones are the sessions
+ * Home's sends still on their way went to (Home's own answer counts as
+ * one): two sends to one session are one working, as the status bar's
+ * count of sessions says. */
 export function homeRowLine(entries: HomeEntry[], need: number, answered?: AnsweredHere): string {
-  let working = 0;
+  const working = new Set<string>();
   for (const e of entries) {
-    if (!needsYou(e, answered) && e.state === "working") working++;
+    if (needsYou(e, answered) || e.state !== "working") continue;
+    const places = e.legs.map(legRowTitle).filter(Boolean);
+    if (places.length) places.forEach((p) => working.add(p));
+    else working.add("entry:" + e.id);
   }
   const parts: string[] = [];
   if (need > 0) parts.push(needsWords(need));
-  if (working) parts.push(working + " working");
+  if (working.size) parts.push(working.size + " working");
   return parts.join(" · ");
 }
 
 /** "invoice-pdf · mac-mini", "login-limit · laptop (this one)". */
 export function placeWords(session: string | null | undefined, computer: string | null | undefined, here: boolean): string {
-  const where = computer ? computer + (here ? " (this one)" : "") : "";
+  const where = computer ? shortHost(computer) + (here ? " (this one)" : "") : "";
   if (session && where) return session + " · " + where;
   return session || where;
+}
+
+/** A computer's name as Home says it: as the status bar says it
+ * (lib/hostName), so one computer has one name on the screen. */
+export function computerWords(name: string | null | undefined): string {
+  return shortHost(name || "");
 }
 
 /** A send's own id (8–64 of A-Za-z0-9-): sent again with the same id, the

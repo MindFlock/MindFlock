@@ -1558,7 +1558,7 @@ export const SidebarRow = memo(function SidebarRow({
                 </span>
               )
             ) : moveLine ? (
-              <MoveRowLine line={moveLine} />
+              <MoveRowLine line={moveLine} provider={inst.provider} />
             ) : closing || arriving ? (
               <>
 {!editing && closing && (

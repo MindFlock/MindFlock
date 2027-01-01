@@ -428,9 +428,13 @@ def test_stub_takes_a_multi_line_paste_whole(stub):
         assert "  > line one x" in screen and "last words" in screen
         assert "last words" not in screen.split("\u276f")[-1]  # box emptied
     finally:
+        # Close the terminal before the wait: on macOS a killed child with
+        # output still unread in its terminal cannot finish exiting while
+        # the other end stays open, and waitpid then waits forever (a whole
+        # suite run hung here).
         os.kill(pid, 9)
-        os.waitpid(pid, 0)
         os.close(fd)
+        os.waitpid(pid, 0)
 
 
 # --------------------------------------------------------------------------- #

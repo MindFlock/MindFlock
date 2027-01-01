@@ -74,7 +74,7 @@ describe("an offline agent carries its remedy on the Sky", () => {
   it("the Needs-you drawer's offline row says why and offers Restart", () => {
     const src = code("components/flights/SkyDrawer.tsx");
     expect(src).toContain('const revive = row.kind === "broken" && ss?.state === "offline"');
-    expect(src).toContain("<ReviveButton title={row.title} start={revive === \"start\"} />");
+    expect(src).toContain("<ReviveButton title={row.title} start={revive === \"start\"} provider={inst?.provider} />");
   });
 });
 

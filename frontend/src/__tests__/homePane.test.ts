@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HomeView, SHOWN_STEP } from "../components/home/HomePane";
 import { legPlace, legRowTitle, legWell, sessionChip, fromWords, wellWords } from "../components/home/HomeThread";
-import { applyLive, homeRowLine, mergeEntries, needsWords, placeWords, type HomeEntry, type HomeLeg, type HomePage } from "../components/home/homeApi";
+import { applyLive, computerWords, homeRowLine, mergeEntries, needsWords, placeWords, type HomeEntry, type HomeLeg, type HomePage } from "../components/home/homeApi";
 import { stateWord } from "../words";
 import { ONE_LIST_KEY, type OneList } from "../lib/oneList";
 import { cheapestMs } from "./cpuTime";
@@ -111,7 +111,12 @@ describe("the contract's helpers", () => {
   });
 
   it("says the row's line in plain words", () => {
-    const es = [entry("a", { state: "needs_you" }), entry("b"), entry("c"), entry("d", { state: "done" })];
+    const es = [
+      entry("a", { state: "needs_you" }),
+      entry("b"),
+      entry("c", { legs: [leg("c-l", { session: "api-auth" })] }),
+      entry("d", { state: "done" }),
+    ];
     // The number is THE count (the Needs you list's, judge fault 1), never
     // Home's own: Home's questions are cards on that list.
     expect(homeRowLine(es, 3)).toBe("3 need you · 2 working");
@@ -119,6 +124,24 @@ describe("the contract's helpers", () => {
     expect(homeRowLine([], 1)).toBe("1 needs you");
     expect(needsWords(2)).toBe("2 need you");
     expect(homeRowLine([], 0)).toBe("");
+  });
+
+  it("counts the sessions at work, as the status bar does, not the sends", () => {
+    // Two sends on their way to one session: one session working.
+    expect(homeRowLine([entry("a"), entry("b")], 0)).toBe("1 working");
+    // The same title on another computer is another session.
+    const there = entry("c", { legs: [leg("c-l", { computer: "mac-mini" })] });
+    expect(homeRowLine([entry("a"), there], 0)).toBe("2 working");
+    // Home's own answer has no session: it is one.
+    const own = entry("h", { legs: [leg("h-l", { kind: "home", session: null, this_computer: true })] });
+    expect(homeRowLine([entry("a"), own], 0)).toBe("2 working");
+  });
+
+  it("names a computer as the status bar does, without .local", () => {
+    expect(placeWords("api-auth", "studio.local", true)).toBe("api-auth · studio (this one)");
+    expect(computerWords("Studio.LOCAL")).toBe("Studio");
+    expect(computerWords("mac-mini")).toBe("mac-mini");
+    expect(computerWords(null)).toBe("");
   });
 
   it("names every place with its computer, and this one as (this one)", () => {

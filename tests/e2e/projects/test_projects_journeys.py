@@ -90,6 +90,30 @@ def test_b_forty_loose_sessions_into_projects(open_page, scene, pj):
     assert page.errors == [], page.errors
 
 
+def test_b2_keeping_the_last_group_opens_it_where_its_finish_line_asks(
+    open_page, scene, pj
+):
+    """Keep under "Proposed finish line" on the last group: the sort is over,
+    so its page opens, and the finish line it proposed asks for a yes. (It
+    left a list that said "No finish line yet" and nothing more.)"""
+    from playwright.sync_api import expect
+
+    scene("first")
+    page = open_page("#projects")
+    groups = page.locator("#projects-page li.pj-group")
+    expect(groups).to_have_count(6, timeout=10_000)
+    for left in (5, 4, 3, 2, 1):
+        groups.first.get_by_role("button", name="Keep", exact=True).click()
+        expect(groups).to_have_count(left, timeout=10_000)
+    # Kept while others are left: the sort stays the page.
+    expect(page.locator(".pj-sort-foot")).to_contain_text("Kept:")
+    last = groups.first.locator(".pj-name").inner_text()
+    groups.first.get_by_role("button", name="Keep", exact=True).click()
+    expect(page.get_by_role("heading", name=last)).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Is this the finish line?")).to_be_visible()
+    assert page.errors == [], page.errors
+
+
 def test_c_agree_then_a_point_comes_true_by_itself(open_page, scene, prove):
     from playwright.sync_api import expect
 

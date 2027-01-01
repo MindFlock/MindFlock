@@ -108,7 +108,12 @@ export function OfferCard({ offer, projects }: { offer: Offer; projects: readonl
   );
 }
 
-function SortGroup({ offer, kept }: { offer: Offer; kept: readonly Pick<ListRow, "id" | "name">[] }) {
+/** `last`: the one group left. Kept, the sort is over and its "Kept: …"
+ * line goes with it, so its page opens: the finish line it proposed asks
+ * "Is this the finish line?" there (whole-day walk: Keep under "Proposed
+ * finish line" left a list that said "No finish line yet" and nothing
+ * else). */
+function SortGroup({ offer, kept, last }: { offer: Offer; kept: readonly Pick<ListRow, "id" | "name">[]; last: boolean }) {
   const a = useOfferActions(offer, kept);
   return (
     <li className="pj-group" data-offer={offer.offer_id}>
@@ -130,7 +135,7 @@ function SortGroup({ offer, kept }: { offer: Offer; kept: readonly Pick<ListRow,
         {offer.proposed_statement ? `“${offer.proposed_statement}”` : <em className="pj-unknown">none yet; you can add one on its page</em>}
       </p>
       <div className="pj-offer-acts">
-        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(false, true)}>
+        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(last, true)}>
           Keep
         </button>
         <button type="button" className={btnClass("ghost", "sm")} disabled={a.busy} onClick={() => void a.no()}>
@@ -156,7 +161,7 @@ export function FirstSort({ offers, kept, onDone }: { offers: readonly Offer[]; 
       </p>
       <ul className="pj-groups" aria-label="Groups to sort">
         {offers.map((o) => (
-          <SortGroup key={o.offer_id} offer={o} kept={kept} />
+          <SortGroup key={o.offer_id} offer={o} kept={kept} last={offers.length === 1} />
         ))}
       </ul>
       <p className="pj-sort-foot">

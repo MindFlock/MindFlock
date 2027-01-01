@@ -98,7 +98,7 @@ function BarRows({ rows, onPick, actsFor }: { rows: MemoryPopRow[]; onPick?: (ti
 function RowActButtons({ title, acts }: { title: string; acts: RowActs }) {
   const inst = useInstances().data?.find((i) => i.title === title);
   const line = useMoveLine(inst ?? { title });
-  const said = moveLineWords(line);
+  const said = moveLineWords(line, inst?.provider);
   if (line && said)
     return (
       <span className="mem-pop-acts mem-pop-moving">

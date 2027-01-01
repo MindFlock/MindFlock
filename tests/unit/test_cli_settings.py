@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import io
 import json
+import sys
+import threading
+from contextlib import redirect_stderr, redirect_stdout
 from urllib.parse import urlsplit
 
 import pytest
@@ -18,10 +21,54 @@ from backend.config import settings_schema as R
 from backend.web.addons import notify
 
 
+class _OwnLines:
+    """A stream that keeps what this thread writes and passes every other
+    thread's writes on. The ``server`` fixture's app prints its phone banner
+    from its own thread whenever its startup gets there: under load that
+    was in the middle of a command's --json."""
+
+    def __init__(self, other):
+        self.other, self.me, self.buf = other, threading.get_ident(), io.StringIO()
+
+    def write(self, s):
+        if threading.get_ident() == self.me:
+            return self.buf.write(s)
+        return self.other.write(s)
+
+    def flush(self):
+        self.other.flush()
+
+
 def _run(capsys, *argv):
-    code = cli.main(["settings", *argv])
-    out, err = capsys.readouterr()
-    return code, out, err
+    """Run ``mindflock settings …`` and return its code and only its own
+    output."""
+    capsys.readouterr()
+    out, err = _OwnLines(sys.stdout), _OwnLines(sys.stderr)
+    with redirect_stdout(out), redirect_stderr(err):
+        code = cli.main(["settings", *argv])
+    return code, out.buf.getvalue(), err.buf.getvalue()
+
+
+def test_a_line_another_thread_prints_is_not_the_commands(local, capsys):
+    """Another thread printing while a command runs (the server's banner)
+    never lands in the command's output."""
+    stop = threading.Event()
+
+    def chatter():
+        while not stop.wait(0.001):
+            print("  ┌─ MindFlock mobile view ──", flush=True)
+
+    t = threading.Thread(target=chatter)
+    t.start()
+    try:
+        runs = [_run(capsys, "list", "--json") for _ in range(20)]
+    finally:
+        stop.set()
+        t.join()
+    for code, out, _ in runs:
+        assert code == 0
+        assert "mobile view" not in out
+        json.loads(out)
 
 
 def _default_on_rule():

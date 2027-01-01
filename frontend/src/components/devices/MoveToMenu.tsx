@@ -53,6 +53,7 @@ import { selfName } from "../bars/items/devices/devicesItemModel";
 import { actionWord, stateWord } from "../../words";
 import { noteRefusal, type ComputerMark } from "../../lib/moveRefusals";
 import "./MoveToMenu.css";
+import { summaryMove } from "../../lib/capabilities";
 
 /** "Bring back" (the words table's action word). */
 export const BRING_BACK = actionWord("bring-back");
@@ -274,7 +275,7 @@ export function isPinned(inst: Partial<Instance> | undefined | null): boolean {
  * ends in Cancel (before the move starts, and while it runs only as long as
  * the session here can still be kept); `anyway`: it ends in Move anyway
  * (the server asked). */
-export function moveLineWords(line: MoveLine | undefined | null): {
+export function moveLineWords(line: MoveLine | undefined | null, provider?: string | null): {
   text: string;
   title: string;
   cancel: boolean;
@@ -286,7 +287,10 @@ export function moveLineWords(line: MoveLine | undefined | null): {
     return {
       text: `To ${to} at its next pause`,
       title:
-        `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.` +
+        `Moves to ${to} at its next pause. It finishes its turn first` +
+        // An agent whose conversation goes as a summary (lib/capabilities):
+        // said so, never "nothing is lost".
+        (summaryMove(provider) ? ". " + summaryMove(provider) : " so nothing is lost.") +
         (line.held ? ` Waiting now: ${line.held}.` : ""),
       cancel: line.cancel !== false,
       anyway: false,
@@ -839,7 +843,7 @@ export function moveToEntries(o: {
   const line = o.line && !o.line.back ? o.line : null;
   const live = line && (line.stage === "waiting" || line.stage === "moving") ? line : null;
   if (live) {
-    const w = moveLineWords(live);
+    const w = moveLineWords(live, o.inst?.provider);
     if (w?.cancel) out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", onSelect: o.onCancel });
     else if (live.stage === "moving")
       out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", disabled: live.cancelWhy ? "too late: it is closing here" : "it is under way" });
@@ -965,8 +969,8 @@ export function MoveDataWarm({ on, inst }: { on: boolean; inst?: Partial<Instanc
  * move to mac-mini: it went offline. Still here." The row's own
  * `.lineage` line and its small link button (the "Keep" / "Cancel move"
  * of the lines beside it). */
-export function MoveRowLine({ line }: { line: MoveLine }) {
-  const w = moveLineWords(line);
+export function MoveRowLine({ line, provider }: { line: MoveLine; provider?: string }) {
+  const w = moveLineWords(line, provider);
   if (!w) return null;
   const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
   return (

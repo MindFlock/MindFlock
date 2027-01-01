@@ -149,4 +149,10 @@ describe("the bell's number and list", () => {
     // The two runs' heads are ui/Menu group labels (T-024).
     expect(has(bell, '<div className="mf-mlabel" id="notif-group-news">')).toBe(true);
   });
+  it("heads the counted rows Alerts, as the badge says, never Needs you", () => {
+    const bell = code("components/NotificationsBell.tsx");
+    const head = bell.slice(bell.indexOf('id="notif-group-need"'), bell.indexOf("</div>", bell.indexOf('id="notif-group-need"')));
+    expect(head).toContain("Alerts");
+    expect(head).not.toContain("Needs you");
+  });
 });
