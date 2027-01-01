@@ -58,10 +58,25 @@ def test_a_detached_head_and_a_stash_are_counted(env):
     write(os.path.join(path, "b.txt"), "changed again, stashed again\n")
     git(path, "stash", "-q")
     got = holding.only_here(path)
-    # Each stash entry is a commit of the work no remote has, the older one
-    # too (it is in refs/stash's log only), plus their index commit (one
-    # object: nothing was staged): 1 + 1 + 1 + 1.
-    assert got["n"] == 4, got
+    # Each stash entry counts once, the older one too (it is in refs/stash's
+    # log only): 1 + 1 + 1. Not its index commit: two stashes in one second
+    # share that object and a second apart they don't, so the count a
+    # person saw was 4 or 5 by the clock (the flake was the product's).
+    assert got["n"] == 3, got
+
+
+def test_a_stash_counts_once_whatever_the_clock(env, monkeypatch):
+    path = os.path.join(str(env["tmp"]), "s")
+    _clone(env["repo"], path)
+    for k, when in enumerate(("2026-01-01T10:00:00", "2026-01-01T10:00:07")):
+        monkeypatch.setenv("GIT_COMMITTER_DATE", when)
+        monkeypatch.setenv("GIT_AUTHOR_DATE", when)
+        write(os.path.join(path, "b.txt"), "stash %d\n" % k)
+        write(os.path.join(path, "new-%d.txt" % k), "untracked\n")
+        git(path, "add", "b.txt")  # staged: an index commit of its own
+        git(path, "stash", "-q", "--include-untracked")
+    # Two stash entries, each with an index and an untracked commit.
+    assert holding.only_here(path)["n"] == 2
 
 
 def test_a_merge_stopped_half_way_counts_what_it_needs(env):

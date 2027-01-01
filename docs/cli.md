@@ -43,7 +43,8 @@ mindflock update --auto on  # …install new versions by themselves (ask: say on
 mindflock restart           # restart this install's server (onto whatever is installed)
 mindflock settings list     # every setting by its id, with its value, grouped like the Settings nav
 mindflock settings set ID VALUE  # …change one (get ID reads it, reset ID puts the default back)
-mindflock clean             # list leftover worktrees: size, what would be removed, why the rest is kept (a dry run)
+mindflock clean             # list leftover worktrees: size, which can go to Left over, why the rest stays (a dry run)
+mindflock leftovers         # the folders put away in Left over: size, age; put-back ID, trash ID
 mindflock clean --collect   # …remove the provably safe ones now
 mindflock slot -- CMD ...   # run a heavy command (tests, builds) once a machine-wide slot is free
 mindflock --version         # print the installed version
@@ -346,22 +347,26 @@ started keeps running unless `--stop`; sessions survive either way.
 
 ### `mindflock clean [--collect | --remove ITEM [--yes] [--even-unchecked] | --inspect ITEM] [--mode auto|ask|off] [--after-days N] [--all] [--json] [--no-fetch] [--no-size] [--local]`
 
-The worktree garbage collector (docs/web-api.md, *Disk cleanup*). With no
-option it only **lists** — a dry run: every worktree and session clone
-MindFlock made, plus other worktrees of the same repositories (an agent's own
-`.claude/worktrees/…`, one made by hand: listed, never removed), each with its
-state, size, last use and the reason it would go or stays:
+Leftover worktrees (docs/web-api.md, *Disk cleanup*). With no option it only
+**lists** — a dry run: every worktree and session clone MindFlock made, plus
+other worktrees of the same repositories (an agent's own
+`.claude/worktrees/…`, one made by hand: listed, never touched), each with
+its state, size, the space only it takes (OWN: what the Trash gives back
+once it is emptied; shared hard links not counted), last use and the reason
+it can go or stays. MindFlock deletes nothing: what goes moves whole to Left
+over (the app's Left over > Put away), where Put back returns it and Move to
+Trash sends it to your Trash; the space comes back when you empty the Trash.
 
 ```
-STATE     SIZE    USED     ITEM                                  WHY
-remove    1.2G    41d ago  emandel2630/old-fix_18e9c7ee85c92524  its changes are already in main (squash-merged)
-has work  830.0M  20d ago  emandel2630/spike_18ea01f2c4d1a9b0     2 commits in no base branch and on no remote
-recent    2.1G    today    emandel2630/new_18eb3a6f71e0c2d4      used 3 hours ago
+STATE     SIZE    OWN     USED     ITEM                                  WHY
+can go    1.2G    1.2G    41d ago  emandel2630/old-fix_18e9c7ee85c92524  its changes are already in main (squash-merged)
+has work  830.0M  830.0M  20d ago  emandel2630/spike_18ea01f2c4d1a9b0     2 commits in no base branch and on no remote
+recent    2.1G    1.9G    today    emandel2630/new_18eb3a6f71e0c2d4      used 3 hours ago
 
 MindFlock made 8 of these: 4.1G on disk.
-82 other worktrees of the same repositories (61.0G) are listed, never removed.
+82 other worktrees of the same repositories (61.0G) are listed, never touched.
 87 in use or not MindFlock's are hidden; --all shows them.
-1 can be removed safely (1.2G): mindflock clean --collect
+1 can go to Left over (1.2G): mindflock clean --collect
 Background: ask, after 14 days unused.
 ```
 
@@ -393,15 +398,17 @@ s on ~210 worktrees / 250 GB with a warm disk cache. Without `--all` (or
 `--json`), worktrees that aren't MindFlock's — hidden from the list — aren't
 measured. `--no-size` lists at once with only the sizes already known.
 
-- `--collect` removes exactly the items marked `remove` (`POST
-  /api/cleanup/collect`) and prints what went, the merged branches it deleted
-  and anything it skipped at the last re-check.
-- `--remove ITEM` (a path, the name in the list, or an id) removes one item.
-  One that holds work, or isn't MindFlock's, is removed only after you answer
-  `y` (or with `--yes`; with no terminal it refuses): its uncommitted changes
-  are first saved as `changes.patch` in `~/.mindflock/kept-work/<time>_<name>/`
-  and the CLI prints where; an unmerged branch is kept. Something in use is
-  never removed.
+- `--collect` moves exactly the items marked `can go` to Left over (`POST
+  /api/cleanup/collect`) and prints what went ("moved <path> (X)"), the merged
+  branches it deleted and anything it skipped at the last re-check, then "N
+  moved to Left over (X). Nothing is deleted: `mindflock leftovers` lists them,
+  …" — never "freed": the folders are still on the disk, in Left over, until
+  `mindflock leftovers trash` (or the app's Move to Trash) and an emptied
+  Trash.
+- `--remove ITEM` (a path, the name in the list, or an id) moves one item to
+  Left over. One that holds work, or isn't MindFlock's, moves only after you
+  answer `y` (or with `--yes`; with no terminal it refuses), its work with it,
+  whole; an unmerged branch is kept. Something in use never moves.
 - **Can't be checked** (`can't check` in the list): a folder under the
   worktrees root whose repository, or git's record of it, is gone — "git no
   longer lists it as a worktree of <repo>", "not a working git checkout (its
@@ -410,7 +417,7 @@ measured. `--no-size` lists at once with only the sizes already known.
   can't be checked the way a worktree's are, so it is never collected (not by
   `--collect`, not in the background) and the summary counts these apart
   ("2 can't be checked (1.4G): … look inside with mindflock clean --inspect
-  ITEM, delete one with --remove ITEM --even-unchecked").
+  ITEM, move one to Left over with --remove ITEM --even-unchecked").
 - `--inspect ITEM` looks inside one (on request; the listing never walks a
   folder's files): how many files and folders, their size, the newest change,
   the top-level entries (dependency, cache and build folders such as
@@ -426,12 +433,12 @@ measured. `--no-size` lists at once with only the sizes already known.
 - `--remove ITEM` on one prints the same facts first. When the look finds
   nothing that could be lost — its files match the branch (or it only lacks
   some of the branch's files), or it holds nothing but dependencies, caches
-  and build output — it is removed like a safe item. Otherwise it is removed
-  only with `--even-unchecked`, after a `y` (or `--yes`; no terminal
-  refuses): "Move <name> to the holding folder (N files, X, M that look like
-  work)?". It moves whole into the holding folder, nothing taken out of it,
-  and the CLI says so ("moved <path> to the holding folder (N files, X); Left
-  over > Put away puts it back, Move to Trash there sends it to your Trash").
+  and build output — it moves like a safe item. Otherwise it moves only
+  with `--even-unchecked`, after a `y` (or `--yes`; no terminal refuses):
+  "Move <name> to Left over (N files, X, M that look like work)?". It moves
+  whole into Left over, nothing taken out of it, and the CLI says so ("moved
+  <path> to Left over > Put away (N files, X); Put back there returns it,
+  Move to Trash sends it to your Trash").
   It moves only a folder strictly inside
   MindFlock's own worktree (or session-clone) folders, symlinks resolved; never
   a symlink, a mount point, a folder on another filesystem than the one it
@@ -445,6 +452,53 @@ It talks to the running server when there is one (`--host`/`--port`), which
 knows its live sessions and serializes removals; with none, or with
 `--local`, it does the same work in-process from the files a stopped server
 would use (`state.json`, the recently-closed store, routes, runs, queues).
+
+### `mindflock leftovers [list [--json] | put-back ID... | trash ID... [--yes] [--anyway]]`
+
+Left over's **Put away** from a terminal: the folders MindFlock moved whole
+into its holding folder — a deleted session's, one `mindflock clean` took,
+one Left over put away. MindFlock deletes nothing: `put-back` moves a folder
+back to where it was, `trash` sends it to your Trash, where you can still get
+it back; it leaves the disk only when you empty the Trash. Through the running
+server only (`GET /api/leftovers`, `POST /api/leftovers/put-back`, `POST
+/api/leftovers/empty`: the same checks as the app's buttons); with none it says
+so. Every line fits 80 columns.
+
+```
+Put away: 2 folders, 2.0 GB.
+
+  3f9a1c  release-notes                                    300.0 KB  2 hours ago
+          Its session was deleted. Its commits stay in the acme-api repository.
+          Was at ~/.mindflock/worktrees/acme/release-notes_18f5d6ae8bf5
+  94cc1d  search-index                                        2.0 GB  3 days ago
+          You pressed Remove. Its commits stay in the acme-api repository.
+          Was at ~/.mindflock/worktrees/acme/search-index_18f5d6ae8bf7
+
+MindFlock deleted none of them. The space comes back only when a folder is moved
+to the Trash and you empty the Trash.
+
+Put back:      mindflock leftovers put-back ID
+Move to Trash: mindflock leftovers trash ID
+```
+
+- `list` (the default): each folder's ID, name, size and age, then the
+  app's words for it (why it is here, where its commits are; where there is
+  no Trash on its disk, that and where the folder is) and where it was (the
+  home folder as `~`, a long path cut in the middle). `--json` prints the
+  route's `held` object.
+- ID: the six characters the list shows, the folder's name when no other has
+  it, or the full id. One that matches nothing (or a name two folders share)
+  moves nothing and says why.
+- `put-back ID...`: "release-notes is back in ~/…", with git's note when HEAD
+  stays detached; one whose path is taken "stays put away: …" (exit 1).
+- `trash ID...`: names each folder with its size and what the Trash means for
+  it (a whole clone: commits never pushed leave with it when you empty the
+  Trash), then asks "Move release-notes to the Trash? [y/N]". `--yes` skips
+  the question (for scripts); with no terminal and no `--yes` it moves
+  nothing. While a program works inside it: "Nothing moved: vim is working in
+  it. Close it, or add --anyway" (exit 1); `--anyway` is the app's Move
+  anyway. A folder with no Trash on its disk is never sent: the line says why
+  and where it is.
 
 ### `mindflock wsl-drive [status | install | repair | remove]`
 
@@ -1102,15 +1156,16 @@ see Recently closed)`.
 
 **Delete** ends the session for good: `delete` calls `POST
 /api/instances/{title}/cleanup`, which moves the worktree whole to Left over,
-uncommitted work and all (Put back there returns it; Empty there is the one
-real delete). The branch goes too, unless it has commits that are not
+uncommitted work and all (Put back there, or `mindflock leftovers put-back`,
+returns it; Move to Trash there, or `mindflock leftovers trash`, sends it to
+your Trash). The branch goes too, unless it has commits that are not
 merged or pushed: such a branch stays (the server keeps it whoever asks),
 unless `--delete-branch` is passed (`{"delete_branch": true}`). On a terminal
 it asks `Delete session '<title>'? This stops the agent and ends the session
 for good; its worktree moves to Left over, uncommitted work and all (Put back
 there returns it). A branch with commits that are not merged or pushed stays.
 [y/N]`; `--yes` skips the question, and it prints `deleted session <title>:
-its worktree is in Left over` (an in-place session keeps its folder, and the
+its worktree is in Left over (`mindflock leftovers`)` (an in-place session keeps its folder, and the
 line says only `deleted session <title>`). When stdin is **not** a
 terminal (a pipe, a script, CI) and `--yes` is absent it refuses with exit 1
 and says so, instead of guessing. If the server answers 409 because another

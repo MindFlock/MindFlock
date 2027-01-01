@@ -306,8 +306,8 @@ counts even when setup put the main checkout's `.env` in the new folder;
 rebuilt output such as `node_modules` or `build` does not), bytes a git
 filter changes, a staged version that differs from the file, files kept
 as secrets when it left. Since the tidy keeps a folder for such files but
-Delete folders unused for a week (Recently closed) does not look at files
-git ignores, the words say that too, for a folder MindFlock made. What
+Put away folders unused for a week (Recently closed) does not look at files
+git ignores (it would move them with the folder to Left over › Put away), the words say that too, for a folder MindFlock made. What
 stays on the other computer is said as well: that computer names (never
 sends) the files git ignores that are nowhere else there and the secrets it
 held back ("Still only on mini, in the folder of its copy there, which mini

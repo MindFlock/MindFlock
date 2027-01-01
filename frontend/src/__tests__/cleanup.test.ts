@@ -84,15 +84,15 @@ describe("the words", () => {
     expect(lib.humanBytes(3 * 1024 ** 3)).toBe("3.0 GB");
     expect(lib.humanBytes(null)).toBe("…");
     expect(lib.summaryLine({ count: 3, bytes: 4 * 1024 ** 3, safe_count: 1, safe_bytes: 3 * 1024 ** 3 })).toBe(
-      "MindFlock made 3 of these: 4.0 GB. 1 can go safely, freeing 3.0 GB.",
+      "MindFlock made 3 of these: 4.0 GB. 1 can go safely to Left over (3.0 GB).",
     );
     // Worktrees MindFlock didn't make never inflate "mine" or "reclaimable".
     expect(
       lib.summaryLine({ count: 1, bytes: 1024, other_count: 82, other_bytes: 5 * 1024 ** 3, safe_count: 0, safe_bytes: 0 }),
     ).toBe(
-      "MindFlock made 1 of these: 1.0 KB. Nothing is safe to remove right now. 82 other worktrees of the same repos (5.0 GB) are listed, never removed.",
+      "MindFlock made 1 of these: 1.0 KB. Nothing can go right now. 82 other worktrees of the same repos (5.0 GB) are listed, never touched.",
     );
-    expect(lib.summaryLine({ count: 1, bytes: 10, safe_count: 0, safe_bytes: 0 })).toContain("Nothing is safe");
+    expect(lib.summaryLine({ count: 1, bytes: 10, safe_count: 0, safe_bytes: 0 })).toContain("Nothing can go");
   });
 
   it("says in one line what MindFlock uses and frees by itself, and when", () => {
@@ -100,7 +100,7 @@ describe("the words", () => {
     const at = new Date(2026, 11, 29, 10, 10).getTime() / 1000;
     const own = { used_bytes: 12 * 1024 ** 3, frees_bytes: 4 * 1024 ** 3, frees_by: at, frees_count: 3, mode: "auto" as const };
     const line = lib.ownLine(own, now);
-    expect(line).toMatch(/^MindFlock uses 12 GB now\. It frees 4\.0 GB by itself \(3 finished folders\) by \S+/);
+    expect(line).toMatch(/^MindFlock uses 12 GB now\. It moves 4\.0 GB to Left over by itself \(3 finished folders\) by \S+/);
     expect(lib.ownLine({ ...own, frees_count: 0, frees_bytes: 0, frees_by: null }, now)).toBe(
       "MindFlock uses 12 GB now. Nothing more goes by itself right now.",
     );
@@ -117,7 +117,7 @@ describe("the words", () => {
 
   it("tells on-disk size from what a removal frees (hard-linked caches)", () => {
     expect(lib.sizeText(item({ size_bytes: 10 * 1024 ** 3, free_bytes: 1.7 * 1024 ** 3 }))).toBe(
-      "10 GB on disk · frees 1.7 GB",
+      "10 GB on disk · 1.7 GB its own",
     );
     expect(lib.sizeText(item({ size_bytes: 1024 ** 3, free_bytes: 1024 ** 3 }))).toBe("1.0 GB");
     expect(lib.freeBytes(item({ free_bytes: undefined, size_bytes: 5 }))).toBe(5);
@@ -126,12 +126,12 @@ describe("the words", () => {
   it("never sums a section whose sizes are still being measured", () => {
     const sized = item({ free_bytes: 1024 ** 3 });
     const pending = item({ id: "p", size_bytes: null, free_bytes: null });
-    expect(lib.groupFreesText([sized])).toBe("frees 1.0 GB");
-    expect(lib.groupFreesText([sized, pending])).toBe("frees …");
+    expect(lib.groupFreesText([sized])).toBe("1.0 GB");
+    expect(lib.groupFreesText([sized, pending])).toBe("…");
     // A folder that is already gone has no size and doesn't hold it up.
-    expect(lib.groupFreesText([sized, item({ ...pending, state: "missing" })])).toBe("frees 1.0 GB");
+    expect(lib.groupFreesText([sized, item({ ...pending, state: "missing" })])).toBe("1.0 GB");
     expect(lib.summaryLine({ count: 2, bytes: null, safe_count: 1, safe_bytes: null })).toBe(
-      "MindFlock made 2 of these: …. 1 can go safely, freeing ….",
+      "MindFlock made 2 of these: …. 1 can go safely to Left over (…).",
     );
   });
 
@@ -244,7 +244,7 @@ describe("folders that can't be checked", () => {
     expect(lib.canRemove(gone)).toBe(false);
     const groups = lib.groupItems([base, gone]);
     expect(groups.map((g) => g.key)).toEqual(["safe", "unchecked"]);
-    expect(groups[1].title).toContain("never removed automatically");
+    expect(groups[1].title).toContain("never moved by itself");
     expect(
       lib.summaryLine({ count: 2, bytes: 1, safe_count: 0, safe_bytes: 0, unchecked_count: 1, unchecked_bytes: 1024 }),
     ).toContain("1 can't be checked (1.0 KB): look inside each to decide.");
@@ -278,8 +278,8 @@ describe("the screen", () => {
   it("draws the summary, one collect button and the sections", () => {
     const html = render();
     expect(html).toContain("Disk cleanup");
-    expect(html).toContain("Clean now: remove 1 safe (frees 3.0 GB)");
-    expect(html).toContain("Will be removed");
+    expect(html).toContain("Clean now: move 1 to Left over (3.0 GB)");
+    expect(html).toContain("Can go to Left over");
     expect(html).toContain("Kept");
     expect(html).toContain("In use");
     // The mode is a ui/Segment (radio buttons): "Ask me" is the one checked.
@@ -301,8 +301,8 @@ describe("the screen", () => {
     });
     expect(html).toContain("u/done_1");
     expect(html).toContain("Measuring sizes… 0/1");
-    expect(html).toContain("frees …");
-    expect(html).not.toContain("frees 0 B");
+    expect(html).toContain('<span class="cleanup-size">…</span>');
+    expect(html).not.toContain('<span class="cleanup-size">0 B</span>');
   });
 
   it("shows the app's own confirm card for an item holding work", () => {
@@ -323,7 +323,7 @@ describe("the screen", () => {
         settings: { mode: "ask", after_days: 14 },
       },
     });
-    expect(html).toContain("Can&#x27;t be checked (never removed automatically)");
+    expect(html).toContain("Can&#x27;t be checked (never moved by itself)");
     expect(html).toContain("Look inside");
     expect(html).not.toContain(">Remove<");
   });
@@ -366,7 +366,7 @@ describe("the screen", () => {
   it("before the first scan says it is looking", () => {
     const html = render({ rep: { items: null, scanning: true, settings: { mode: "ask", after_days: 14 } } });
     expect(html).toContain("Looking at your disk");
-    expect(html).toContain("Nothing safe to remove");
+    expect(html).toContain("Nothing can go");
   });
 
   it("uses no browser dialog", () => {

@@ -39823,7 +39823,7 @@ function readyHead(n, bytes) {
 	return bytes ? `${what}, ${humanSize$1(bytes)} in all` : what;
 }
 function removeAllLabel(bytes) {
-	return "Remove all that are safe" + (bytes ? " · frees " + humanSize$1(bytes) : "");
+	return "Remove all that are safe" + (bytes ? " · " + humanSize$1(bytes) : "");
 }
 function removedLine(r, name = (id) => id) {
 	const parts = [];
@@ -58964,7 +58964,7 @@ var SESSION_ACTIONS = {
 	delete: {
 		label: "Delete session…",
 		short: "Delete…",
-		note: "removes the worktree and branch",
+		note: "ends it for good; its folder moves to Left over",
 		enabled: gitHere,
 		run: (t) => void deleteSession(t)
 	}
@@ -100046,19 +100046,19 @@ function useTitleBadge() {
 var CLEANUP_MODES = [{
 	value: "ask",
 	label: "Ask me",
-	hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press a button."
+	hint: "Tells you once when a lot can go to Left over. Nothing moves until you press a button."
 }, {
 	value: "off",
 	label: "Off",
-	hint: "Nothing is removed by itself and nothing is said. Left over and this list still work when you open them."
+	hint: "Nothing moves by itself and nothing is said. Left over and this list still work when you open them."
 }];
 var AUTO_MODE = {
 	value: "auto",
 	label: "Automatic",
-	hint: "Not yet proven. Removes the safe ones by itself every few hours; anything that holds work is never touched. Settings › Experimental."
+	hint: "Not yet proven. Moves the safe ones to Left over by itself every few hours; anything that holds work is never touched. Settings › Experimental."
 };
 var AUTO_TIDY_LABEL = "Tidy up by itself";
-var AUTO_TIDY_HELP = "Removes finished folders and safe leftovers without asking. Off: one press each";
+var AUTO_TIDY_HELP = "Moves finished folders and safe leftovers to Left over. Off: one press each";
 var AUTO_TIDY_CHIP = "Not yet proven";
 function modeChoices(mode) {
 	return mode === "auto" ? [AUTO_MODE, ...CLEANUP_MODES] : CLEANUP_MODES;
@@ -100088,7 +100088,7 @@ function usedAgo(ts, now = Date.now() / 1e3) {
 	return d === 1 ? "used yesterday" : "used " + d + " days ago";
 }
 var STATE_LABEL = {
-	safe: "Will be removed",
+	safe: "Can go",
 	recent: "Used recently",
 	holds_work: "Holds work",
 	unchecked: "Can't be checked",
@@ -100162,8 +100162,8 @@ function nextPassText(ledger, mode, now = Date.now() / 1e3) {
 	const what = n ? n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(ledger?.next_pass?.bytes ?? null) + ")" : "";
 	if (mode === "off") return n ? "Background cleanup is off: " + what + " can go when you press Clean now." : "Background cleanup is off.";
 	const when = ledger?.next_pass_at ? " " + inText(ledger.next_pass_at, now) : "";
-	if (mode === "ask") return n ? "Next check" + when + ": " + what + " can go safely; nothing is removed until you press Clean now." : "Next check" + when + ": nothing is safe to remove yet.";
-	return n ? "Next pass" + when + " removes " + what + "." : "Next pass" + when + ": nothing to remove yet.";
+	if (mode === "ask") return n ? "Next check" + when + ": " + what + " can go safely; nothing moves until you press Clean now." : "Next check" + when + ": nothing can go yet.";
+	return n ? "Next pass" + when + " moves " + what + " to Left over." : "Next pass" + when + ": nothing can go yet.";
 }
 function needsPersonText(ledger) {
 	const n = ledger?.needs_person?.count ?? 0;
@@ -100177,7 +100177,7 @@ function logLine(e, now = Date.now() / 1e3) {
 }
 function collectedText(r) {
 	const n = r.removed.length;
-	return n ? "Removed " + n + (n === 1 ? " leftover" : " leftovers") + ", " + humanBytes(r.freed_bytes) + " freed." : "Nothing was removed: everything left holds work or is in use.";
+	return n ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it." : "Nothing moved: everything left holds work or is in use.";
 }
 function splitDismissed(items) {
 	return {
@@ -100269,22 +100269,22 @@ function ownLine(o, now = Date.now() / 1e3) {
 	if (o.mode !== "auto") return used + " Nothing goes by itself: Left over lists what can go, one press each.";
 	if (!o.frees_count) return used + " Nothing more goes by itself right now.";
 	const what = o.frees_count === 1 ? "1 finished folder" : o.frees_count + " finished folders";
-	return used + " It frees " + humanBytes(o.frees_bytes) + " by itself (" + what + ")" + (o.frees_by ? " " + byWhen(o.frees_by, now) : "") + ".";
+	return used + " It moves " + humanBytes(o.frees_bytes) + " to Left over by itself (" + what + ")" + (o.frees_by ? " " + byWhen(o.frees_by, now) : "") + ".";
 }
 function summaryLine(s) {
 	if (!s) return "";
 	const mine = "MindFlock made " + s.count + " of these: " + humanBytes(s.bytes) + ".";
-	const reclaim = s.safe_count ? " " + s.safe_count + " can go safely, freeing " + humanBytes(s.safe_bytes) + "." : " Nothing is safe to remove right now.";
+	const reclaim = s.safe_count ? " " + s.safe_count + " can go safely to Left over (" + humanBytes(s.safe_bytes) + ")." : " Nothing can go right now.";
 	const unchecked = s.unchecked_count ? " " + s.unchecked_count + " can't be checked (" + humanBytes(s.unchecked_bytes ?? null) + "): look inside each to decide." : "";
 	const agents = s.agent_count ? " Agents left " + s.agent_count + " more (" + humanBytes(s.agent_bytes ?? null) + "): their worktrees, temp and preview folders, clones and indexes." : "";
-	const other = s.other_count ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never removed." : "";
+	const other = s.other_count ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never touched." : "";
 	return mine + agents + reclaim + unchecked + other;
 }
 function freeBytes(it) {
 	return Number(it.free_bytes ?? it.size_bytes ?? 0) || 0;
 }
 function groupFreesText(items) {
-	return "frees " + humanBytes(items.some((i) => i.state !== "missing" && i.free_bytes == null && i.size_bytes == null) ? null : items.reduce((a, i) => a + freeBytes(i), 0));
+	return humanBytes(items.some((i) => i.state !== "missing" && i.free_bytes == null && i.size_bytes == null) ? null : items.reduce((a, i) => a + freeBytes(i), 0));
 }
 function scanNote(rep) {
 	if (!rep?.scanning || rep.items == null) return "";
@@ -100295,14 +100295,14 @@ function scanNote(rep) {
 function sizeText(it) {
 	if (it.size_bytes == null) return humanBytes(null);
 	if (it.free_bytes == null || it.free_bytes >= it.size_bytes * .95) return humanBytes(it.size_bytes);
-	return humanBytes(it.size_bytes) + " on disk · frees " + humanBytes(it.free_bytes);
+	return humanBytes(it.size_bytes) + " on disk · " + humanBytes(it.free_bytes) + " its own";
 }
 function groupItems(items) {
 	const by = (states) => items.filter((i) => states.includes(i.state));
 	return [
 		{
 			key: "safe",
-			title: "Will be removed",
+			title: "Can go to Left over",
 			items: by(["safe"])
 		},
 		{
@@ -100317,7 +100317,7 @@ function groupItems(items) {
 		},
 		{
 			key: "unchecked",
-			title: "Can't be checked (never removed automatically)",
+			title: "Can't be checked (never moved by itself)",
 			items: by(["unchecked"])
 		},
 		{
@@ -100327,7 +100327,7 @@ function groupItems(items) {
 		},
 		{
 			key: "not_ours",
-			title: "Not MindFlock's (never removed automatically)",
+			title: "Not MindFlock's (never moved by itself)",
 			items: by(["not_ours"])
 		}
 	].filter((g) => g.items.length);
@@ -100340,7 +100340,7 @@ function cleanupNoticeText(d) {
 	const detail = String(d?.detail || "");
 	if (detail) return detail;
 	const n = Number(d?.count) || 0;
-	return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can be removed safely.";
+	return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can go safely to Left over.";
 }
 function finishedOfferText(d) {
 	const detail = String(d?.detail || "");
@@ -170858,42 +170858,42 @@ function nothingMessage(r) {
 	if (k.active.length) parts.push(`${k.active.length} in use by a running session (${k.active.join(", ")})`);
 	if (k.recent) parts.push(`${k.recent} used within the last ${days} days`);
 	if (k.not_worktree) parts.push(`${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a copy git made — a repository or a clone, which this never removes`);
-	if (outside) parts.push(`${outside} outside MindFlock's own folder of copies (one you made yourself — never removed from here)`);
+	if (outside) parts.push(`${outside} outside MindFlock's own folder of copies (one you made yourself — never taken from here)`);
 	if (k.protected) parts.push(`${k.protected} protected base ${plural(k.protected, "clone")}`);
-	return `No unused copies of repos to remove.\n\n` + (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`);
+	return `No unused copies of repos to put away.\n\n` + (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`);
 }
 function pruneMessage(r) {
 	const n = r.candidates.length;
 	const days = Math.round(r.days);
 	const size = r.total_bytes ? ` (${humanSize$1(r.total_bytes)})` : "";
 	const dirty = r.dirty_count || 0;
-	return `Delete ${n} unused ${copies(n)}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
+	return `Put away ${n} unused ${copies(n)}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
 
-Only copies git made from a repo are ever removed — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) move with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which move with the folder — asked about separately.` : "") + `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`;
+Only copies git made from a repo are ever taken — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) move with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which move with the folder — asked about separately.` : "") + `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`;
 }
 function dirtyMessage(r) {
 	const dirty = r.candidates.filter((c) => c.dirty);
 	const clean = r.candidates.length - dirty.length;
-	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Delete ${plural(dirty.length, "it", "them")} anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes move with the folder. Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
-	return `Include the ${dirty.length} ${copies(dirty.length)} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
+	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Put ${plural(dirty.length, "it", "them")} away anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes move with the folder. Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
+	return `Include the ${dirty.length} ${copies(dirty.length)} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nPut away all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
 }
 function dirtyChoices(r) {
 	const dirty = r.candidates.filter((c) => c.dirty).length;
 	const clean = r.candidates.length - dirty;
 	if (!clean) return {
-		all: "Delete anyway",
+		all: "Put away anyway",
 		clean: null
 	};
 	return {
-		all: `Delete all ${r.candidates.length}`,
+		all: `Put away all ${r.candidates.length}`,
 		clean: `Only the ${clean} clean`
 	};
 }
 function prunedMessage(r) {
 	const n = r.removed_count || 0;
 	return [
-		n ? `Removed ${n} ${copies(n)}` : "Removed nothing",
-		r.freed_bytes ? humanSize$1(r.freed_bytes) + " freed" : "",
+		n ? `Put away ${n} ${copies(n)} in Left over` : "Nothing put away",
+		r.freed_bytes ? humanSize$1(r.freed_bytes) + " still on this disk until Move to Trash there" : "",
 		r.kept_dirty && r.kept_dirty.length ? `kept ${r.kept_dirty.length} with uncommitted work` : "",
 		r.failed && r.failed.length ? `${r.failed.length} failed` : ""
 	].filter(Boolean).join(" · ");
@@ -170979,7 +170979,7 @@ function notListedText(active, kept, keptSize = "") {
 }
 function pruneLabel(days) {
 	const n = Math.round(days);
-	return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
+	return "Put away folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
 }
 function emptyInProject(name, query = "") {
 	return query.trim() ? `Nothing in ${name} matches “${query}”.` : `Nothing closed in ${name}.`;
@@ -171178,7 +171178,7 @@ function RecentDialog() {
 		}
 		setAsk({
 			text: pruneMessage(pre),
-			okLabel: `Delete ${pre.candidates.length}`,
+			okLabel: `Put away ${pre.candidates.length}`,
 			danger: true,
 			run: () => {
 				if (!pre.dirty_count) return sweep(false);
@@ -171211,7 +171211,7 @@ function RecentDialog() {
 		}
 		setBusy(false);
 		toast(prunedMessage(done));
-		if (done.failed?.length) setError(`Could not delete: ${done.failed.join(", ")}`);
+		if (done.failed?.length) setError(`Could not put away: ${done.failed.join(", ")}`);
 		await load(!!done.failed?.length);
 		refreshInstances();
 		refreshRecentlyClosed();
@@ -171401,7 +171401,7 @@ function RecentDialog() {
 		id: "recent-dialog",
 		panelId: "recent-panel",
 		title: "Recently closed",
-		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or delete it to get the space back.",
+		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over › Put away.",
 		onCancel: closeDialog,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -171518,7 +171518,7 @@ function RecentDialog() {
 						type: "button",
 						id: "recent-prune",
 						"data-caps": "git",
-						title: `Delete every copy of a repo no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
+						title: `Move every copy of a repo no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days to Left over › Put away. Repositories and clones are never touched.`,
 						disabled: busy,
 						onClick: pruneUnused,
 						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]

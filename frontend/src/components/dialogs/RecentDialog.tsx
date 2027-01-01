@@ -139,11 +139,13 @@ export function notListedText(active: number, kept: number, keptSize = ""): stri
   return parts.length ? "not listed: " + parts.join(", ") : "";
 }
 
-/** The clean-up button: what it deletes, by age ("Delete folders unused for
- * a week"; it was "Delete unused worktrees"). */
+/** The clean-up button: what it does, by age ("Put away folders unused for
+ * a week"; it was "Delete folders unused for a week", but each folder moves
+ * whole to Left over › Put away: workspaces._remove_worktree_path →
+ * holding.put, nothing is deleted). */
 export function pruneLabel(days: number): string {
   const n = Math.round(days);
-  return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
+  return "Put away folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
 }
 
 /** The list's empty line while an Often used filter is on: "Nothing closed
@@ -424,9 +426,9 @@ export function RecentDialog() {
     });
   };
 
-  /** Remove every worktree nothing has used for a week. Two round trips on
+  /** Put away every worktree nothing has used for a week. Two round trips on
    * purpose: the first resolves the candidate list on the SERVER (no path this
-   * page holds is ever what gets deleted), and the confirmation shows exactly
+   * page holds is ever what gets moved), and the confirmation shows exactly
    * that list before the second call does anything. */
   const pruneUnused = async () => {
     setError("");
@@ -450,7 +452,7 @@ export function RecentDialog() {
     // uncommitted work: all of it, or just the clean ones (or neither).
     setAsk({
       text: pruneMessage(pre),
-      okLabel: `Delete ${pre.candidates.length}`,
+      okLabel: `Put away ${pre.candidates.length}`,
       danger: true,
       run: () => {
         if (!pre.dirty_count) return sweep(false);
@@ -480,7 +482,7 @@ export function RecentDialog() {
     }
     setBusy(false);
     toast(prunedMessage(done));
-    if (done.failed?.length) setError(`Could not delete: ${done.failed.join(", ")}`);
+    if (done.failed?.length) setError(`Could not put away: ${done.failed.join(", ")}`);
     await load(!!done.failed?.length);
     refreshInstances();
     refreshRecentlyClosed();
@@ -719,7 +721,7 @@ export function RecentDialog() {
       id="recent-dialog"
       panelId="recent-panel"
       title="Recently closed"
-      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it to get the space back."
+      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over › Put away."
       onCancel={closeDialog}
     >
       <div className="dlg-filter-row">
@@ -850,8 +852,8 @@ export function RecentDialog() {
           id="recent-prune"
           data-caps="git"
           title={
-            "Delete every copy of a repo no session is using and nothing has touched in " +
-            `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
+            "Move every copy of a repo no session is using and nothing has touched in " +
+            `${Math.round(data?.stale_days ?? 7)} days to Left over › Put away. Repositories and clones are never touched.`
           }
           disabled={busy}
           onClick={pruneUnused}

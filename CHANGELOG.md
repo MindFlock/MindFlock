@@ -220,6 +220,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A submodule works in the Trash.** A folder with a submodule sent to the
   Trash was refused by git there until it came back: git is told where the
   submodule went, and told again when the Trash's Put Back returns it.
+- **`mindflock clean` says what it does.** Since 1.0 nothing is deleted:
+  what goes moves whole to Left over. Its help and output still said
+  "removed", "N removed, X freed", `git worktree remove`, a patch in
+  kept-work and "delete one with --remove". They say "moved to Left over"
+  now, the summary says nothing is deleted and that the space comes back
+  when you empty the Trash, and the table's FREES column is OWN.
+- **`mindflock leftovers`: Left over from a terminal.** It lists the
+  folders MindFlock put away, with their size, age and why, in 80
+  columns; `put-back ID` moves one back, and `trash ID` sends one to your
+  Trash after asking (`--yes` for scripts).
 - **Windows: Left over says why a folder stays.** A folder a program
   holds open (an editor, a terminal in it) can't be moved on Windows, and
   Left over said "Access is denied" or "Windows didn't move it to the

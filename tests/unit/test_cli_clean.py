@@ -1,6 +1,6 @@
 """``mindflock clean`` (backend/cli_clean.py), run in-process with ``--local``
 against a throwaway home and repository: the listing is a dry run,
-``--collect`` removes the safe set, ``--remove`` of an item that holds work
+``--collect`` moves the safe set to Left over, ``--remove`` of an item that holds work
 asks first and refuses without a terminal, and ``--yes`` saves the work."""
 
 from __future__ import annotations
@@ -66,16 +66,34 @@ def setup(tmp_path, monkeypatch):
 def test_the_listing_is_a_dry_run(setup, capsys):
     assert cli.main(["clean", "--local"]) == 0
     out = capsys.readouterr().out
-    assert "remove" in out and "u/safe" in out
+    assert "can go" in out and "u/safe" in out
     assert "1 untracked file" in out
-    assert "1 can be removed safely" in out and "mindflock clean --collect" in out
+    assert "1 can go to Left over" in out and "mindflock clean --collect" in out
     assert setup["safe"].is_dir() and setup["wip"].is_dir()
+
+
+def test_the_table_says_own_not_frees(setup, capsys):
+    """A folder that goes moves to Left over on the same disk: nothing is
+    freed until it is moved to the Trash and the Trash is emptied, so the
+    column is the space only it takes (OWN), never FREES."""
+    assert cli.main(["clean", "--local"]) == 0
+    out = capsys.readouterr().out
+    head = next(ln for ln in out.splitlines() if ln.startswith("STATE"))
+    assert head.split()[:3] == ["STATE", "SIZE", "OWN"] and "FREES" not in out
 
 
 def test_collect_removes_only_the_safe_set(setup, capsys):
     assert cli.main(["clean", "--local", "--collect"]) == 0
     out = capsys.readouterr().out
-    assert "1 removed" in out
+    assert "1 moved to Left over" in out and "freed" not in out
+    # The summary fits 80 columns (the per-folder lines carry a full path).
+    summary = [
+        ln
+        for ln in out.splitlines()
+        if not ln.startswith(("moved ", "kept ", "deleted "))
+    ]
+    assert summary and max(len(ln) for ln in summary) <= 80, summary
+    assert "Nothing is deleted" in out
     assert not setup["safe"].exists() and setup["wip"].is_dir()
 
 
@@ -83,7 +101,7 @@ def test_remove_of_work_asks_and_refuses_without_a_terminal(setup, capsys, monke
     monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
     assert cli.main(["clean", "--local", "--remove", "u/wip"]) == 1
     out = capsys.readouterr().out
-    assert "1 untracked file" in out and "Nothing removed." in out
+    assert "1 untracked file" in out and "Nothing moved." in out
     assert setup["wip"].is_dir()
 
 
@@ -95,7 +113,7 @@ def test_remove_yes_moves_the_work_whole_and_says_where(setup, capsys):
     assert cli.main(["clean", "--local", "--remove", "u/wip", "--yes"]) == 0
     out = capsys.readouterr().out
     assert not setup["wip"].exists()
-    assert "moved %s to the holding folder" % setup["wip"] in out
+    assert "moved %s to Left over" % setup["wip"] in out
     assert "Put away" in out
     held = holding.find(str(setup["wip"]))["folder"]
     assert any(
@@ -158,7 +176,7 @@ def test_remove_without_even_unchecked_prints_the_facts_and_keeps_it(setup, caps
         == 1
     )
     out = capsys.readouterr().out
-    assert "notes.md" in out and "--even-unchecked" in out and "holding folder" in out
+    assert "notes.md" in out and "--even-unchecked" in out and "Left over" in out
     assert path.is_dir()
 
 
@@ -174,10 +192,10 @@ def test_even_unchecked_asks_and_refuses_without_a_terminal(setup, capsys, monke
         "--even-unchecked",
     ]
     assert cli.main(argv) == 1
-    assert "Nothing removed." in capsys.readouterr().out and path.is_dir()
+    assert "Nothing moved." in capsys.readouterr().out and path.is_dir()
     assert cli.main(argv + ["--yes"]) == 0
     out = capsys.readouterr().out
-    assert "moved %s to the holding folder (2 files" % path in out
+    assert "moved %s to Left over > Put away (2 files" % path in out
     assert not path.exists()
 
 
@@ -248,7 +266,7 @@ def test_the_table_comes_first_on_a_terminal_then_the_sizes(setup, capsys, monke
     out = capsys.readouterr().out
     table, rest = out.split("Sizes measured since:", 1)
     assert "u/safe" in table and "1 untracked file" in table
-    assert "u/safe" in rest and "1 can be removed safely" in rest
+    assert "u/safe" in rest and "1 can go to Left over" in rest
     # Warm: one table with its sizes, nothing measured after it.
     assert cli.main(["clean", "--local"]) == 0
     assert "Sizes measured since:" not in capsys.readouterr().out
@@ -257,7 +275,7 @@ def test_the_table_comes_first_on_a_terminal_then_the_sizes(setup, capsys, monke
 def test_no_size_lists_at_once_with_what_is_known(setup, capsys):
     assert cli.main(["clean", "--local", "--no-size"]) == 0
     out = capsys.readouterr().out
-    assert "1 can be removed safely" in out
+    assert "1 can go to Left over" in out
     assert "isn't fully measured; without --no-size it is" in out
     assert cli.main(["clean", "--local"]) == 0  # measures (and caches)
     capsys.readouterr()

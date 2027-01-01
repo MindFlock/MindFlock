@@ -269,7 +269,7 @@ export function CleanupView(p: {
             <>
               Clean up{" "}
               <InfoTip label="What counts as safe">
-                A worktree is removed only when no session, route or run uses it, nothing in it is
+                A worktree goes (moved whole to Left over, never deleted) only when no session, route or run uses it, nothing in it is
                 uncommitted, every commit is in the base branch or on a remote (squash merges count), and
                 nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
                 when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
@@ -328,10 +328,10 @@ export function CleanupView(p: {
             onClick={p.onCollect}
           >
             {p.busy === "collect"
-              ? "Removing…"
+              ? "Moving…"
               : s?.safe_count
-                ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")"
-                : "Nothing safe to remove"}
+                ? "Clean now: move " + s.safe_count + " to Left over (" + humanBytes(s.safe_bytes) + ")"
+                : "Nothing can go"}
           </button>
           <button type="button" className="btn btn-secondary" disabled={!!rep?.scanning} onClick={p.onRefresh}>
             {rep?.scanning ? "Checking…" : "Check again"}
@@ -443,7 +443,8 @@ export function CleanupView(p: {
       ))}
       <p className="set-hint">
         Also from a terminal: <code>mindflock clean</code> lists the same, <code>mindflock clean --collect</code>{" "}
-        removes the safe set, <code>mindflock clean --inspect ITEM</code> looks inside a folder that can't be checked.
+        moves the safe set to Left over, <code>mindflock clean --inspect ITEM</code> looks inside a folder that can't be
+        checked, <code>mindflock leftovers</code> lists Left over.
       </p>
     </>
   );
@@ -505,8 +506,8 @@ export function LedgerPanel(p: {
       {l.log.length > 0 && (
         <details className="cleanup-group cleanup-log" id="cleanup-log">
           <summary>
-            Removed lately <span className="cleanup-count">{l.log.length}</span>
-            <span className="cleanup-size">{humanBytes(l.freed_total)} back in all</span>
+            Moved to Left over lately <span className="cleanup-count">{l.log.length}</span>
+            <span className="cleanup-size">{humanBytes(l.freed_total)} in all</span>
           </summary>
           <ul className="cleanup-list">
             {l.log.map((e) => (
@@ -518,10 +519,10 @@ export function LedgerPanel(p: {
         </details>
       )}
       {l.log.length === 0 && l.freed_total === 0 && (
-        <p className="cleanup-ledger-line cleanup-ledger-muted">Nothing removed yet{p.mode === "off" ? "" : "; the log starts with the first pass"}.</p>
+        <p className="cleanup-ledger-line cleanup-ledger-muted">Nothing moved yet{p.mode === "off" ? "" : "; the log starts with the first pass"}.</p>
       )}
       {l.log.length > 0 && (
-        <p className="cleanup-ledger-line cleanup-ledger-muted">Last removal {agoText(l.log[0].at, now)}.</p>
+        <p className="cleanup-ledger-line cleanup-ledger-muted">Last moved {agoText(l.log[0].at, now)}.</p>
       )}
     </section>
   );

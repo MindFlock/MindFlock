@@ -378,9 +378,10 @@ export function readyHead(n: number, bytes: number): string {
   return bytes ? `${what}, ${humanSize(bytes)} in all` : what;
 }
 
-/** The one button for every row: "Remove all that are safe · frees 4.2 GB". */
+/** The one button for every row: "Remove all that are safe · 4.2 GB". Not
+ * "frees": they move to Put away on the same disk. */
 export function removeAllLabel(bytes: number): string {
-  return "Remove all that are safe" + (bytes ? " · frees " + humanSize(bytes) : "");
+  return "Remove all that are safe" + (bytes ? " · " + humanSize(bytes) : "");
 }
 
 /** What a Remove did, in one line. */

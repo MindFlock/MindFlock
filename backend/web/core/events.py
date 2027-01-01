@@ -616,11 +616,11 @@ EVENT_NAMES = (
     # finished workers of lead: a, b.").
     "system.subsessions_closed",
     # The worktree garbage collector found a meaningful amount of leftover
-    # worktrees it could remove safely (core.worktree_gc_driver.maybe_notify,
+    # worktrees that can go safely to Left over (core.worktree_gc_driver.maybe_notify,
     # cleanup.mode "ask"): ONE notice, again only after a collection and a new
     # pile. ``session`` is "", ``new`` the count (data: {"count", "bytes",
-    # "detail"} — ``detail`` is "12 leftover worktrees (31.2 GB) can be removed
-    # safely: … Settings → Disk cleanup.").
+    # "detail"} — ``detail`` is "12 leftovers (31.2 GB) can go safely to
+    # Left over: … Settings → Disk cleanup.").
     "system.cleanup_available",
     # Placement across your devices (core.placement_log, docs/placement.md):
     # one decision was made — a session placed, a move proposed / made /

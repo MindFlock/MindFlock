@@ -3662,7 +3662,7 @@ differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** (under
 **Sleep** *Stops the agent to free memory. Wakes on your next message* ·
 **Close** *Stops it
 and leaves the sidebar. Reopen it from Recently closed* · **Delete…**
-*Deletes its folder and branch, unsaved work too. No way back* (a session
+*Ends it for good. Its folder and unsaved work go to Left over* (a session
 working in place: *Removes it from MindFlock. Its folder and branch stay*).
 **Workers…** says *Helper sessions this one starts, each on its own branch*
 and **Couldn’t do this…** *Puts it on a list of work to try again later*.
@@ -7397,7 +7397,8 @@ why.
   why ("Nothing to lose: every commit is on its branch u/w1 and nothing is
   uncommitted. Reopen brings the folder back.") and **Remove** (the folder
   moves to Put away, below); above them
-  **Remove all that are safe · frees 4.20 GB** (`POST /api/leftovers/remove`,
+  **Remove all that are safe · 4.20 GB** (their size, never "frees": they
+  move to Put away on the same disk; `POST /api/leftovers/remove`,
   owner-only). While the first judgement is made: *Measuring closed
   sessions' folders…*. Then the folders kept for **work nobody saved**
   (`KeptRow`; `kept_work`): "“nl-work” was closed with work nobody saved",
@@ -8536,24 +8537,31 @@ the conversation it had when it closed), **Delete**
 and for a directory a running session shares) and **Forget** (drop the closed
 session from the list; the directory stays, and comes back as an on-disk row).
 
-**Delete unused worktrees** is the page's one bulk action and its only git-gated
-control (`POST /api/workspaces/prune-worktrees`). It removes every worktree no
-session is using and nothing has touched for over a week. What it may take is
+**Put away folders unused for a week** (it was "Delete unused worktrees", then
+"Delete folders unused for a week": untrue, nothing is deleted) is the page's
+one bulk action and its only git-gated control (`POST
+/api/workspaces/prune-worktrees`). It moves every worktree no session is using
+and nothing has touched for over a week whole to Left over › Put away
+(`holding.put`: Put back brings one back, Move to Trash there sends it to the
+Trash). What it may take is
 decided by the server, twice — once to build the list, again immediately before
-each delete — and the rule is structural rather than a matter of naming: the
+each move — and the rule is structural rather than a matter of naming: the
 directory's `.git` has to be a gitdir **file**, which is what `git worktree add`
 writes. A repository, a clone, a `_base_*` mirror, a `pr-*` review clone and any
 folder git did not make all have a `.git` directory (or none) and are excluded by
 that one test; nothing outside MindFlock's own worktrees root is looked at at
 all.
 
-It asks twice when it has to. The first confirmation names every directory it
-will remove, states what can never be removed, and says what a removal costs: a
+It asks twice when it has to. The first confirmation ("Put away *N* unused
+copies of repos (*X*)?", **Put away *N***) names every directory it will
+move, states what can never be taken, and says what it costs: a
 worktree's branch and commits live in the repository it came from and survive, so
-only what was never committed goes with the directory. Anything holding
+only what was never committed moves with the directory. Anything holding
 uncommitted work — or a detached HEAD whose commit no ref contains — is reported
 separately and held back unless a second confirmation says to include it, so
-"remove all unused worktrees" never silently does the destructive half of itself.
+"put away all unused worktrees" never silently does the risky half of itself.
+The toast says "Put away *N* copies of repos in Left over · *X* still on this
+disk until Move to Trash there", never "freed".
 Rows the sweep would take are badged **unused Nd**, and the button carries the
 count, so the number is checkable against what is on screen. When it finds
 nothing it says why: how many are in use, how many were used this week, how many
@@ -11333,7 +11341,7 @@ these used to be silent:
 - **An open verify session whose workspace was cleared.** The record outlives the
   worktree, so "re-check one step" answered *workspace no longer exists* for ever;
   the husk is closed and a fresh session takes its place. (Clearing worktrees is
-  [Recently closed](#recently-closed)'s **Delete unused worktrees**, which is why
+  [Recently closed](#recently-closed)'s **Put away folders unused for a week**, which is why
   a checklist has to survive one.)
 - **A run that never comes back.** The agent's window dying (a usage limit, a
   killed pane) is noticed within a couple of minutes instead of waiting out the
@@ -11732,30 +11740,30 @@ A few screens got quieter:
   moved here from Updates & restart (then Engine & updates).
 - **Disk cleanup** (key `cleanup`, basic since the 2026-12 sweep; `screens/Cleanup.tsx`,
   `lib/cleanup.ts`) is the worktree garbage collector: what agents left
-  behind, how much space it takes, what would be removed and why the rest is
+  behind, how much space it takes, what can go to Left over and why the rest is
   kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). Above the list
   one line (`#cleanup-own`, `ownLine`, from the report's `own`,
-  `core/made_by_us.honest`) says what MindFlock uses now and what it frees by
-  itself, and when: "MindFlock uses 12 GB now. It frees 4.0 GB by itself (3
-  finished folders) by 14:10." — the folders of closed sessions whose wait
+  `core/made_by_us.honest`) says what MindFlock uses now and what it moves to
+  Left over by itself, and when: "MindFlock uses 12 GB now. It moves 4.0 GB to
+  Left over by itself (3 finished folders) by 14:10." — the folders of closed sessions whose wait
   ends and that nothing keeps (no uncommitted or untracked files, no stash),
   plus the safe set at the next pass in Automatic; "Cleanup is off, so
   nothing goes by itself." when it is off. The header line
-  says "MindFlock made *N* of these: *X GB*. *M* can go safely, freeing *Y
-  GB*." (plus how many other worktrees of the same repos are listed, and
+  says "MindFlock made *N* of these: *X GB*. *M* can go safely to Left over
+  (*Y GB*)." (plus how many other worktrees of the same repos are listed, and
   their size, kept out of both numbers, and "Agents left *K* more (*Z*)")
-  with **Clean now: remove *M* safe (*Y GB*)** (`#cleanup-collect`, `POST /api/cleanup/collect`, no confirm —
+  with **Clean now: move *M* to Left over (*Y GB*)** (`#cleanup-collect`, `POST /api/cleanup/collect`, no confirm —
   safe means nothing can be lost: merged or pushed, nothing uncommitted, no
   session/route/run on it, unused long enough) and **Check again**. A scan
   shows the list as soon as the items are classified, with the sizes the
   size cache knows: while the rest is measured the header adds "Measuring
   sizes… *n*/*m*", an unmeasured size reads "…", and so does a fold's
-  "frees" and any total that would need it (never a sum that takes the
+  size and any total that would need it (never a sum that takes the
   unknown ones as zero). Items sit
-  in folds: **Will be removed**, **Kept** (holds work, used recently, already
+  in folds: **Can go to Left over** (the row's badge: **Can go**), **Kept** (holds work, used recently, already
   gone, couldn't check — each with its reasons, e.g. "2 commits in no base
   branch and on no remote; used 3 days ago"), **In use** and **Not
-  MindFlock's (never removed automatically)**, each row with its branch,
+  MindFlock's (never moved by itself)**, each row with its branch,
   size and last use. Every row except one in use or locked has its own
   **Remove**; a safe one goes at once, anything else first shows the app's
   own `InlineConfirm` under the row (never `window.confirm`, which the desktop
@@ -11765,8 +11773,8 @@ A few screens got quieter:
   **Remove anyway** then sends `confirm`; the toast after says it moved
   (1.0: Disk cleanup deletes nothing in place). A folder whose files **can't be
   checked** (its repository, or git's record of it, is gone; state
-  `unchecked`) sits in its own fold, **Can't be checked (never removed
-  automatically)**, with the plain reason and, instead of Remove, **Look
+  `unchecked`) sits in its own fold, **Can't be checked (never moved by
+  itself)**, with the plain reason and, instead of Remove, **Look
   inside** (`GET /api/cleanup/inspect`, on request — the list never walks a
   folder's files): the server's sentences (file and folder counts, size,
   newest change, where its `.git` points and that it is gone, how its files
@@ -11784,18 +11792,18 @@ A few screens got quieter:
   "Moved *name* to Left over › Put away, as it was." The
   header adds "*K* can't be checked (*X*): look inside each to decide." and
   **Remove *M* safe** never includes them. **Clean up** is the mode
-  (`cleanup.mode`): **Automatic**, **Ask me** (the default: one toast and
-  bell entry, `system.cleanup_available`, the first time there is a
-  meaningful amount to reclaim, with **Review** opening this screen) or
-  **Off**; **Unused for *N* days** is `cleanup.after_days` (14). The palette
+  (`cleanup.mode`): **Automatic**, **Ask me** (one toast and
+  bell entry, `system.cleanup_available`, the first time a lot can go to
+  Left over, with **Review** opening this screen) or
+  **Off** (the default: never chosen is Off); **Unused for *N* days** is `cleanup.after_days` (14). The palette
   finds it under "disk space", "cleanup", "old worktrees", "reclaim". The
-  older **Recently closed → Remove unused worktrees** sweep is unchanged.
+  older **Recently closed → Put away folders unused for a week** sweep is unchanged.
   **Agent leftovers** (`LedgerPanel`, `#cleanup-ledger`, above the list;
   the disk ledger, `core/disk_ledger.py`) shows what sessions' agents leave
   behind and what happens to it: a **Clean now** button
   (`#cleanup-clean-now`, the same collection as the pass), the next pass
-  per mode ("Next pass in 3 hours removes 5 leftovers (2.3 GB)." / "Next
-  check in …: … nothing is removed until you press Clean now." / "Background
+  per mode ("Next pass in 3 hours moves 5 leftovers (2.3 GB) to Left over." /
+  "Next check in …: … nothing moves until you press Clean now." / "Background
   cleanup is off…", `#cleanup-next-pass`), what needs a person in red ("2
   need you (1.1 GB): uncommitted or unpushed work, never deleted."), two
   tables — **By kind** (Session worktrees, Agents' worktrees, Claude temp
@@ -11803,9 +11811,10 @@ A few screens got quieter:
   node_modules copies, pytest caches and GitNexus indexes *inside the
   above*) and **By session** (with "Not tied to a session") — each row with
   its count, its size (every file once, hard links included) and "2 go next
-  pass (800 MB) · 1 needs you · 1 in use", and **Removed lately** (the log:
-  name, kind, session, space back, when, by the pass or by you, and the total
-  back). Rows of the list name their kind and session ("Claude temp folder ·
+  pass (800 MB) · 1 needs you · 1 in use", and **Moved to Left over lately** (the log:
+  name, kind, session, size, when, by the pass or by you, and the total; never
+  "space back": the folders are in Put away until Move to Trash and an emptied
+  Trash). Rows of the list name their kind and session ("Claude temp folder ·
   fix-bug · 40 MB"); an agent's leftover that holds work has no **Remove**
   (the server refuses it), one only changed recently asks first and is
   moved to the holding folder (Left over → Put away; Move to Trash from there).
