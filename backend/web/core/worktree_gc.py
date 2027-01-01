@@ -1381,7 +1381,11 @@ def _walk_py(path: str, exclude: Sequence[str], dev: int) -> Optional[dict]:
                     if skip and norm(e.path) in skip:
                         continue
                     own += b
-                    stack.append(e.path)
+                    # A Windows junction reads as a folder, not a link: its
+                    # target is another folder's, never counted here.
+                    isj = getattr(e, "is_junction", None)
+                    if not (isj and isj()):
+                        stack.append(e.path)
                 elif st.st_nlink > 1:
                     links[st.st_ino] = b
                 else:

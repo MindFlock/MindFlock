@@ -384,8 +384,12 @@ def _bin_policy(path: str) -> Tuple[object, object]:
 
 
 def _size_mb(path: str) -> int:
+    from backend.web.core import removals
+
     total = 0
-    for top, _dirs, files in os.walk(path):
+    for top, dirs, files in os.walk(path):
+        # A junction's folder is another's: the Recycle Bin takes the link.
+        dirs[:] = [d for d in dirs if not removals.is_link(os.path.join(top, d))]
         for f in files:
             try:
                 total += os.lstat(os.path.join(top, f)).st_size
@@ -437,8 +441,43 @@ def _move_windows(path: str, shell32=None, policy=None) -> Tuple[str, str]:
     )
     sh = shell32 or ctypes.windll.shell32  # type: ignore[attr-defined]
     rc = sh.SHFileOperationW(ctypes.byref(op))
-    if rc != 0 or op.fAnyOperationsAborted:
-        return "", "Windows didn't move it to the Recycle Bin (code %d)" % rc
+    if rc != 0:
+        return "", K_WIN_NOT % win_rc_words(rc, path)
+    if op.fAnyOperationsAborted:
+        return "", K_WIN_STOPPED
     if os.path.lexists(path):
-        return "", "it is still there"
+        return "", K_WIN_STILL
     return "Recycle Bin", ""
+
+
+K_WIN_NOT = "Windows didn't move it to the Recycle Bin: %s. It stays"
+K_WIN_STOPPED = "Windows stopped before moving it to the Recycle Bin. It stays"
+K_WIN_STILL = (
+    "Windows said it moved it to the Recycle Bin, but the folder is still "
+    "here. It stays"
+)
+#: SHFileOperationW's own answers (its DE_ codes, not Windows errors: the
+#: documentation says so), in words. Any other answer is a Windows error.
+WIN_DE = {
+    0x75: "it was cancelled",
+    0x78: "access is denied, which most often means a program has it or a file in it open",
+    0x79: "a path in it is too deep for the Recycle Bin",
+    0x7C: "Windows can't find it",
+    0x81: "a name in it is too long for the Recycle Bin",
+    0x85: "a file in it is too big for the Recycle Bin",
+    0x10000: "the Recycle Bin couldn't take it",
+}
+
+
+def win_rc_words(rc: int, path: str = "") -> str:
+    """SHFileOperationW's non-zero answer ``rc`` in words: its own DE_
+    codes (:data:`WIN_DE`), else a Windows error read as a rename's
+    (:func:`removals.rename_words`), else the code itself."""
+    from backend.web.core import removals
+
+    if rc in WIN_DE:
+        return WIN_DE[rc]
+    err = OSError(rc, "")
+    err.winerror = rc  # type: ignore[attr-defined]
+    words = removals.rename_words(err, path)
+    return words if words in removals.K_WIN_ALL else "Windows answered code %d" % rc

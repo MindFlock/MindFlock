@@ -95,10 +95,65 @@ NO_PASS = (
 )
 
 
+def is_link(path: str) -> bool:
+    """``path`` is a link: a symlink, or on Windows a junction, which
+    ``os.path.islink`` says is not one. A walk that entered a junction would
+    count, and read, the folder it points to (a whole other drive's folder
+    in a held folder's size)."""
+    if os.path.islink(path):
+        return True
+    isj = getattr(os.path, "isjunction", None)
+    return bool(isj and isj(path))
+
+
+def entry_is_link(e: "os.DirEntry") -> bool:
+    """:func:`is_link` of a directory entry, without another stat."""
+    try:
+        if e.is_symlink():
+            return True
+        isj = getattr(e, "is_junction", None)
+        return bool(isj and isj())
+    except OSError:
+        return True  # unreadable: never entered
+
+
+#: Why a rename failed on Windows, in words (its ``winerror``): what the
+#: system says ("Access is denied") reads as a permission fault, when it
+#: is most often a program that has the folder, or a file in it, open;
+#: Windows moves no folder while one does.
+K_WIN_IN_USE = (
+    "a program has it or a file in it open, and Windows moves no folder while one does"
+)
+K_WIN_DENIED = (
+    "Windows said access is denied, which most often means a program has it or "
+    "a file in it open (an editor, a terminal whose folder it is)"
+)
+K_WIN_LONG = "a path in it is longer than Windows allows (260 characters)"
+K_WIN_ALL = (K_WIN_IN_USE, K_WIN_DENIED, K_WIN_LONG)
+#: ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION; ERROR_ACCESS_DENIED;
+#: ERROR_FILENAME_EXCED_RANGE.
+WIN_IN_USE, WIN_DENIED, WIN_LONG, WIN_NO_PATH = (32, 33), 5, 206, 3
+
+
+def rename_words(exc: OSError, *paths: str) -> str:
+    """Why a rename failed, as a person reads it: Windows' own errors in
+    true words (:data:`K_WIN_IN_USE`, :data:`K_WIN_DENIED`,
+    :data:`K_WIN_LONG`), any other as the system says it."""
+    w = getattr(exc, "winerror", None)
+    if w in WIN_IN_USE:
+        return K_WIN_IN_USE
+    if w == WIN_DENIED:
+        return K_WIN_DENIED
+    if w == WIN_LONG or (w == WIN_NO_PATH and any(len(p) >= 260 for p in paths)):
+        return K_WIN_LONG
+    return exc.strerror or str(exc)
+
+
 def move(src: str, dst: str, why: str) -> str:
     """Move ``src`` to ``dst`` by ONE ``os.rename`` → "" when it moved, else
-    why not (nothing changed then). ``dst`` must not exist; a rename that
-    would cross a volume fails (EXDEV) and nothing is copied instead."""
+    why not (nothing changed then; :func:`rename_words`). ``dst`` must not
+    exist; a rename that would cross a volume fails (EXDEV) and nothing is
+    copied instead."""
     if os.path.lexists(dst):
         err = "%s is there already" % dst
     else:
@@ -106,7 +161,7 @@ def move(src: str, dst: str, why: str) -> str:
             os.rename(src, dst)
             err = ""
         except OSError as exc:
-            err = exc.strerror or str(exc)
+            err = rename_words(exc, src, dst)
     _log("move to " + dst, src, why, err)
     return err
 
@@ -155,6 +210,7 @@ def _shape(path: str):
                     e.st_mtime_ns,
                 )
             )
+        dirs[:] = [x for x in dirs if not is_link(os.path.join(d, x))]
     return tuple(out)
 
 
@@ -258,7 +314,7 @@ def pristine_checkout(path: str, repo: str) -> Optional[Made]:
     for d, dirs, files in os.walk(path):
         if d != path and (".git" in dirs or ".git" in files):
             return None
-        dirs[:] = [x for x in dirs if x != ".git"]
+        dirs[:] = [x for x in dirs if x != ".git" and not is_link(os.path.join(d, x))]
     return proof if proof.holds(path) else None
 
 
