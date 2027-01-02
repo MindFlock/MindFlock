@@ -585,9 +585,11 @@
     // provisioning line select() puts up a second later for that same session,
     // and the phone was left on a blank black terminal with no message at all.
     if (statusFlashTimer) { clearTimeout(statusFlashTimer); statusFlashTimer = null; }
+    // A session the restart stopped says so on every tab, the v1 page's
+    // toast too (it reads msg): swapped before anything shows it.
+    if (msg === ASLEEP_LINE && stoppedAtRestart(current)) msg = RESTART_LINE;
     if (flock.on && flock.state.screen === "session") flockToast(msg);
     if (!msg) { statusEl.classList.add("hidden"); statusEl.textContent = ""; return; }
-    if (msg === ASLEEP_LINE && stoppedAtRestart(current)) msg = RESTART_LINE;
     // The toast lives inside whichever panel is on screen — parked in the
     // terminal wrap it would be display:none along with it under the Diff tab,
     // which is exactly where "pushed" / "merge failed" needs to be readable.
@@ -5128,7 +5130,7 @@
     if (agentAsleep(current)) return;
     awaitingReady = "";
     // Woken while the Reader is open: no socket opens to clear the line.
-    if (!termOnScreen() && statusEl.textContent === ASLEEP_LINE) setStatus("");
+    if (!termOnScreen() && (statusEl.textContent === ASLEEP_LINE || statusEl.textContent === RESTART_LINE)) setStatus("");
     connect();                 // onopen clears the provisioning line
   }
 
@@ -17654,6 +17656,18 @@
     });
     return msg.charAt(0).toUpperCase() + msg.slice(1);
   }
+  // The lowest bar the session toast must not cover: the header, and on the
+  // Diff tab its file bar (or the whole file's bar over it). null: none shown.
+  function flockToastTop() {
+    var ids = view === "diff" ? ["bar", "diff-head", "file-bar"] : ["bar"];
+    var low = null;
+    for (var i = 0; i < ids.length; i++) {
+      var e = document.getElementById(ids[i]);
+      var r = e && e.getBoundingClientRect();
+      if (r && r.height && (low === null || r.bottom > low)) low = r.bottom;
+    }
+    return low === null ? null : Math.round(low - appEl.getBoundingClientRect().top + 8);
+  }
   function flockToast(msg) {
     var el = flockEls.toast;
     if (!el) return;
@@ -17664,9 +17678,16 @@
     var fail = FLOCK_FAIL.test(msg) && msg !== UNREACHABLE;
     el.textContent = flockPlainStatus(msg);
     el.classList.toggle("fl-toast-fail", fail);
-    // Just under the header, whatever its height (one row in landscape).
-    var bar = document.getElementById("bar");
-    if (bar) el.style.top = Math.round(bar.getBoundingClientRect().bottom - appEl.getBoundingClientRect().top + 8) + "px";
+    // Just under the header, whatever its height (one row in landscape), and
+    // on the Diff tab under its file bar too: over it, the line hid the name
+    // of the file shown between the arrows (L8). Placed again a frame later:
+    // switching to Diff shows the panel in the same turn.
+    var place = function () {
+      var t = flockToastTop();
+      if (t !== null) el.style.top = t + "px";
+    };
+    place();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(place);
     el.classList.remove("hidden");
     el.setAttribute("role", fail ? "alert" : "status");
   }
@@ -19826,6 +19847,9 @@
           },
           toast: function (msg) { flockNote(msg); },
           status: function (msg) { flockToast(msg); },
+          // The card came, went or changed above the terminal: its rows
+          // follow (xterm kept 30 rows in a 17-row box for seconds).
+          layout: function () { fitSoon(); },
         });
       }
       // The iPhone app's bridge and the install basics (mobile-bridge.js,

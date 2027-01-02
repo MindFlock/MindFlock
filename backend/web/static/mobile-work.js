@@ -664,9 +664,11 @@ var MindFlockWork = (function () {
     if (!S.els) return;
     var box = S.els.box;
     if (!S.title) {
+      var was = box.hidden;
       box.hidden = true;
       var a = document.getElementById("app");
       if (a) a.classList.remove("wk-card-on");
+      if (!was) laidOut();
       return;
     }
     paintHead();
@@ -695,6 +697,12 @@ var MindFlockWork = (function () {
     var app = document.getElementById("app");
     if (app) app.classList.toggle("wk-card-on", !!cards.length);
     if (line && line.current >= 0) scrollToCurrent(line);
+    laidOut();
+  }
+  // The card sits above the terminal: drawn anew, it may take or give back
+  // rows, and the terminal is fitted again (mobile.js fitSoon).
+  function laidOut() {
+    if (S.hooks && typeof S.hooks.layout === "function") S.hooks.layout();
   }
 
   function paintHead() {
