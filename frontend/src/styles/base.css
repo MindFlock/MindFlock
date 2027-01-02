@@ -285,3 +285,16 @@ html.reduce-motion *::after {
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
+
+/* A touch screen has no keyboard to press (the newcomer walk on the phone,
+   P5): no key hint anywhere (menus, buttons, tooltips, dialogs), except on
+   the two screens that are about the keyboard itself. */
+@media (pointer: coarse) {
+  kbd {
+    display: none !important;
+  }
+  .kb-combos kbd,
+  .shortcuts-card kbd {
+    display: revert !important;
+  }
+}

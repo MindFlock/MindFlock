@@ -35,7 +35,7 @@
 import type { Instance } from "../api/types";
 import { STATE_WORD, type StateIconName } from "../icons/names";
 import { haltedWhy } from "./flights";
-import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, HELD_WORKER_LABEL, READY_TO_CHECK_HINT, SIGN_IN_LABEL, readyToCheckOf, type SessionState } from "./sessionState";
+import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, HELD_WORKER_LABEL, READY_TO_CHECK_HINT, RESTART_STOPPED_LABEL, RESTART_STOPPED_LINE, SIGN_IN_LABEL, readyToCheckOf, type SessionState } from "./sessionState";
 import { agentName } from "./agentNames";
 import { shipOutcomeOf } from "./shipOutcome";
 import { workSays, type WorkSays } from "./workOpen";
@@ -208,8 +208,13 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   // Its work is not done (lib/workOpen workSays, the one rule): asleep, the
   // line still says what the work waits for.
   const work = workSays(inst);
+  // Found down when MindFlock started (reason "shutdown"): it freed
+  // nothing, so it says it stopped, not that it sleeps (word d).
+  const restart = !!inst.sleeping && inst.sleeping.reason === "shutdown";
   if (inst.sleeping && work && work.state !== "landed" && work.line)
-    return make(workIcon(work), work.line + ". Asleep, wakes on your next message", { word: workWord(work), tip: ss.hint || "", body: "asleep" });
+    return make(workIcon(work), work.line + (restart ? ". Stopped at restart, wakes on your next message" : ". Asleep, wakes on your next message"), { word: workWord(work), tip: ss.hint || "", body: "asleep" });
+  if (restart)
+    return make("st-waiting", RESTART_STOPPED_LINE, { word: RESTART_STOPPED_LABEL, tip: ss.hint || "", body: "asleep" });
   if (inst.sleeping)
     return make("st-waiting", "Asleep. Wakes on your next message", { word: "Asleep", tip: ss.hint || "", body: "asleep" });
 

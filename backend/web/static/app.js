@@ -29664,23 +29664,28 @@ function cantConfirmState(why) {
 	};
 }
 var SLEEPING_LABEL = "Asleep";
+var RESTART_STOPPED_LABEL = "Stopped at restart";
+var RESTART_STOPPED_LINE = "Stopped when MindFlock restarted · wakes on your next message";
+function isSleepLabel(label) {
+	return label === SLEEPING_LABEL || label === RESTART_STOPPED_LABEL;
+}
 function sleepingState(info, now) {
 	const since = Number(info.since) || 0;
 	const freed = Number(info.freed_mb) || 0;
-	let hint = "Asleep";
-	if (since > 0) hint += " since " + fmtClock$1(since) + " (" + spanWord(now / 1e3 - since) + ")";
+	const when = since > 0 ? " " + fmtClock$1(since) + " (" + spanWord(now / 1e3 - since) + ")" : "";
 	if (info.reason === "shutdown") {
-		hint += " — the computer was turned off or restarted";
-		if (info.mid_turn) hint += " in the middle of its work; when it wakes it is asked to continue where it left off";
+		let said = "Stopped when MindFlock restarted" + (when ? " (at" + when + ")" : "");
+		if (info.mid_turn) said += ", in the middle of its work; when it wakes it is asked to continue where it left off";
 		return {
 			state: "idle",
-			label: SLEEPING_LABEL,
+			label: RESTART_STOPPED_LABEL,
 			tone: "muted",
 			inBell: false,
 			restartable: false,
-			hint: hint + ". Your next message wakes it, resuming the conversation."
+			hint: said + " · wakes on your next message, resuming the conversation."
 		};
 	}
+	let hint = "Asleep" + (when ? " since" + when : "");
 	hint += info.reason === "memory" ? " — memory was low" : info.reason === "manual" ? "" : " — it was idle";
 	if (freed > 0) hint += "; freed ~" + (freed >= 1024 ? (freed / 1024).toFixed(1) + " GB" : freed + " MB");
 	hint += ". Your next message wakes it, resuming the conversation.";
@@ -34149,7 +34154,7 @@ var STATE_CLS = {
 function stateChip(ss) {
 	let cls = STATE_CLS[ss.state];
 	if (ss.label === "Paused") cls = "s-paused";
-	else if (ss.label === SLEEPING_LABEL) cls = "s-sleeping";
+	else if (isSleepLabel(ss.label)) cls = "s-sleeping";
 	else if (ss.label === "Missing") cls = "s-missing";
 	if (ss.reason === "flight_you" || ss.reason === "flight_paused" || isPausedRouteChip(ss)) cls += " chip-flight";
 	if (ss.end) cls += " chip-end-" + ss.end;
@@ -59902,7 +59907,7 @@ function railClassOf(inst, needsKind) {
 	const ss = deriveSessionState(inst);
 	if (ss.inBell) return CLASS_NEEDS_YOU;
 	if (ss.readyToCheck || ss.label === VERIFYING_LABEL || ss.label === VERIFIED_LABEL) return CLASS_DONE;
-	if (ss.state === "offline" || ss.label === SLEEPING_LABEL || inst.status === "paused") return CLASS_RESTING;
+	if (ss.state === "offline" || isSleepLabel(ss.label) || inst.status === "paused") return CLASS_RESTING;
 	if (ss.state === "working" || ss.state === "starting" || ss.state === "limit") return CLASS_WORKING;
 	if (inst.check?.state === "running") return CLASS_DONE;
 	return CLASS_IDLE;
@@ -95245,8 +95250,14 @@ function tileStatus(inst, ss, opts = {}) {
 		body: "asleep"
 	});
 	const work = workSays(inst);
-	if (inst.sleeping && work && work.state !== "landed" && work.line) return make(workIcon$1(work), work.line + ". Asleep, wakes on your next message", {
+	const restart = !!inst.sleeping && inst.sleeping.reason === "shutdown";
+	if (inst.sleeping && work && work.state !== "landed" && work.line) return make(workIcon$1(work), work.line + (restart ? ". Stopped at restart, wakes on your next message" : ". Asleep, wakes on your next message"), {
 		word: workWord(work),
+		tip: ss.hint || "",
+		body: "asleep"
+	});
+	if (restart) return make("st-waiting", RESTART_STOPPED_LINE, {
+		word: RESTART_STOPPED_LABEL,
 		tip: ss.hint || "",
 		body: "asleep"
 	});
@@ -136878,6 +136889,62 @@ function ConnBanner() {
 	});
 }
 //#endregion
+//#region src/lib/touch.ts
+function isTouch() {
+	try {
+		return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+	} catch {
+		return false;
+	}
+}
+function withoutKeys(text, touch = isTouch()) {
+	return touch ? text.replace(/ \((?:Alt|Ctrl|Cmd|Shift|Option|⌘|⌥)\+[^)]*\)/g, "") : text;
+}
+//#endregion
+//#region src/components/banners/PhonePageLine.tsx
+var PHONE_LINE_KEY = "mf_phone_line_off";
+var PHONE_LINE_WORDS = "This is the desktop page.";
+var PHONE_LINE_LINK = "Open the phone page";
+function showsPhoneLine(narrow, coarse, dismissed) {
+	return narrow && coarse && !dismissed;
+}
+function dismissedBefore() {
+	try {
+		return localStorage.getItem(PHONE_LINE_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function PhonePageLine() {
+	const narrow = useUi((s) => s.narrow);
+	const [off, setOff] = (0, import_react.useState)(dismissedBefore);
+	if (!showsPhoneLine(narrow, isTouch(), off)) return null;
+	const dismiss = () => {
+		try {
+			localStorage.setItem(PHONE_LINE_KEY, "1");
+		} catch {}
+		setOff(true);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "phone-page-line",
+		role: "note",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+			PHONE_LINE_WORDS,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+				href: "/m",
+				children: PHONE_LINE_LINK
+			})
+		] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			variant: "quiet",
+			size: "sm",
+			icon: "x",
+			"aria-label": "Dismiss",
+			onClick: dismiss
+		})]
+	});
+}
+//#endregion
 //#region src/components/MemoryNotice.tsx
 var RANK = {
 	ok: 0,
@@ -144997,7 +145064,7 @@ function RailEmpty({ closed }) {
 	if (!rows.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "rail-empty",
 		id: "rail-empty",
-		children: RAIL_EMPTY_TEXT
+		children: withoutKeys(RAIL_EMPTY_TEXT)
 	});
 	const w = railEmptyClosedWords(rows.length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -145013,7 +145080,7 @@ function RailEmpty({ closed }) {
 				children: w.open
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
-			w.tail
+			withoutKeys(w.tail)
 		]
 	});
 }
@@ -157168,7 +157235,7 @@ function PaneStatusBody({ title, status, hidden }) {
 		role: "status",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
 			icon: review ? "st-review" : "st-waiting",
-			title: review ? "Ready to review" : "Asleep",
+			title: review ? "Ready to review" : status.sentence === RESTART_STOPPED_LINE ? RESTART_STOPPED_LABEL : "Asleep",
 			action: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tile-wake",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WakeBox, { title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -170993,6 +171060,27 @@ function rowSortValue(e, key, alias = "") {
 	if (closed != null) return closed / 1e3;
 	return e.last_used ?? null;
 }
+function nothingToReopen(e) {
+	return e.source === "closed" && e.reopenable === false;
+}
+var NOTHING_TO_REOPEN = "Nothing left to reopen";
+function withReopenInfo(rows, closed) {
+	if (!Array.isArray(closed) || !closed.length) return rows;
+	const by = /* @__PURE__ */ new Map();
+	for (const c of closed) if (c && typeof c === "object" && c.id != null) by.set(String(c.id), c);
+	return rows.map((r) => {
+		const c = r.source === "closed" && r.reopenable === void 0 ? by.get(String(r.id)) : void 0;
+		if (!c || typeof c.reopenable !== "boolean") return r;
+		return {
+			...r,
+			reopenable: c.reopenable,
+			reopen_reason: typeof c.reopen_reason === "string" ? c.reopen_reason : ""
+		};
+	});
+}
+function nothingToReopenTitle(e) {
+	return e.reopen_reason ? NOTHING_TO_REOPEN + ": " + e.reopen_reason : NOTHING_TO_REOPEN;
+}
 function rowSearchFields(e, alias = "") {
 	return [
 		alias,
@@ -171243,7 +171331,14 @@ function RecentDialog() {
 			setAsk(null);
 		}
 	}, [open, setAsk]);
-	const all = data?.rows || [];
+	const { data: closedList } = useQuery({
+		queryKey: ["recently-closed"],
+		queryFn: () => api("/api/recently-closed"),
+		staleTime: 3e4,
+		retry: false,
+		enabled: open
+	});
+	const all = (0, import_react.useMemo)(() => withReopenInfo(data?.rows || [], closedList), [data, closedList]);
 	const aliasOf = (0, import_react.useCallback)((e) => e.title && aliases[e.title] || "", [aliases]);
 	const sorted = (0, import_react.useMemo)(() => sortRows(all, (e) => rowSortValue(e, sort.pref.key, aliasOf(e)), sort.pref.dir), [
 		all,
@@ -171270,6 +171365,16 @@ function RecentDialog() {
 	const label = (e) => entryLabel(e, aliasOf(e));
 	const hidden = data?.hidden;
 	const hiddenNote = notListedText(hidden?.active || 0, hidden?.protected || 0, hidden?.protected_bytes ? humanSize$1(hidden.protected_bytes) : "");
+	const forgetRow = async (e) => {
+		try {
+			await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
+		} catch (err) {
+			errorPop("Forget failed", err.message);
+			return;
+		}
+		load();
+		refreshRecentlyClosed();
+	};
 	const removeOne = (e) => e.source === "closed" ? api(`/api/kept-work/${encodeURIComponent(e.id)}/put-away`, { json: {} }) : api("/api/workspaces/delete", { json: { path: e.path } });
 	const runBulk = async (targets, verb, act) => {
 		if (!targets.length) return;
@@ -171304,7 +171409,7 @@ function RecentDialog() {
 			run: () => runBulk(targets, "Put away", removeOne)
 		});
 	};
-	const reopenable = picked.filter((e) => e.source === "closed" && e.exists && !isPeerShareRow(e));
+	const reopenable = picked.filter((e) => e.source === "closed" && e.exists && !isPeerShareRow(e) && !nothingToReopen(e));
 	const reopenSelected = () => {
 		if (!reopenable.length) return;
 		const ents = reopenable.map((e) => ({
@@ -171437,7 +171542,18 @@ function RecentDialog() {
 							onClick: () => openSettings(PEER_SCREEN),
 							children: "Reopen from People"
 						}),
-						e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						nothingToReopen(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "recent-nothing muted",
+							title: nothingToReopenTitle(e),
+							children: NOTHING_TO_REOPEN
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-primary btn-sm recent-forget",
+							disabled: busy,
+							title: "Drop this closed session from the list",
+							onClick: () => void forgetRow(e),
+							children: "Remove from the list"
+						})] }),
+						e.source === "closed" && !isPeerShareRow(e) && !nothingToReopen(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-primary btn-sm recent-reopen",
 							disabled: busy,
 							"aria-disabled": gone || void 0,
@@ -171486,20 +171602,11 @@ function RecentDialog() {
 							},
 							children: "Put away"
 						}),
-						e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						e.source === "closed" && !nothingToReopen(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm recent-forget",
 							disabled: busy,
 							title: "Drop this closed session from the list (its directory stays on disk)",
-							onClick: async () => {
-								try {
-									await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
-								} catch (err) {
-									errorPop("Forget failed", err.message);
-									return;
-								}
-								load();
-								refreshRecentlyClosed();
-							},
+							onClick: () => void forgetRow(e),
 							children: "Remove from the list"
 						})
 					]
@@ -175336,6 +175443,7 @@ function folderErrorText(msg, from) {
 }
 //#endregion
 //#region src/components/dialogs/newSession/FolderBrowser.tsx
+var TOUCH_HINT = "Tap a folder to select it, › to open it";
 function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, fallback = false, onListing }) {
 	const [data, setData] = (0, import_react.useState)(null);
 	const [error, setError] = (0, import_react.useState)("");
@@ -175506,44 +175614,58 @@ function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, f
 							})]
 						});
 					})(),
-					(data?.entries || []).map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "rb-item" + (e.is_git ? " is-git" : "") + (selected === e.path ? " rb-sel" : ""),
-						"aria-pressed": selected === e.path,
-						title: e.path,
-						"data-path": e.path,
-						onClick: () => onSelect(e.path),
-						onDoubleClick: () => {
-							onSelect(e.path);
-							load(e.path);
-						},
-						onKeyDown: (ev) => {
-							if (ev.key === "ArrowRight") {
-								ev.preventDefault();
+					(data?.entries || []).map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rb-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rb-item" + (e.is_git ? " is-git" : "") + (selected === e.path ? " rb-sel" : ""),
+							"aria-pressed": selected === e.path,
+							title: e.path,
+							"data-path": e.path,
+							onClick: () => onSelect(e.path),
+							onDoubleClick: () => {
 								onSelect(e.path);
-								keyLoad(e.path);
-							} else if (ev.key === "ArrowLeft" && data?.parent) {
-								ev.preventDefault();
-								keyLoad(data.parent);
+								load(e.path);
+							},
+							onKeyDown: (ev) => {
+								if (ev.key === "ArrowRight") {
+									ev.preventDefault();
+									onSelect(e.path);
+									keyLoad(e.path);
+								} else if (ev.key === "ArrowLeft" && data?.parent) {
+									ev.preventDefault();
+									keyLoad(data.parent);
+								}
+							},
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rb-name",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: e.is_git ? "branch" : "folder",
+										size: 14
+									}),
+									" ",
+									e.name
+								]
+							})
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							variant: "quiet",
+							size: "sm",
+							icon: "chev-r",
+							className: "rb-open",
+							"aria-label": "Open " + e.name,
+							title: "Open " + e.name,
+							onClick: () => {
+								onSelect(e.path);
+								load(e.path);
 							}
-						},
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "rb-name",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-									name: e.is_git ? "branch" : "folder",
-									size: 14
-								}),
-								" ",
-								e.name
-							]
-						})
+						})]
 					}, e.path))
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "rb-hint",
-				children: "Click selects · double-click or → opens · ← up · Esc cancels"
+				children: isTouch() ? TOUCH_HINT : "Click selects · double-click or → opens · ← up · Esc cancels"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				id: "rb-error",
@@ -186936,6 +187058,7 @@ function App() {
 			welcome: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeTour, {})
 		} }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhonePageLine, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LowerBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sidebar, { onOpenChat: () => toggleSpecial("chat") }),

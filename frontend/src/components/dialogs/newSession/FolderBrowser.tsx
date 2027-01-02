@@ -4,6 +4,11 @@ import { focusRowIndex, leafName } from "../newSession";
 import { seedChain } from "../../../lib/folderPicker";
 import { folderErrorText } from "./folderErrors";
 import { Icon } from "../../../icons";
+import { Button } from "../../ui/Button";
+import { isTouch } from "../../../lib/touch";
+
+/** The hint on a touch screen: a tap selects, › opens (P3). */
+export const TOUCH_HINT = "Tap a folder to select it, › to open it";
 
 /** Folder browser popover (port of loadBrowse, section 16), on Finder's rules:
  * a single click SELECTS a row and a double click opens it. It used to be the
@@ -284,8 +289,10 @@ export function FolderBrowser({
           // Selecting is idempotent, which is what makes the double click safe —
           // its first click writes the same path the second one would, so there
           // is no second visible effect to notice.
+          // A tap only selects (a double tap is no gesture on a phone): the
+          // › beside each row opens it (the newcomer walk, P3).
+          <div key={e.path} className="rb-row">
           <button
-            key={e.path}
             type="button"
             className={
               "rb-item" + (e.is_git ? " is-git" : "") + (selected === e.path ? " rb-sel" : "")
@@ -316,6 +323,19 @@ export function FolderBrowser({
               <Icon name={e.is_git ? "branch" : "folder"} size={14} /> {e.name}
             </span>
           </button>
+          <Button
+            variant="quiet"
+            size="sm"
+            icon="chev-r"
+            className="rb-open"
+            aria-label={"Open " + e.name}
+            title={"Open " + e.name}
+            onClick={() => {
+              onSelect(e.path);
+              load(e.path);
+            }}
+          />
+          </div>
         ))}
       </div>
       {/* "cancels", not "closes": Esc puts the folder the field started with
@@ -323,7 +343,7 @@ export function FolderBrowser({
           wrong tree cost anything. The Browse button's tooltip spells the pair
           out; this line has to stay one line, since #repo-browser pays for its
           height out of the list. */}
-      <p className="rb-hint">Click selects · double-click or → opens · ← up · Esc cancels</p>
+      <p className="rb-hint">{isTouch() ? TOUCH_HINT : "Click selects · double-click or → opens · ← up · Esc cancels"}</p>
       <p id="rb-error" className="error">{error}</p>
     </div>
   );

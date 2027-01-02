@@ -45,7 +45,7 @@
  * person's own act. */
 
 import type { Instance } from "../api/types";
-import { deriveSessionState, SLEEPING_LABEL, VERIFIED_LABEL, VERIFYING_LABEL } from "./sessionState";
+import { deriveSessionState, isSleepLabel, VERIFIED_LABEL, VERIFYING_LABEL } from "./sessionState";
 import type { NeedsYouKind } from "./needsYou";
 
 export type RailSortMode = "manual" | "needs_you";
@@ -91,7 +91,7 @@ export function railClassOf(inst: Partial<Instance>, needsKind?: NeedsYouKind | 
   if (ss.inBell) return CLASS_NEEDS_YOU;
   // Ready to check sorts with the finished work, never into the "+N quiet" fold.
   if (ss.readyToCheck || ss.label === VERIFYING_LABEL || ss.label === VERIFIED_LABEL) return CLASS_DONE;
-  if (ss.state === "offline" || ss.label === SLEEPING_LABEL || inst.status === "paused") return CLASS_RESTING;
+  if (ss.state === "offline" || isSleepLabel(ss.label) || inst.status === "paused") return CLASS_RESTING;
   if (ss.state === "working" || ss.state === "starting" || ss.state === "limit") return CLASS_WORKING;
   if (inst.check?.state === "running") return CLASS_DONE;
   return CLASS_IDLE;

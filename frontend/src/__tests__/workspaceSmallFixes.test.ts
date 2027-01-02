@@ -31,7 +31,8 @@ describe("the empty rail", () => {
     expect(at).toBeGreaterThan(0);
     const block = RAIL_EMPTY_SRC.slice(at, RAIL_EMPTY_SRC.indexOf(");", at));
     expect(block).toContain('<p className="rail-empty" id="rail-empty">');
-    expect(block).toContain("{RAIL_EMPTY_TEXT}");
+    // On a touch screen the (Alt+N) is left out (P5): lib/touch withoutKeys.
+    expect(block).toContain("{withoutKeys(RAIL_EMPTY_TEXT)}");
     expect(block).not.toContain("<button");
     expect(rule(SIDEBAR_CSS, "#sidebar .rail-empty")).toContain("color: var(--muted)");
   });

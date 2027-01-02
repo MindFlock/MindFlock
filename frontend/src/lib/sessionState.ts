@@ -623,19 +623,29 @@ function cantConfirmState(why: string): SessionState {
 
 /** The rail's word for a sleeping session. */
 export const SLEEPING_LABEL = "Asleep" /*w:state.asleep*/;
+/** A session found down when MindFlock started (reason "shutdown"): it gave
+ * no memory back, so it does not say Asleep, which is kept for a session put
+ * to sleep for room (leftovers-simple's disk walk, word d). */
+export const RESTART_STOPPED_LABEL = "Stopped at restart";
+export const RESTART_STOPPED_LINE = "Stopped when MindFlock restarted · wakes on your next message";
+/** Either resting label: asleep, or stopped at a restart. */
+export function isSleepLabel(label: string): boolean {
+  return label === SLEEPING_LABEL || label === RESTART_STOPPED_LABEL;
+}
 
 function sleepingState(info: NonNullable<Instance["sleeping"]>, now: number): SessionState {
   const since = Number(info.since) || 0;
   const freed = Number(info.freed_mb) || 0;
-  let hint = "Asleep";
-  if (since > 0) hint += " since " + fmtClock(since) + " (" + spanWord(now / 1000 - since) + ")";
+  const when = since > 0 ? " " + fmtClock(since) + " (" + spanWord(now / 1000 - since) + ")" : "";
   if (info.reason === "shutdown") {
     // Found down at server start, no crash in sight (backend core/revive
-    // hold_on_boot): the computer was off. Only a person wakes it.
-    hint += " — the computer was turned off or restarted";
-    if (info.mid_turn) hint += " in the middle of its work; when it wakes it is asked to continue where it left off";
-    return { state: "idle", label: SLEEPING_LABEL, tone: "muted", inBell: false, restartable: false, hint: hint + ". Your next message wakes it, resuming the conversation." };
+    // hold_on_boot): the computer or MindFlock restarted. It freed nothing,
+    // so it is not "Asleep". Only a person wakes it.
+    let said = "Stopped when MindFlock restarted" + (when ? " (at" + when + ")" : "");
+    if (info.mid_turn) said += ", in the middle of its work; when it wakes it is asked to continue where it left off";
+    return { state: "idle", label: RESTART_STOPPED_LABEL, tone: "muted", inBell: false, restartable: false, hint: said + " · wakes on your next message, resuming the conversation." };
   }
+  let hint = "Asleep" + (when ? " since" + when : "");
   hint += info.reason === "memory" ? " — memory was low" : info.reason === "manual" ? "" : " — it was idle";
   if (freed > 0) hint += "; freed ~" + (freed >= 1024 ? (freed / 1024).toFixed(1) + " GB" : freed + " MB");
   hint += ". Your next message wakes it, resuming the conversation.";

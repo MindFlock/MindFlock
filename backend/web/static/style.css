@@ -15112,6 +15112,27 @@ body:has(#topbar):has(.mf-lower-bar) {
 .lb-seg {
   flex: none;
 }
+.phone-page-line {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: var(--upper-bar-h);
+  padding: 0 var(--s2) 0 var(--s3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  color: var(--text);
+}
+.phone-page-line a {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  text-decoration: underline;
+}
 :root {
   --bottom-bar-own-h: 30px;
 }
@@ -26552,6 +26573,15 @@ html.reduce-motion *::after {
   transition-duration: 0.01ms !important;
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
+}
+@media (pointer: coarse) {
+  kbd {
+    display: none !important;
+  }
+  .kb-combos kbd,
+  .shortcuts-card kbd {
+    display: revert !important;
+  }
 }
 }
 @layer components{
@@ -39322,6 +39352,18 @@ button.ct-chip:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.rb-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rb-row > .rb-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rb-open {
+  flex: none;
 }
 .rb-item {
   display: flex;

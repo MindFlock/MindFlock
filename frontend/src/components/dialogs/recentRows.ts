@@ -42,6 +42,12 @@ export interface RecentRow {
   last_used?: number | null;
   size_bytes?: number | null;
   active_session?: string | null;
+  /** False when nothing is left to reopen (its folder and branch are both
+   * gone for sure; GET /api/recently-closed's field, joined by id). Missing
+   * means it may reopen. */
+  reopenable?: boolean;
+  /** Why it cannot reopen ("its folder and its branch are gone"), else "". */
+  reopen_reason?: string;
   /** A deleted session's row (its folder went to Left over; Reopen brings
    * it all back from there). */
   wiped?: boolean;
@@ -150,6 +156,31 @@ export function rowSortValue(
   const closed = e.source === "closed" ? closedMs(e) : null;
   if (closed != null) return closed / 1000;
   return e.last_used ?? null;
+}
+
+/** Nothing left to reopen: the server said so (a missing field reopens). */
+export function nothingToReopen(e: Pick<RecentRow, "source" | "reopenable">): boolean {
+  return e.source === "closed" && e.reopenable === false;
+}
+export const NOTHING_TO_REOPEN = "Nothing left to reopen";
+
+/** The list's rows with GET /api/recently-closed's `reopenable` and
+ * `reopen_reason` joined on by id (the two fields live on that list, not on
+ * /api/recent's). A row that already has them keeps its own. */
+export function withReopenInfo(rows: RecentRow[], closed: unknown): RecentRow[] {
+  if (!Array.isArray(closed) || !closed.length) return rows;
+  const by = new Map<string, { reopenable?: unknown; reopen_reason?: unknown }>();
+  for (const c of closed) if (c && typeof c === "object" && (c as { id?: unknown }).id != null) by.set(String((c as { id: unknown }).id), c as never);
+  return rows.map((r) => {
+    const c = r.source === "closed" && r.reopenable === undefined ? by.get(String(r.id)) : undefined;
+    if (!c || typeof c.reopenable !== "boolean") return r;
+    return { ...r, reopenable: c.reopenable, reopen_reason: typeof c.reopen_reason === "string" ? c.reopen_reason : "" };
+  });
+}
+
+/** The hover words of a row with nothing to reopen. */
+export function nothingToReopenTitle(e: Pick<RecentRow, "reopen_reason">): string {
+  return e.reopen_reason ? NOTHING_TO_REOPEN + ": " + e.reopen_reason : NOTHING_TO_REOPEN;
 }
 
 /** Everything the row SHOWS, badges included: "gone", "in-place" and "unused"

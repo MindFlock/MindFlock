@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClosedReason } from "../../api/types";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { refreshInstances, refreshRecentlyClosed } from "../../state/queries";
 import { useUi } from "../../state/store";
@@ -57,6 +58,10 @@ import {
   closedRisks,
   deletedBadge,
   putAwayBadge,
+  nothingToReopen,
+  nothingToReopenTitle,
+  NOTHING_TO_REOPEN,
+  withReopenInfo,
   putAwayTitle,
   reopenOffTitle,
   refreshNote,
@@ -269,7 +274,16 @@ export function RecentDialog() {
     }
   }, [open, setAsk]);
 
-  const all = data?.rows || [];
+  // Whether a closed row can reopen at all lives on GET /api/recently-closed
+  // (the sidebar's query, same key): joined on here by id (word b).
+  const { data: closedList } = useQuery({
+    queryKey: ["recently-closed"],
+    queryFn: () => api<unknown[]>("/api/recently-closed"),
+    staleTime: 30_000,
+    retry: false,
+    enabled: open,
+  });
+  const all = useMemo(() => withReopenInfo(data?.rows || [], closedList), [data, closedList]);
   const aliasOf = useCallback(
     (e: RecentRow) => (e.title && aliases[e.title]) || "",
     [aliases]
@@ -315,6 +329,18 @@ export function RecentDialog() {
    * the person's Put away (core.kept_work.put_away): its row STAYS, and
    * Reopen brings the folder back (the cleanup story: Put away is never a
    * delete). A folder no closed session names goes through the disk door. */
+  /** Take one closed session off this list (its directory, if any, stays). */
+  const forgetRow = async (e: RecentRow) => {
+    try {
+      await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
+    } catch (err) {
+      errorPop("Forget failed", (err as Error).message);
+      return;
+    }
+    load();
+    refreshRecentlyClosed();
+  };
+
   const removeOne = (e: RecentRow) =>
     e.source === "closed"
       ? api(`/api/kept-work/${encodeURIComponent(e.id)}/put-away`, { json: {} })
@@ -383,7 +409,7 @@ export function RecentDialog() {
 
   // The ticked rows a Reopen can bring back: closed sessions whose folder is
   // there (a shared folder reopens from People).
-  const reopenable = picked.filter((e) => e.source === "closed" && e.exists && !isPeerShareRow(e));
+  const reopenable = picked.filter((e) => e.source === "closed" && e.exists && !isPeerShareRow(e) && !nothingToReopen(e));
   /** Reopen the ticked ones in one go (walk F21): the list goes and their
    * rows show at the click, as one row's Reopen does. */
   const reopenSelected = () => {
@@ -544,7 +570,24 @@ export function RecentDialog() {
               Reopen from People
             </button>
           )}
-          {e.source === "closed" && !isPeerShareRow(e) && (
+          {/* Its folder and branch are both gone: nothing to reopen, and
+              taking it off the list is the one thing left (word b). */}
+          {nothingToReopen(e) && (
+            <>
+              <span className="recent-nothing muted" title={nothingToReopenTitle(e)}>
+                {NOTHING_TO_REOPEN}
+              </span>
+              <button
+                className="btn btn-primary btn-sm recent-forget"
+                disabled={busy}
+                title="Drop this closed session from the list"
+                onClick={() => void forgetRow(e)}
+              >
+                Remove from the list
+              </button>
+            </>
+          )}
+          {e.source === "closed" && !isPeerShareRow(e) && !nothingToReopen(e) && (
             <button
               className="btn btn-primary btn-sm recent-reopen"
               // aria-disabled, not disabled, while its folder is away: the
@@ -616,24 +659,12 @@ export function RecentDialog() {
               Put away
             </button>
           )}
-          {e.source === "closed" && (
+          {e.source === "closed" && !nothingToReopen(e) && (
             <button
               className="btn btn-ghost btn-sm recent-forget"
               disabled={busy}
               title="Drop this closed session from the list (its directory stays on disk)"
-              onClick={async () => {
-                try {
-                  await api(
-                    `/api/recently-closed/${encodeURIComponent(e.id)}/forget`,
-                    { json: { wipe: false } }
-                  );
-                } catch (err) {
-                  errorPop("Forget failed", (err as Error).message);
-                  return;
-                }
-                load();
-                refreshRecentlyClosed();
-              }}
+              onClick={() => void forgetRow(e)}
             >
               Remove from the list
             </button>
