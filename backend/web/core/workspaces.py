@@ -490,9 +490,12 @@ def _prune_empty_worktree_dirs() -> int:
 
 def _fill_sizes(rows: list) -> None:
     """Fill ``size_bytes`` on each row — one ``du`` per row, run concurrently
-    because a single huge tree otherwise owns the whole wall clock."""
+    because a single huge tree otherwise owns the whole wall clock. The home
+    folder (or one above it) is never measured: its size stays unknown."""
     srv = _server()
-    rows = [r for r in rows if r.get("path")]
+    rows = [
+        r for r in rows if r.get("path") and not gitutil.is_home_or_parent(r["path"])
+    ]
     if not rows:
         return
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -750,7 +753,17 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
             and lu < cutoff
         )
     if sizes:
-        _fill_sizes([r for r in rows if r.get("exists")] + hidden_protected)
+        # An in-place session ran in the user's own folder, which MindFlock
+        # neither manages nor deletes: not measured. One in a directory under
+        # our roots (it has a ``kind``) still is.
+        _fill_sizes(
+            [
+                r
+                for r in rows
+                if r.get("exists") and (not r.get("in_place") or r.get("kind"))
+            ]
+            + hidden_protected
+        )
     # Newest first: the thing you just closed is the thing you are most likely
     # to want back. The UI re-sorts, and its sort is stable, so ties keep this.
     rows.sort(key=lambda r: r.get("last_used") or 0.0, reverse=True)

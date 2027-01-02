@@ -21,7 +21,7 @@ import subprocess
 import time
 from typing import Dict, Optional
 
-from backend import config, providers, session
+from backend import config, gitutil, providers, session
 from backend.session import provisioned as provisioning
 from backend.session import tmux
 from backend.session.git.diff import scratch_index_env
@@ -165,8 +165,6 @@ def _git_run(argv, **kw):
     """``subprocess.run`` of a ``git -C <wt> …`` probe, hardened when the
     worktree is a folder that arrived from another device
     (:func:`backend.gitutil.guarded`)."""
-    from backend import gitutil
-
     argv, env = gitutil.guarded(argv, kw.pop("env", None))
     return subprocess.run(argv, env=env, **kw)
 
@@ -200,7 +198,7 @@ def _worktree_fingerprint(wt: str, base_ref: str) -> Optional[str]:
                 "status",
                 "--porcelain",
                 "-z",
-                "--untracked-files=all",
+                gitutil.untracked_arg(wt),
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

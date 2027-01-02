@@ -297,7 +297,8 @@ def list_files(
     flags]`` sorted by path.
 
     Source: ``git ls-files --cached --others --exclude-standard`` (tracked +
-    untracked-not-ignored, i.e. what the agent can see and git will carry),
+    untracked-not-ignored, i.e. what the agent can see and git will carry;
+    tracked only in a repo rooted at the home folder),
     plus ``extra_ignored`` — the git-ignored files a red zone matches, flagged
     :data:`FLAG_IGNORED` (the "my configuration file" case: usually ignored,
     exactly what the user wants to see guarded). Tracked-but-deleted files and
@@ -316,7 +317,8 @@ def list_files(
             hit = _LIST_CACHE.get(key)
             if hit is not None and (hit[0] is None or hit[0] > now):
                 return list(hit[1]), hit[2]
-        out = _git(wt, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        others = () if gitutil.in_home_repo(wt) else ("--others",)
+        out = _git(wt, "ls-files", "-z", "--cached", *others, "--exclude-standard")
         if out is None:
             return [], False
         listed = sorted(set(_z_fields(out)))
