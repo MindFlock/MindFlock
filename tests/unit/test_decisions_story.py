@@ -986,3 +986,106 @@ def test_the_answers_are_read_only_when_a_finished_card_needs_them():
     ]
     cards = D.build(two, [], now=NOW, answers=read)
     assert len(cards) == 2 and calls == [1]
+
+
+# --------------------------------------------------------------------------- #
+# The helper model's cost: kept on disk, asked only for a list someone reads
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def helper(monkeypatch, tmp_path):
+    """The default helper model switched on and counted, its paragraphs kept
+    in a scratch file."""
+    from backend.web.core import prompt_router
+
+    asked = []
+
+    def ask(prompt):
+        asked.append(prompt)
+        return "It waits for an OK to add redis to the export job."
+
+    monkeypatch.setattr(st, "_model_on", lambda: True)
+    monkeypatch.setattr(prompt_router, "ask_model", ask)
+    monkeypatch.setattr(st, "STORE_PATH", str(tmp_path / "card-stories.json"))
+    return asked
+
+
+def _read(cards, rows=None):
+    with st.reading():
+        st.attach(
+            cards, rows or {"billing-export": ROW}, reply=lambda t: "", background=False
+        )
+    return cards
+
+
+def test_a_restart_with_stored_cards_asks_the_model_nothing(helper):
+    """The laptop: after a restart the server asked the model again for all
+    70 waiting cards, one after another, before any page was open."""
+    n = 5
+    _read([_perm(id="c%d" % i) for i in range(n)])
+    assert len(helper) == n
+    st.reset()  # the restart: nothing in memory, the file stays
+    cards = _read([_perm(id="c%d" % i) for i in range(n)])
+    assert len(helper) == n, "a restart asked the model again"
+    assert {c["story_from"] for c in cards} == {"model"}
+    assert cards[0]["story"].startswith("It waits for an OK to add redis")
+
+
+def test_a_card_whose_facts_changed_is_written_again(helper):
+    _read([_perm()])
+    st.reset()
+    _read([_perm(headline="Wants to run a command: uv add celery")])
+    assert len(helper) == 2
+
+
+def test_the_servers_own_rebuild_asks_nothing_and_a_reader_then_does(helper):
+    cards = [_perm()]
+    # The watcher's rebuild after a restart: nobody reads the list.
+    st.attach(cards, {"billing-export": ROW}, reply=lambda t: "", background=False)
+    assert helper == [] and cards[0]["story_from"] == "facts"
+    cards = _read([_perm()])
+    assert len(helper) == 1 and cards[0]["story_from"] == "model"
+
+
+def test_a_long_list_is_written_a_few_a_minute(helper, monkeypatch):
+    monkeypatch.setattr(st, "MODEL_PER_MIN", 3)
+    cards = _read([_perm(id="c%d" % i) for i in range(10)])
+    assert len(helper) == 3
+    assert [c["story_from"] for c in cards].count("model") == 3
+    # Read again within the minute: nothing more is asked.
+    _read([_perm(id="c%d" % i) for i in range(10)])
+    assert len(helper) == 3
+    # A minute on: the next few.
+    monkeypatch.setattr(st, "_ASKED", [])
+    _read([_perm(id="c%d" % i) for i in range(10)])
+    assert len(helper) == 6
+
+
+def test_only_the_list_a_person_reads_may_ask(monkeypatch):
+    from backend.web.routes import decisions as route
+
+    monkeypatch.setattr(route._decisions, "decisions", lambda: st._READING.get())
+    assert route._read_cards() is True
+    assert st._READING.get() is False
+
+
+def test_the_kept_file_drops_old_entries_when_it_is_read(helper, monkeypatch):
+    """made_by_us THINGS: card-stories.json keeps an entry 14 days, 400 at
+    most; what is past that leaves the file when it is read."""
+    import json
+    import time as _time
+
+    path = st.STORE_PATH
+    now = _time.time()
+    entry = {"story": "It waits.", "from": "model", "prompt": "", "facts": "f"}
+    data = {"old": dict(entry, ts=str(round(now - 15 * 86400)))}
+    for i in range(st.KEEP_MAX + 3):
+        data["c%d" % i] = dict(entry, ts=str(round(now - i)))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    st._load()
+    with open(path, encoding="utf-8") as f:
+        left = json.load(f)
+    assert "old" not in left
+    assert len(left) == st.KEEP_MAX
+    # The newest are the ones kept.
+    assert "c0" in left and "c%d" % (st.KEEP_MAX + 2) not in left

@@ -53,6 +53,11 @@ from __future__ import annotations
 import re
 import threading
 import time
+import contextlib
+import contextvars
+import hashlib
+import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -832,6 +837,20 @@ def model_prompt(card: dict, row: Optional[dict]) -> str:
     )
 
 
+def facts_key(card: dict, row: Optional[dict]) -> str:
+    """What a model paragraph was written from: the prompt it was last given,
+    what waits and the card's detail. The same facts keep the paragraph
+    (across restarts too); new ones have it written again. The last words on
+    screen are left out: read again on every boot, they are not new facts."""
+    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
+    parts = [
+        latest_prompt(row or {})[1] or "",
+        clean(card.get("headline"), 2, 240),
+        clean(look.get("text"), 2, 240) if look.get("text") else "",
+    ]
+    return hashlib.sha1(json.dumps(parts).encode("utf-8")).hexdigest()[:16]
+
+
 def ask_model(card: dict, row: Optional[dict]) -> str:
     """One call to the helper model ("" when it is off or fails)."""
     if not _model_on():
@@ -855,6 +874,130 @@ _KEPT: Dict[str, Dict[str, str]] = {}
 _PENDING: set = set()
 _POOL: Optional[ThreadPoolExecutor] = None
 
+# The helper model costs the person's account: every paragraph it writes is
+# kept on disk with its card (a restart reads them back, asks nothing), it is
+# written only for a list someone reads (GET /api/decisions, :func:`reading`;
+# the server's own rebuilds after a restart ask nothing) and at most
+# MODEL_PER_MIN a minute, one at a time (the one worker).
+MODEL_PER_MIN = 6
+STORE_NAME = "card-stories.json"
+#: Where the paragraphs are kept (tests point it at a scratch file; under
+#: pytest without it nothing is kept on disk).
+STORE_PATH: Optional[str] = None
+#: A kept paragraph older than this is dropped from the file.
+STORE_DAYS = 14
+_READING: contextvars.ContextVar = contextvars.ContextVar(
+    "card_story_reading", default=False
+)
+_ASKED: List[float] = []
+_LOADED = [False]
+
+
+@contextlib.contextmanager
+def reading():
+    """A person reads the list (GET /api/decisions): the helper model may
+    write the paragraphs its cards still lack."""
+    token = _READING.set(True)
+    try:
+        yield
+    finally:
+        _READING.reset(token)
+
+
+class _NotNow(Exception):
+    """The minute's model calls are spent: the card asks again later."""
+
+
+def _room() -> int:
+    now = time.time()
+    with _LOCK:
+        _ASKED[:] = [t for t in _ASKED if now - t < 60.0]
+        return max(0, MODEL_PER_MIN - len(_ASKED))
+
+
+def _bounded_ask(card: dict, row: Optional[dict]) -> str:
+    """The helper model within the minute's bound (:class:`_NotNow` past it);
+    "" at once when it is off (words only), which spends nothing."""
+    if not _model_on():
+        return ""
+    now = time.time()
+    with _LOCK:
+        _ASKED[:] = [t for t in _ASKED if now - t < 60.0]
+        if len(_ASKED) >= MODEL_PER_MIN:
+            raise _NotNow()
+        _ASKED.append(now)
+    return ask_model(card, row)
+
+
+def _store_path() -> str:
+    if STORE_PATH:
+        return STORE_PATH
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return ""
+    try:
+        from backend.config.config import GetConfigDir
+
+        return os.path.join(GetConfigDir(), STORE_NAME)
+    except Exception:  # noqa: BLE001 — no home: nothing kept on disk
+        return ""
+
+
+def _load() -> None:
+    """The kept model paragraphs, read back once (after a restart)."""
+    with _LOCK:
+        if _LOADED[0]:
+            return
+        _LOADED[0] = True
+    path = _store_path()
+    if not path:
+        return
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    cutoff = time.time() - STORE_DAYS * 86400
+    fresh = [
+        (str(cid), e)
+        for cid, e in data.items()
+        if isinstance(e, dict)
+        and e.get("story")
+        and e.get("facts")
+        and float(e.get("ts") or 0.0) >= cutoff
+    ]
+    # The newest KEEP_MAX (the file's bound: made_by_us THINGS).
+    fresh.sort(key=lambda kv: float(kv[1].get("ts") or 0.0))
+    fresh = fresh[-KEEP_MAX:]
+    with _LOCK:
+        for cid, e in fresh:
+            _KEPT.setdefault(cid, {k: str(v) for k, v in e.items()})
+    # What was dropped (too old, past the bound, unreadable) leaves the file
+    # now, not at the next paragraph written.
+    if len(fresh) != len(data):
+        _save()
+
+
+def _save() -> None:
+    """Write the kept model paragraphs (the worker, after each one)."""
+    path = _store_path()
+    if not path:
+        return
+    with _LOCK:
+        data = {
+            cid: dict(e)
+            for cid, e in _KEPT.items()
+            if e.get("from") == "model" and e.get("facts") and e.get("story")
+        }
+    try:
+        from backend.fsutil import atomic_write_json
+
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        atomic_write_json(path, data, mode=0o600)
+    except Exception:  # noqa: BLE001 — kept in memory; asked again next boot
+        pass
+
 
 def _pool() -> ThreadPoolExecutor:
     global _POOL
@@ -869,6 +1012,8 @@ def reset() -> None:
     with _LOCK:
         _KEPT.clear()
         _PENDING.clear()
+        _ASKED.clear()
+        _LOADED[0] = False
 
 
 def _keep(cid: str, out: Dict[str, str]) -> None:
@@ -914,12 +1059,14 @@ def _fill(
     card: dict,
     row: Optional[dict],
     reply: Callable[[str], str],
-    model: Callable[[dict, Optional[dict]], str],
+    model: Optional[Callable[[dict, Optional[dict]], str]],
     done: Callable[[], None],
     change: Callable[[str, Optional[dict]], Optional[dict]] = lambda t, r: None,
 ) -> None:
     """The background read: the transcript, else the model, else facts; on
-    a card about work done, the change itself too (:func:`read_change`)."""
+    a card about work done, the change itself too (:func:`read_change`).
+    ``model`` None: no model now (nobody reads the list, or the minute's
+    calls are spent): the card is kept as due and asked again later."""
     cid = str(card.get("id") or "")
     try:
         title = str((card.get("session") or {}).get("title") or "")
@@ -936,19 +1083,29 @@ def _fill(
             if _norm(text) and _norm(text) == _norm(latest_prompt(row)[1]):
                 text = ""
         out = compose(card, row, reply=text, change=moved)
+        due = False
         if out["from"] in ("facts", "change"):
-            said = model(card, row)
+            try:
+                said = model(card, row) if model is not None else ""
+                due = model is None
+            except _NotNow:
+                said, due = "", True
             if clean(said):
                 out = compose(card, row, model=said, change=moved)
-        _keep(
-            cid,
-            {
-                "story": out["story"] if out["from"] != "facts" else "",
-                "from": out["from"],
-                # Written from this prompt: a newer one is read again (attach).
-                "prompt": latest_prompt(row)[1],
-            },
-        )
+        kept = {
+            "story": out["story"] if out["from"] != "facts" else "",
+            "from": out["from"],
+            # Written from this prompt: a newer one is read again (attach).
+            "prompt": latest_prompt(row)[1],
+        }
+        if out["from"] == "model":
+            kept["facts"] = facts_key(card, row)
+            kept["ts"] = str(round(time.time()))
+        if due:
+            kept["due"] = "1"
+        _keep(cid, kept)
+        if out["from"] == "model":
+            _save()
         # Also with nothing found: the facts may now say no message was left.
         done()
     except Exception:  # noqa: BLE001 — a card keeps its facts
@@ -970,7 +1127,7 @@ def attach(
     *,
     now: Optional[float] = None,
     reply: Callable[[str], str] = read_reply,
-    model: Callable[[dict, Optional[dict]], str] = ask_model,
+    model: Optional[Callable[[dict, Optional[dict]], str]] = None,
     change: Callable[[str, Optional[dict]], Optional[dict]] = read_change,
     background: bool = True,
     done: Callable[[], None] = _poke,
@@ -978,8 +1135,16 @@ def attach(
     """Give every card its ``story``, ``story_from`` and ``topic`` (in
     place; also returned). What is kept is used; a report is used at once;
     anything else shows the facts now and is read on the background thread
-    (``background=False`` reads it here: tests)."""
+    (``background=False`` reads it here: tests). ``model`` None is the helper
+    model, asked only for a list someone reads (:func:`reading`), within the
+    minute's bound; its paragraphs are kept on disk (:func:`_load`)."""
     now = time.time() if now is None else now
+    _load()
+    helper = model is None
+    ask = model if not helper else (_bounded_ask if _READING.get() else None)
+    # Cards kept as due (no model then) are read again only while the
+    # minute has room: a long list is written as it is read, not at once.
+    room = _room() if helper and ask is not None else 0
     for card in cards:
         if not isinstance(card, dict) or not card.get("id"):
             continue
@@ -998,6 +1163,16 @@ def attach(
             if kept and "prompt" in kept and kept["prompt"] != latest_prompt(row)[1]:
                 _KEPT.pop(cid, None)
                 kept = None
+            # A model paragraph written from other facts: written again.
+            if kept and kept.get("facts") and kept["facts"] != facts_key(card, row):
+                _KEPT.pop(cid, None)
+                kept = None
+            # Due (no model then): read again now, while the minute has room.
+            if kept and kept.get("due") and ask is not None and not pending:
+                if room > 0:
+                    room -= 1
+                    _KEPT.pop(cid, None)
+                    kept = None
         if kept and kept.get("story"):
             card["story"], card["story_from"] = kept["story"], kept["from"]
             continue
@@ -1016,12 +1191,12 @@ def attach(
         row_snap = dict(row) if isinstance(row, dict) else None
         if background:
             try:
-                _pool().submit(_fill, snap, row_snap, reply, model, done, change)
+                _pool().submit(_fill, snap, row_snap, reply, ask, done, change)
             except Exception:  # noqa: BLE001 — shutting down: the facts stay
                 with _LOCK:
                     _PENDING.discard(cid)
         else:
-            _fill(snap, row_snap, reply, model, lambda: None, change)
+            _fill(snap, row_snap, reply, ask, lambda: None, change)
             with _LOCK:
                 kept = _KEPT.get(cid)
             if kept and kept.get("story"):
