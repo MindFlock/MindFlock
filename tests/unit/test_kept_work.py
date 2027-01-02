@@ -15,6 +15,9 @@ from backend.web.core import kept_work as kw
 from backend.web.core import worktree_gc as gc
 from backend.web.core import worktree_gc_driver as wgd
 
+#: The real refusal (the fixture wraps it with a usage that finds nothing).
+_REAL_REFUSAL = kw._refusal
+
 
 def git(cwd, *args):
     return subprocess.run(
@@ -250,3 +253,239 @@ def test_a_kept_copy_a_reopen_could_not_put_back_is_listed_until_the_person_dele
     assert copy.is_dir()
     assert kw.discard(rows[0]["id"], confirm=True)["ok"]
     assert not copy.exists()
+
+
+# --------------------------------------------------------------------------- #
+# Put away straight after Close waits for the Close's own teardown
+# --------------------------------------------------------------------------- #
+SHELL = "process 41 (zsh) is running in it"
+
+
+def _closing_world(monkeypatch, world, left_running=""):
+    """A Close of nl-work whose teardown is still stopping the agent: until
+    it ends, the process reading finds the Close's own shell in the folder;
+    after it, only ``left_running`` (a program the person left there).
+    → ``(teardown record, seen)``: ``seen["procs"]`` says whether the
+    teardown had ended at each process reading, ``seen["tidy"]`` counts
+    the moves."""
+    from backend.session.tmux import tmux
+    from backend.web.core import session_teardown as st
+
+    rec = st.Teardown(
+        title="nl-work", agent_tmux=tmux.to_mindflock_tmux_name("nl-work")
+    )
+    monkeypatch.setitem(st.ENDING, rec.agent_tmux, rec)
+    seen = {"procs": [], "tidy": 0}
+
+    def procs(path):
+        ended = rec.finished.is_set()
+        seen["procs"].append(ended)
+        return left_running if ended else SHELL
+
+    usage = type(
+        "U",
+        (),
+        {
+            "in_use": {},
+            "procs": staticmethod(procs),
+            "live_titles": set(),
+            "folders": {},
+        },
+    )()
+    monkeypatch.setattr(wgd, "build_usage", lambda *a, **k: usage)
+    monkeypatch.setattr(kw, "_refusal", _REAL_REFUSAL)
+    monkeypatch.setattr(kw, "_find", lambda i, srv=None: world["entry"])
+
+    def tidy(e, usage, srv=None, drop_ignored=False, *, person=False):
+        seen["tidy"] += 1
+        return {"ok": True, "path": str(world["wt"]), "bytes": 7}
+
+    monkeypatch.setattr(ft, "tidy", tidy)
+    return rec, seen
+
+
+def _end_later(rec, after=0.3):
+    import threading
+
+    from backend.web.core import session_teardown as st
+
+    def end():
+        time.sleep(after)
+        st.ENDING.pop(rec.agent_tmux, None)
+        rec.finished.set()
+
+    t = threading.Thread(target=end, daemon=True)
+    t.start()
+    return t
+
+
+def test_put_away_straight_after_close_waits_for_the_close_then_goes(
+    world, monkeypatch
+):
+    """Before the wait, a Put away pressed while the Close was still
+    stopping the agent was refused: "A program is still running in it:
+    process … (zsh)" (the Close's own shell)."""
+    rec, seen = _closing_world(monkeypatch, world)
+    t = _end_later(rec)
+    r = kw.put_away("rc1")
+    t.join()
+    assert r == {"ok": True, "folder": str(world["wt"]), "bytes": 7}, r
+    assert seen["procs"] and all(seen["procs"]), seen
+    assert seen["tidy"] == 1
+
+
+def test_a_program_the_person_left_running_still_refuses_after_the_close(
+    world, monkeypatch
+):
+    left = "process 42 (npm run dev) is running in it"
+    rec, seen = _closing_world(monkeypatch, world, left_running=left)
+    t = _end_later(rec)
+    r = kw.put_away("rc1")
+    t.join()
+    assert r == {"ok": False, "error": "A program is still running in it: %s." % left}
+    assert seen["tidy"] == 0
+
+
+def test_a_close_that_does_not_end_in_time_refuses_in_its_own_words(world, monkeypatch):
+    monkeypatch.setattr(kw, "CLOSE_WAIT_S", 0.2)
+    rec, seen = _closing_world(monkeypatch, world)
+    r = kw.put_away("rc1")
+    assert r == {"ok": False, "error": kw.K_STILL_CLOSING}
+    assert "program" not in r["error"]
+    assert seen == {"procs": [], "tidy": 0}
+    assert (world["wt"] / "a.txt").exists()
+
+
+def test_with_no_close_pending_put_away_judges_at_once(world, monkeypatch):
+    from backend.web.core import session_teardown as st
+
+    rec, seen = _closing_world(monkeypatch, world, left_running="")
+    st.ENDING.pop(rec.agent_tmux, None)
+    rec.finished.set()
+    monkeypatch.setattr(
+        st, "wait", lambda *a, **k: pytest.fail("waited with nothing pending")
+    )
+    assert kw.put_away("rc1")["ok"]
+
+
+def test_the_route_the_cli_and_recently_closed_press_waits_too(world, monkeypatch):
+    """``mindflock put-away`` and Recently closed's Put away both POST
+    /api/kept-work/{id}/put-away: the route answers only once the Close has
+    ended, with the move done."""
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+
+    rec, seen = _closing_world(monkeypatch, world)
+    t = _end_later(rec)
+    with TestClient(server.app) as c:
+        resp = c.post("/api/kept-work/rc1/put-away", json={})
+    t.join()
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ok"] and seen["tidy"] == 1
+    assert seen["procs"] and all(seen["procs"])
+
+
+def _dying(monkeypatch, rec, pids, seen, exits_after=None):
+    """The Close's panes, read before the kill, hold ``pids``; each stays
+    running until ``exits_after`` seconds after the teardown ends (None:
+    never). The process reading names each one still running."""
+    from backend.web.core import session_reap
+
+    ended_at = {}
+
+    def alive():
+        if not rec.finished.is_set():
+            return list(pids)
+        ended_at.setdefault("t", time.monotonic())
+        if exits_after is not None and time.monotonic() - ended_at["t"] >= exits_after:
+            return []
+        return list(pids)
+
+    monkeypatch.setattr(
+        session_reap, "find", lambda caps, **k: [(p, 1.0) for p in alive()]
+    )
+    monkeypatch.setattr(session_reap, "left_running", lambda: [])
+
+    def procs(path):
+        now = alive()
+        seen["procs"].append(not now)
+        return "process %d (zsh) is running in it" % now[0] if now else ""
+
+    usage = wgd.build_usage()
+    usage.procs = staticmethod(procs)
+    monkeypatch.setattr(wgd, "build_usage", lambda *a, **k: usage)
+
+
+def test_put_away_also_waits_for_the_closes_shell_to_finish_exiting(world, monkeypatch):
+    """Seen live: the teardown had ended, yet the shell its hangup reached
+    was still exiting, and Put away said "A program is still running in it:
+    process … (bash)"; a moment later it went."""
+    rec, seen = _closing_world(monkeypatch, world)
+    rec.panes = {"shell": {"boot": "b", "tree": [{"pid": 41, "start": 1.0}]}}
+    _dying(monkeypatch, rec, [41], seen, exits_after=0.5)
+    t = _end_later(rec, after=0.1)
+    r = kw.put_away("rc1")
+    t.join()
+    assert r["ok"], r
+    assert seen["procs"] and all(seen["procs"]), seen
+
+
+def test_a_shell_tab_job_of_the_persons_is_not_waited_for(world, monkeypatch):
+    rec, seen = _closing_world(monkeypatch, world)
+    rec.panes = {
+        "shell": {"boot": "b", "tree": [{"pid": 43, "start": 1.0}], "jobs": [43]}
+    }
+    _dying(monkeypatch, rec, [43], seen, exits_after=None)
+    t = _end_later(rec, after=0.1)
+    t0 = time.monotonic()
+    r = kw.put_away("rc1")
+    t.join()
+    assert time.monotonic() - t0 < kw.GONE_WAIT_S
+    assert r == {
+        "ok": False,
+        "error": "A program is still running in it: process 43 (zsh) is running in it.",
+    }
+    assert seen["tidy"] == 0
+
+
+def test_what_the_close_stopped_but_will_not_go_is_named_after_the_wait(
+    world, monkeypatch
+):
+    monkeypatch.setattr(kw, "GONE_WAIT_S", 0.3)
+    rec, seen = _closing_world(monkeypatch, world)
+    rec.panes = {"agent": {"boot": "b", "tree": [{"pid": 44, "start": 1.0}]}}
+    _dying(monkeypatch, rec, [44], seen, exits_after=None)
+    t = _end_later(rec, after=0.1)
+    r = kw.put_away("rc1")
+    t.join()
+    assert "process 44 (zsh)" in r["error"] and seen["tidy"] == 0
+
+
+def test_a_press_is_judged_on_the_processes_running_now(world, monkeypatch):
+    """Seen live, with no Close pending any more: ``mindflock put-away``
+    read Recently closed first, which filled the few-seconds process cache
+    while the Close's shell was still exiting; the press then read that
+    cache and refused "A program is still running in it: process … (bash)".
+    A press reads the processes again, now."""
+    stale = type("P", (), {"using": staticmethod(lambda path: SHELL)})()
+    now = type("P", (), {"using": staticmethod(lambda path: "")})()
+    usage = type(
+        "U",
+        (),
+        {
+            "in_use": {},
+            "procs": staticmethod(stale.using),
+            "proc_index": stale,
+            "refresh_procs": staticmethod(lambda: now),
+            "procs_at": time.monotonic(),
+            "live_titles": set(),
+            "folders": {},
+        },
+    )()
+    monkeypatch.setattr(wgd, "build_usage", lambda *a, **k: usage)
+    assert _REAL_REFUSAL(world["entry"]) == ""
+    now.using = staticmethod(lambda path: "process 42 (npm run dev) is running in it")
+    assert _REAL_REFUSAL(world["entry"]) == (
+        "A program is still running in it: process 42 (npm run dev) is running in it."
+    )

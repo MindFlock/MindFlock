@@ -409,6 +409,10 @@ def _refusal(e: Optional[dict], srv=None) -> str:
         # reason here is someone else's — a live session (awake or asleep),
         # a route, a team run. No title is compared.
         usage = wgd.build_usage(srv, after_days=0)
+        # A person's press is judged on the processes running now, never on
+        # a reading a few seconds old (PROCS_TTL_S): one taken while a Close
+        # was still ending its shell names that shell as a program running.
+        ft.fresh(usage, now=True)
         key = gc.norm(folder)
         why = usage.in_use.get(key, "")
         if why:
@@ -489,15 +493,89 @@ def save(entry_id: str, srv=None) -> dict:
     return {"ok": True, "commit": (head.stdout.strip() if head else "")}
 
 
+#: How long Put away waits for the Close of its own session to finish
+#: (``session_teardown``: the agent's tmux session and its shell are still
+#: being stopped), as Put back waits for a Delete (``holding.DELETE_WAIT_S``).
+CLOSE_WAIT_S = 60.0
+#: Then how long it waits for what that Close stopped to be gone (a shell
+#: the hangup reached is still exiting a moment after the teardown ends).
+GONE_WAIT_S = 5.0
+K_STILL_CLOSING = (
+    "Its session is still closing (the agent is being stopped): put it away "
+    "again in a moment."
+)
+
+
+def _closing(e: Optional[dict]) -> Optional[str]:
+    """Wait for a pending teardown of ``e``'s session. None when none was
+    pending (nothing waited), "" once it has ended, :data:`K_STILL_CLOSING`
+    when it is still running after :data:`CLOSE_WAIT_S`. Put away straight
+    after Close would otherwise see the Close's own shell still running in
+    the folder and refuse it as a program left running."""
+    title = str((e or {}).get("title") or "")
+    if not title:
+        return None
+    from backend.web.core import session_teardown
+
+    rec = session_teardown.pending_record(title)
+    if rec is None:
+        return None
+    if not session_teardown.wait(title, timeout=CLOSE_WAIT_S):
+        return K_STILL_CLOSING
+    _its_own_gone(rec)
+    return ""
+
+
+def _its_own_gone(rec) -> None:
+    """Wait up to :data:`GONE_WAIT_S` for the processes of the closed
+    session's panes (read before the kill: ``Teardown.panes``) to be gone.
+    Not for the person's: the Shell tab's jobs and what the Close left
+    running on purpose (``session_reap.left_running``) stay, and the
+    refusal names them as always."""
+    from backend.web.core import session_reap
+
+    caps = [c for c in (getattr(rec, "panes", None) or {}).values() if c]
+    if not caps:
+        return
+    theirs = set()
+    for c in caps:
+        theirs |= {int(p) for p in c.get("jobs") or ()}
+    try:
+        theirs |= {
+            int(r.get("pid") or 0)
+            for r in session_reap.left_running()
+            if r.get("title") == rec.title
+        }
+    except Exception:  # noqa: BLE001
+        pass
+    deadline = time.monotonic() + GONE_WAIT_S
+    while True:
+        try:
+            own = [p for p, _s in session_reap.find(caps) if p not in theirs]
+        except Exception:  # noqa: BLE001 — unsure: the refusal decides
+            return
+        if not own or time.monotonic() >= deadline:
+            return
+        time.sleep(0.2)
+
+
 def put_away(entry_id: str, srv=None) -> dict:
     """The person's door for a folder the tidy kept: the folder moves whole
     into the holding folder (``finished_tidy``, ``person=True``: one
     rename, nothing deleted); Open or Put back brings it back as it was →
-    ``{"ok", "folder", "bytes"}`` or ``{"ok": False, "error"}``."""
+    ``{"ok", "folder", "bytes"}`` or ``{"ok": False, "error"}``. Straight
+    after Close it first waits for that Close to stop the agent
+    (:func:`_closing`), then judges the folder: a program the person left
+    running in it still refuses it."""
     from backend.web.core import finished_tidy as ft
     from backend.web.core import worktree_gc_driver as wgd
 
     e = _find(entry_id, srv)
+    closing = _closing(e)
+    if closing:
+        return {"ok": False, "error": closing}
+    if closing == "":
+        e = _find(entry_id, srv)  # as the ended Close left it
     why = _refusal(e, srv)
     if why:
         return {"ok": False, "error": why}
