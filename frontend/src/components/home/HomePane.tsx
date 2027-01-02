@@ -15,6 +15,7 @@ import { computerWords, needsYou, legRowTitle, type AnsweredHere, type HomeAgent
 import { ConfirmBlock, LegActs, LegAnswer, ReplyActs, openHomeAgent, useAnsweredHere } from "./homeActs";
 import { HomeField, PendingSends } from "./HomeField";
 import { StartLine } from "../firstrun/StartLine";
+import { useQuery } from "@tanstack/react-query";
 import { onHomeAt, peekHomeAt, takeHomeAt } from "./homeOpen";
 import { HomeNeeds } from "../decisions/HomeNeeds";
 import { useOneCount } from "../../lib/oneList";
@@ -110,14 +111,14 @@ export function OffBanner({ host }: { host: HomeHost }) {
 }
 
 /** The first day: what Home is, in three lines. */
+/** The very first launch: no tour, one welcome line with the one next step
+ * (newcomer walk, N6), gone once a session exists (HomeView). */
+export const FIRST_DAY_LINE = "Welcome. Say what you want done below, and Home starts a session for it.";
+
 export function FirstDay() {
   return (
     <div className="home-first">
-      <h2>Say what you want done</h2>
-      <p>
-        Type it below. Home finds the session that already has it, on any of your computers, or starts one. What you typed stays here, with
-        where it went and what came of it, so you never need to remember which session has it.
-      </p>
+      <p className="home-first-line">{FIRST_DAY_LINE}</p>
       <StartLine />
     </div>
   );
@@ -222,6 +223,9 @@ export function HomeView({
   // What needs you, everywhere one number (lib/oneList): while anything
   // waits, Home's first screen is that list, not the first-day words.
   const needCount = useOneCount()?.count || 0;
+  // The first-day line goes once any session exists, however it started:
+  // the rail's own list, read from its cache (the rail fetches it).
+  const anySession = useQuery<unknown[]>({ queryKey: ["instances"], enabled: false }).data?.length ? true : false;
   useEffect(() => {
     if (current && !waiting.includes(current)) setCurrent(null);
   }, [waiting, current]);
@@ -282,7 +286,7 @@ export function HomeView({
               </Button>
             </div>
           ) : null}
-          {entries.length === 0 && !needCount ? <FirstDay /> : null}
+          {entries.length === 0 && !needCount && !anySession ? <FirstDay /> : null}
           {thread.map((e) => (
             <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} homeOff={homeOff} {...entryHooks} />
           ))}

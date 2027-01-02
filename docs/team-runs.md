@@ -264,7 +264,9 @@ pause), which the bell dedupes on.
 `run.finished` fires once per team run, after the boot quiet window even if it
 finished while the server was down, and says what the team run did — a
 one-for-all team run "one PR opened", "its branch was pushed; the PR was not
-opened", or "N merged into one branch, nothing pushed", never "N PRs". Rules: `run_needs_you` and
+opened", or "N merged into one branch, nothing pushed", never "N PRs". Its
+`left_out` lists the tasks that did not run to the end (`["1 skipped", "2
+cancelled"]`); the app says them, and such a finish is not shown green. Rules: `run_needs_you` and
 `run_finished` (on), `run_task_shipped` (off). In the web UI a `run.needs_you`
 toast opens the lead's Thread when the team run has a lead and the bell
 otherwise; a `run.finished` toast reveals the team run's header on the rail

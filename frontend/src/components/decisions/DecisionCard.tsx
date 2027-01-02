@@ -432,7 +432,7 @@ export function reviewLine(review: NonNullable<CardFace["review"]>): string {
 }
 
 /** What the agent only says it did, nobody checked, by name, in one line:
- * "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
+ * "Not checked yet: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
  * ("" none). Said in plain view over a shut Details (w152): it is what a
  * person weighs before Yes. Each claim whole. Pure. */
 export function uncheckedLine(review: Pick<NonNullable<CardFace["review"]>, "checks">): string {
@@ -440,7 +440,7 @@ export function uncheckedLine(review: Pick<NonNullable<CardFace["review"]>, "che
     .filter((c) => c.passed !== true && c.passed !== false && !c.running)
     .map((c) => String(c.name || "").trim().replace(/[.;\s]+$/, ""))
     .filter(Boolean);
-  return names.length ? "Nobody checked: " + names.join("; ") + "." : "";
+  return names.length ? "Not checked yet: " + names.join("; ") + "." : "";
 }
 
 /** The decision card, full or compact (see the header). */

@@ -1397,14 +1397,14 @@ def test_what_nobody_checked_is_said_by_name_on_the_phone():
         % json.dumps(str(STACK))
     )
     assert got == [
-        "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec.",
+        "Not checked yet: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec.",
         "",
     ]
 
 
 def test_a_card_to_check_keeps_how_far_yes_goes_in_details_on_the_phone():
     """As on the desktop (w152): with no failed check, After Yes is in the
-    shut Details, and "0✓ 0✗" is not counted once "Nobody checked" says it.
+    shut Details, and "0✓ 0✗" is not counted once "Not checked yet" says it.
     A failed check keeps everything in view."""
     c = _check_card()
     c["review"]["checks"] = [{"name": "Every entry links its PR", "passed": None}]

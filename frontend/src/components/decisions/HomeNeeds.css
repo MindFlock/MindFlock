@@ -1,7 +1,13 @@
 /* What needs you, on Home's first screen (HomeNeeds.tsx): the head line in
    the attention tint, then the first cards as Needs you's own rows. */
 .home-need {
-  flex: 0 0 auto;
+  /* Never over the prompt line: in a short Home the band shrinks and
+     scrolls (at most 40% of Home), so the field under the thread always
+     shows whole (newcomer walk, N5). */
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
   border-bottom: 1px solid var(--border);
   background: var(--tone-attention-tint);
   padding: var(--s1) var(--s3) var(--s2);

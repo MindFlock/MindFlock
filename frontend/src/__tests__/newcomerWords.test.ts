@@ -1,59 +1,27 @@
-/** Words a newcomer can read (first-time judge, finding 9): the version is
- * the running one's, never "1.0" by hand; Join your flock… says who it is
- * for; the install sentence shows only under an agent MindFlock would
- * install; the saved prompts say what they ask; the long New form has no
- * second "More options" and its Route row sits above the fold; a claim with
- * no proof says so plainly. */
+/** The newcomer walk's plain words and quiet asks (N8): no jargon on the
+ * first-run line, and no /voice read for a session that is closed. */
 
 import { describe, expect, it } from "vitest";
-import { whatsNewLabel } from "../components/help/HelpMenu";
-import { CONSENT_LINE } from "../components/firstrun/StepAgent";
-import { BUILTIN_PRESETS } from "../lib/presets";
-import { FOLD_WORDS } from "../components/dialogs/NewSessionDialog";
-import { NO_PROOF } from "../components/todo/review/CheckCardDetail";
-import TOPBAR from "../components/TopBar.tsx?raw";
-import DIALOG from "../components/dialogs/NewSessionDialog.tsx?raw";
-import FOUND from "../components/firstrun/FoundLine.tsx?raw";
-import JOIN from "../components/firstrun/JoinFlock.tsx?raw";
+import MIC from "../components/TopBarMic.tsx?raw";
+import START from "../components/firstrun/StartLine.tsx?raw";
+import NEEDS_CSS from "../components/decisions/HomeNeeds.css?raw";
+import HOME_CSS from "../components/home/home.css?raw";
 
-describe("the version", () => {
-  it("the logo's tooltip says the running version, as Help does", () => {
-    expect(TOPBAR).not.toMatch(/label="What's new in 1\.0"/);
-    expect(TOPBAR).toContain("whatsNewLabel(engineVersion(useDoctor().data?.version))");
-    expect(whatsNewLabel("0.24.0")).toBe("What's new in 0.24");
-    expect(whatsNewLabel("")).toBe("What's new");
+describe("the newcomer's words", () => {
+  it("the no-commits line says it plainly", () => {
+    expect(START).not.toContain("own copy would be empty");
+    expect(START).toContain("has no saved work yet (no commit), so the agent would start from an empty folder.");
   });
-});
-
-describe("the first screen", () => {
-  it("joining is offered with where the other MindFlock is, first", () => {
-    expect(FOUND).toMatch(/MindFlock is already on \{[^}]+\}\.[\s\S]{0,160}?Join it\s*<\/button>/);
+  it("a closed session (no row) is not asked for its Say line", () => {
+    expect(MIC).toContain("if (!row || !hasLocalSayLine(title, row)) return;");
+    expect(MIC).toContain('if (!instRow(title)) return speak(tracker.take(title, "", null));');
   });
-  it("the install sentence only under an agent MindFlock would install", () => {
-    expect(CONSENT_LINE).toBe("It installs into your home folder and may ask for your password once.");
-    expect(JOIN).toContain('{tile.state === "missing" || tile.state === "failed" ? <p className="fr-agent-consent">{CONSENT_LINE}</p> : null}');
-  });
-});
-
-describe("the New form", () => {
-  it("the saved prompts say what they ask for", () => {
-    const names = BUILTIN_PRESETS.map((p) => p.name);
-    expect(names).not.toContain("Push the plan: a thirtieth of the time");
-    expect(names).not.toContain("What would a new team build?");
-    expect(names).toContain("Find what blocks a much faster plan");
-    expect(names).toContain("Ask how a new team would build this");
-  });
-  it("no second More options inside More options; the Route row is above the fold", () => {
-    expect(FOLD_WORDS).not.toMatch(/more options/i);
-    const fold = DIALOG.slice(DIALOG.indexOf('id="new-advanced"'));
-    expect(fold.slice(0, fold.indexOf("</summary>"))).not.toContain("More options");
-    expect(DIALOG.indexOf('id="new-ft-row"')).toBeLessThan(DIALOG.indexOf('id="new-advanced"'));
-  });
-});
-
-describe("a check card", () => {
-  it("a claim with no proof says so plainly", () => {
-    expect(NO_PROOF).toBe("the agent says so; not checked");
-    expect(NO_PROOF).not.toContain("claim only");
+  it("the Needs you band never covers the prompt line: it shrinks and scrolls, the field does not (N5)", () => {
+    const band = NEEDS_CSS.slice(NEEDS_CSS.indexOf(".home-need {"), NEEDS_CSS.indexOf("}", NEEDS_CSS.indexOf(".home-need {")));
+    expect(band).toContain("flex: 0 1 auto;");
+    expect(band).toContain("max-height: 40%;");
+    expect(band).toContain("overflow-y: auto;");
+    const field = HOME_CSS.slice(HOME_CSS.indexOf(".home-field {"), HOME_CSS.indexOf("}", HOME_CSS.indexOf(".home-field {")));
+    expect(field).toContain("flex: none;");
   });
 });

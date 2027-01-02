@@ -239,6 +239,11 @@ describe("runNote: run events, phrased once", () => {
     const n = runNote("run.finished", { run: "r1", name: "Q4 payments", shipped: 5, failed: 1 }, info)!;
     expect(n.text).toBe("Q4 payments finished — 5 PRs, 1 failed");
     expect(n.rule).toBe("run_finished");
+    // A skipped or cancelled task is said, and the row is not green (h).
+    const left = runNote("run.finished", { run: "r1", name: "Q4 payments", shipped: 2, failed: 0, left_out: ["1 skipped"] }, info)!;
+    expect(left.text).toBe("Q4 payments finished — 2 PRs, 1 skipped");
+    expect(left.cls).toBe("n-warn");
+    expect(runNote("run.finished", { run: "r1", shipped: 2, failed: 0 }, info)!.cls).toBe("n-done");
     expect(runNote("run.finished", { run: "r1", shipped: 2, failed: 0 }, { ...info, lane: () => "commit" })!.text).toBe(
       "Q4 payments finished — 2 committed"
     );

@@ -82,6 +82,11 @@
   color: var(--muted);
   white-space: nowrap;
 }
+/* A finished route that skipped a failed stop: said, in the attention tone,
+   never as a plain finish (day-two audit, f). */
+.rl-skipped {
+  color: var(--attn);
+}
 .rl-acts {
   display: inline-flex;
   align-items: center;

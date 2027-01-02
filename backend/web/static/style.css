@@ -13943,6 +13943,9 @@ p.dc-muted {
   color: var(--muted);
   white-space: nowrap;
 }
+.rl-skipped {
+  color: var(--attn);
+}
 .rl-acts {
   display: inline-flex;
   align-items: center;
@@ -15074,12 +15077,6 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 .lb-tab .lb-attn {
   color: var(--attn);
-}
-.lb-arrow {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  color: var(--muted);
 }
 .lb-hair {
   flex: none;
@@ -53558,7 +53555,10 @@ a.home-start-proof {
   font-weight: 600;
 }
 .home-need {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
   border-bottom: 1px solid var(--border);
   background: var(--tone-attention-tint);
   padding: var(--s1) var(--s3) var(--s2);

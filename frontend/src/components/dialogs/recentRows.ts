@@ -100,9 +100,11 @@ export function foldWorkers(rows: RecentRow[]): RecentItem[] {
   return out;
 }
 
-/** "12 finished workers of api-lead" — the fold's line. */
+/** "12 workers of api-lead" — the fold's line. Not "finished": the fold
+ * holds every closed worker of the parent, a failed one and one closed by
+ * hand too, and a closed row does not say how it ended (day-two audit, i). */
 export function foldLine(parent: string, n: number): string {
-  return `${n} finished worker${n === 1 ? "" : "s"} of ${parent}`;
+  return `${n} worker${n === 1 ? "" : "s"} of ${parent}`;
 }
 
 export interface RecentData {

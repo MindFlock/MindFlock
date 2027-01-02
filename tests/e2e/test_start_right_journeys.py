@@ -132,7 +132,7 @@ def test_a_small_fix_starts_as_before(mf_server, page, open_app):
     field.fill(SMALL)
     field.press("Enter")  # the one press, as before
     leg = _leg(page, SMALL)
-    expect(leg).to_contain_text(re.compile("goes in|going now"), timeout=10_000)
+    expect(leg).to_contain_text(re.compile("goes in|sending"), timeout=10_000)
     _shot(page, "small-1280")
     # Nothing new on screen: no reason line, no Just start, no questions.
     expect(page.locator(".home-start, .home-start-why")).to_have_count(0)

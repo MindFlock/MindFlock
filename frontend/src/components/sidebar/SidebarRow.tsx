@@ -17,6 +17,8 @@ import {
   type ReactElement,
 } from "react";
 import { rowDndProps } from "./rowDnd";
+import { closeAskBody } from "../../lib/closeAsk";
+import { fetchDeleteCheck } from "../../lib/deleteCheck";
 import { askedQuestion, type NestInfo } from "./ordering";
 import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
@@ -389,6 +391,9 @@ export const SidebarRow = memo(function SidebarRow({
   // The row's ✕ on a session with uncommitted changes asks first, with
   // ui/Confirm (never confirm(): the desktop app has none).
   const [closeArmed, setCloseArmed] = useState(false);
+  // While the Close question is up: the commits on its branch that exist
+  // nowhere else (the Put away confirm's count), said in the question (N3).
+  const [closeOnlyHere, setCloseOnlyHere] = useState<number | null>(null);
   // The sessions holding this row's folder when a Delete 409ed ("Duplicate
   // session" runs in place). Drawn as a card under the row, outside the menu,
   // so it survives the menu closing; dismissed by its ✕ or by a later success.
@@ -428,6 +433,16 @@ export const SidebarRow = memo(function SidebarRow({
   const ending = useUi((s) => s.ending[inst.title]);
 
   const title = inst.title;
+  useEffect(() => {
+    if (!closeArmed) return setCloseOnlyHere(null);
+    let on = true;
+    void fetchDeleteCheck([title]).then((c) => {
+      if (on) setCloseOnlyHere(c?.sessions?.[0]?.commits ?? null);
+    });
+    return () => {
+      on = false;
+    };
+  }, [closeArmed, title]);
   // Its place in the fleet order (./order): line 2's since when, and the aria label's.
   const place = useRowPlace(title);
   const missing = !!inst.workspace_missing;
@@ -1914,13 +1929,7 @@ export const SidebarRow = memo(function SidebarRow({
             <Confirm
               id="close-confirm"
               title={"Close " + shown + "?"}
-              body={
-                "Its " +
-                uncommitted +
-                " uncommitted change" +
-                (uncommitted === 1 ? "" : "s") +
-                " stay in its folder, with the branch and its commits. Recently closed can reopen it."
-              }
+              body={closeAskBody(uncommitted, closeOnlyHere)}
               verb="Close session"
               destructive
               onCancel={() => setCloseArmed(false)}

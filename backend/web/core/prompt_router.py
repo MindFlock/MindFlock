@@ -1007,7 +1007,7 @@ def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
             target=None,
             new=True,
             confidence="low",
-            reason="No sessions are open.",
+            reason="Nothing was open for it, so it starts a new session.",
             choices=[],
         )
     many = addressed_many(text, rows)
@@ -3787,7 +3787,11 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
                 p["offer_help"] = True
             return p
         return _piece(
-            text, place_new(text, guess(text)), "high", "No sessions are open.", "words"
+            text,
+            place_new(text, guess(text)),
+            "high",
+            "Nothing was open for it, so it starts a new session.",
+            "words",
         )
     row, how = named_inside(text, rows)
     if row is not None and how == "words" and _other_project(text, row, rows):

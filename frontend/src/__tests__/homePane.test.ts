@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HomeView, SHOWN_STEP } from "../components/home/HomePane";
+import { FIRST_DAY_LINE, HomeView, SHOWN_STEP } from "../components/home/HomePane";
 import { legPlace, legRowTitle, legWell, sessionChip, fromWords, wellWords } from "../components/home/HomeThread";
 import { applyLive, computerWords, homeRowLine, mergeEntries, needsWords, placeWords, type HomeEntry, type HomeLeg, type HomePage } from "../components/home/homeApi";
 import { stateWord } from "../words";
@@ -135,6 +135,12 @@ describe("the contract's helpers", () => {
     // Home's own answer has no session: it is one.
     const own = entry("h", { legs: [leg("h-l", { kind: "home", session: null, this_computer: true })] });
     expect(homeRowLine([entry("a"), own], 0)).toBe("2 working");
+    // A send still on its way to a new session, or one whose session is
+    // not at work, is not counted: the sidebar does not list it yet (N5).
+    const coming = entry("n", { legs: [leg("n-l", { kind: "new", session: null, state: "sending", session_state: null })] });
+    expect(homeRowLine([coming], 0)).toBe("");
+    const idle = entry("i", { legs: [leg("i-l", { session: "csv-export", session_state: "idle" })] });
+    expect(homeRowLine([idle, entry("a")], 0)).toBe("1 working");
   });
 
   it("names a computer as the status bar does, without .local", () => {
@@ -244,6 +250,16 @@ describe("the pane", () => {
     const waiting = draw(page([]), needList(3));
     expect(waiting).not.toContain("Say what you want done");
     expect(waiting).toContain('data-count="3"');
+  });
+
+  it("the first day is one welcome line with the next step, gone once a session exists (N6)", () => {
+    const html = draw(page([]));
+    expect(html).toContain('<p class="home-first-line">' + FIRST_DAY_LINE + "</p>");
+    expect(html).not.toContain("<h2>");
+    const client = new QueryClient();
+    client.setQueryData(["instances"], [{ title: "api-auth" }]);
+    const later = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(HomeView, { page: page([]) })));
+    expect(later).not.toContain(FIRST_DAY_LINE);
   });
 
   it("shows the last copy with the banner when Home's computer is off, and what was sent since after it", () => {

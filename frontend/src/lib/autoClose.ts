@@ -27,15 +27,27 @@ export interface AutoClosedData {
   count?: number;
   titles?: string[];
   entries?: { title?: string; id?: string }[];
+  /** The titles among them whose last report was FAILED (the server counts
+   * them apart: closed, not finished). */
+  failed?: string[];
   detail?: string;
 }
 
-/** "Closed 2 finished workers of “lead”" — names as the rail shows them. */
+/** "Closed 2 finished workers of “lead”" — names as the rail shows them.
+ * With a failed one (its last report said FAILED): "Closed 3 workers of
+ * “lead”: 2 finished, 1 failed" — a failed worker is never counted
+ * finished (day-two audit, i). */
 export function autoClosedToastText(d: AutoClosedData, nameOf: (t: string) => string = displayName): string {
   const titles = (d.titles || []).filter(Boolean);
   const n = titles.length || Number(d.count) || 0;
-  const what = n === 1 ? "finished worker “" + nameOf(titles[0] || "") + "”" : n + " finished workers";
   const of = d.parent ? " of “" + nameOf(d.parent) + "”" : "";
+  const bad = (d.failed || []).filter((t) => titles.includes(t)).length;
+  if (bad > 0) {
+    const what = n === 1 ? "worker “" + nameOf(titles[0] || "") + "”" : n + " workers";
+    const parts = (n - bad > 0 ? [n - bad + " finished"] : []).concat([bad + " failed"]);
+    return "Closed " + what + of + ": " + parts.join(", ");
+  }
+  const what = n === 1 ? "finished worker “" + nameOf(titles[0] || "") + "”" : n + " finished workers";
   return "Closed " + what + of;
 }
 

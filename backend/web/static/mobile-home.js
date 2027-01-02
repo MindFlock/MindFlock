@@ -578,6 +578,10 @@ var MindFlockHome = (function () {
   // Never a colour on the need-you pill: most of it needs nothing from the
   // person.
   var ALL_DONE = "Everything you started is done.";
+  // The web's lib/workOpen allDoneWords: done only when it is true.
+  function allDone(aside) {
+    return aside > 0 ? "Everything you started is done or set aside: " + aside + " set aside." : ALL_DONE;
+  }
   var NOT_DONE_LINE = "Everything you started that isn't live and checked yet.";
   function readWork() {
     H.workBusy = true;
@@ -657,7 +661,7 @@ var MindFlockHome = (function () {
     var old = H.work && FL && FL.oldWork ? FL.oldWork(H.work.items) : [];
     var aside = H.work && Array.isArray(H.work.set_aside) ? H.work.set_aside.filter(function (i) { return i && i.id; }) : [];
     if (!groups.length && !old.length) {
-      list.appendChild(el("p", "v1-work-done", ALL_DONE));
+      list.appendChild(el("p", "v1-work-done", allDone(aside.length)));
       if (aside.length) list.appendChild(asideFold(aside));
       return;
     }

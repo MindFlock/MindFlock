@@ -313,7 +313,7 @@ describe("what nobody checked is said in plain view (w152)", () => {
   it("one short line names each claim nobody checked, whole", () => {
     expect(uncheckedLine({ checks: [{ name: "Export writes every invoice", passed: true }] } as never)).toBe("");
     expect(uncheckedLine({ checks: [{ name: "CHANGELOG.md has a 1.4.0 section." }, { name: "Every entry links its PR", passed: true }, { name: "Dates read 29 Dec" }] } as never)).toBe(
-      "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
+      "Not checked yet: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
     );
     expect(uncheckedLine({ checks: [{ name: "x", running: true }] } as never)).toBe("");
   });
@@ -323,7 +323,7 @@ describe("what nobody checked is said in plain view (w152)", () => {
     const { c, f } = faceOf(false, s);
     const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
     expect(h).toContain('<p class="dc-unchecked">');
-    expect(h.replace(/<[^>]+>/g, "")).toContain("Nobody checked: Every entry links its PR.");
+    expect(h.replace(/<[^>]+>/g, "")).toContain("Not checked yet: Every entry links its PR.");
     expect(h.indexOf("dc-want")).toBeLessThan(h.indexOf("dc-unchecked"));
     expect(h.indexOf("dc-unchecked")).toBeLessThan(h.indexOf("dc-more-fold"));
   });

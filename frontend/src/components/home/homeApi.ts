@@ -326,9 +326,15 @@ export function homeRowLine(entries: HomeEntry[], need: number, answered?: Answe
   const working = new Set<string>();
   for (const e of entries) {
     if (needsYou(e, answered) || e.state !== "working") continue;
-    const places = e.legs.map(legRowTitle).filter(Boolean);
-    if (places.length) places.forEach((p) => working.add(p));
-    else working.add("entry:" + e.id);
+    // A session counts once it is there and at work, as the sidebar counts
+    // it: a send still on its way to a new session is not "working" yet
+    // ("Sessions 0" beside "1 working", newcomer walk N5). Home's own
+    // answer has no session: it is one.
+    for (const l of e.legs) {
+      const place = legRowTitle(l);
+      if (place && l.session_state === "working") working.add(place);
+      else if (!place && l.kind === "home") working.add("entry:" + e.id);
+    }
   }
   const parts: string[] = [];
   if (need > 0) parts.push(needsWords(need));
@@ -376,4 +382,9 @@ export function withGivenBack(words: string, field: string): string {
 export function askingWords(asking: Record<string, unknown> | null | undefined): string {
   const t = asking && typeof asking.text === "string" ? asking.text.trim() : "";
   return t || "Asks you something";
+}
+
+/** The seconds a waiting leg has left before it goes (0 = on its way). */
+export function secondsLeft(leg: Pick<HomeLeg, "goes_at" | "seconds_left">, now = Date.now()): number {
+  return leg.goes_at ? Math.max(0, Math.ceil(leg.goes_at - now / 1000)) : Math.ceil(leg.seconds_left || 0);
 }
