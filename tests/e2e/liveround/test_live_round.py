@@ -270,6 +270,7 @@ def test_the_whole_round_from_merged_to_really_done(live, pages):
     send_back_in_browser(desk)
     s = agree(sb, desk, phone, "building", timeout=30)
     assert s["line"].startswith(("Sent back", "Being fixed")), s
+    sb.let_fix_go(1)  # seen: no need to hold the fix the whole 40 s
     fix_committed(sb, 1)
     note = sb.prompts(TITLE)[-1]
     assert "does not work live" in note and "Open 5 days a week" in note, note
@@ -314,6 +315,7 @@ def _fixed_and_merged(sb, desk, phone, item: dict, n: int) -> None:
     """Send it back (in the browser), wait for fix ``n``, merge it."""
     send_back_in_browser(desk)
     agree(sb, desk, phone, "building", timeout=30)
+    sb.let_fix_go(n)  # seen: no need to hold the fix the whole 40 s
     fix_committed(sb, n)
     wait_for(
         lambda: (lambda x: x if x["row_merged"] is False else None)(
@@ -376,6 +378,7 @@ def test_the_server_restarts_mid_check_and_mid_fix(live, pages):
     open_not_done(desk)
     s = agree(sb, desk, phone, "building", timeout=30)
     assert s["line"].startswith(("Being fixed", "Sent back")), s
+    sb.let_fix_go(1)  # restarted mid-fix already: the rest is waiting
     fix_committed(sb, 1)
     wait_for(
         lambda: (lambda x: x if x["row_merged"] is False else None)(
