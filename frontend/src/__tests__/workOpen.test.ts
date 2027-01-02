@@ -59,6 +59,10 @@ describe("the one rule: workSays", () => {
     ["a card waits for you", merged("you", "Does it work live? The check needs you"), { state: "waiting", line: "Does it work live? The check needs you", blocksLanded: true }],
     ["the live check failed", merged("failed", "Live check failed: the page shows 500"), { state: "failed", line: "Live check failed: the page shows 500", blocksLanded: true }],
     ["done: landed", merged("done", "Checked live, it works"), { state: "landed", line: "Checked live, it works", blocksLanded: false }],
+    // Day-two audit: set aside before any merge is done work, never Landed.
+    ["set aside, not merged: the session says itself", row({ work: { id: "w1", stage: "done", line: "Set aside, not checked live", merged: false } }), null],
+    ["set aside, no merged fact and no merged PR: the session says itself", row({ work: { id: "w1", stage: "done", line: "Set aside, not checked live" } }), null],
+    ["set aside after the merge: landed", merged("done", "Set aside, not checked live"), { state: "landed", line: "Set aside, not checked live", blocksLanded: false }],
   ];
   for (const [name, inst, want] of cases) {
     it(name + " (desktop and phone agree)", () => {

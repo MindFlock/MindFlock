@@ -1764,7 +1764,9 @@ no move a person can name, or a deploy past its expected time). A statement's `s
 or `not_provable`; `missing` lists the proof still needed. Merged counts
 only when nothing serving the statement is still working, waits on an
 unmerged pull request or holds work not merged yet (committed on its
-branch with no pull request, as a session Ready to review does); when one
+branch with no pull request, as a session Ready to review does; a member
+whose session is closed or on a computer that is off still holds it while
+its work item says unmerged, one the person deleted does not); when one
 piece merged and others hold it back, `waits_on` names them and the page's
 Next says so ("… Proof needed: merged; release-notes is not merged yet."),
 and deployed only when every merged piece where the

@@ -1248,6 +1248,22 @@ def _has_changes(row: dict) -> bool:
     return n(d) + n(u) > 0
 
 
+def _live_verify(item: dict, verify: dict) -> bool:
+    """Whether a row's Verify result is its work's live check."""
+    if verify.get("live") is True:
+        return True
+    if not item:
+        return False
+    from backend.web.core import work_open as _work_open
+
+    try:
+        return _work_open.is_held_verify(
+            item, str(verify.get("plan") or ""), float(verify.get("at") or 0.0)
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 def _session_fact(
     row: dict,
     item: dict,
@@ -1285,7 +1301,16 @@ def _session_fact(
         }
     else:
         verify = row.get("verify") if isinstance(row.get("verify"), dict) else {}
-        if verify.get("state") in ("passed", "failed") and verify.get("at"):
+        # Only this work's live check (core.work_open ``is_held_verify``; a
+        # linked computer's row comes marked ``live``): a Verify run on the
+        # branch before the merge proves nothing is checked live (audit,
+        # day two: a point asking "checked live" read true, the project
+        # Done, with nothing merged).
+        if (
+            verify.get("state") in ("passed", "failed")
+            and verify.get("at")
+            and _live_verify(item, verify)
+        ):
             check = {
                 "state": verify["state"],
                 "at": float(verify["at"]),
@@ -1412,9 +1437,16 @@ def _compute(src: dict, now: float) -> dict:
         _remember_title(facts[lid].get("title"), lid)
     if pending:
         _remember_seen(pending)
+    ghosts: Dict[str, dict] = {}
+    for lid in needed - set(facts):
+        g = _gone_holder(lid, src["items"].get(lid), members)
+        if g is not None:
+            ghosts[lid] = g
     out: Dict[str, dict] = {}
     for pid, p in projects().items():
-        out[pid] = _compute_one(p, members.get(pid, {}), facts, members, now)
+        out[pid] = _compute_one(
+            p, members.get(pid, {}), facts, members, now, ghosts=ghosts
+        )
     return {"projects": out, "members": members, "facts": facts, "rows": rows}
 
 
@@ -1432,12 +1464,55 @@ def _remember_seen(pending: Dict[str, float]) -> None:
         _log_error("projects: keeping first-seen times failed: %v", err)
 
 
+def _gone_holder(
+    lid: str, item: Optional[dict], members: Dict[str, Dict[str, dict]]
+) -> Optional[dict]:
+    """A member whose session has no row here (closed, on a computer that
+    is off, or gone) but whose work is not merged: it still holds a point's
+    merged proof back (day-two audit: a point read true, the project Done,
+    once the session with the unmerged half was closed). Only what serving
+    a statement reads; None when nothing shows unmerged work (no work item,
+    merged, set aside) or the person deleted it (the work was thrown away)."""
+    if not isinstance(item, dict) or not item:
+        return None
+    if _isnum(item.get("set_aside_at")) and float(item["set_aside_at"]) > 0:
+        return None
+    try:
+        from backend.web.core import work_open as _wo
+
+        if _wo.merged_at_of(item):
+            return None
+    except Exception:  # noqa: BLE001 — unknown is not unmerged
+        return None
+    recs = [ms[lid] for ms in members.values() if lid in ms]
+    if any(m.get("ended") == "deleted" for m in recs):
+        return None
+    title = next((m.get("title") for m in recs if m.get("title")), None)
+    return {
+        "lineage_id": lid,
+        "title": W.clean(title or item.get("title"), 120),
+        "gone": True,
+        "working": False,
+        "unshipped": True,
+        "pr": None,
+        "merged_at": 0.0,
+        "deployed_at": 0.0,
+        "deploy_until": 0.0,
+        "you_said_at": 0.0,
+        "live": None,
+        "check": None,
+        "report": None,
+        "card": None,
+    }
+
+
 def _compute_one(
     p: dict,
     mine: Dict[str, dict],
     facts: Dict[str, dict],
     members: Dict[str, Dict[str, dict]],
     now: float,
+    ghosts: Optional[Dict[str, dict]] = None,
 ) -> dict:
     fin = p["finish"]
     agreed = bool(fin["agreed"])
@@ -1451,7 +1526,15 @@ def _compute_one(
             if serving
             else sfacts
         )
-        statements.append(F.statement_view(st, i + 1, sess, now, agreed, deployed_at))
+        # A member gone from here with its work unmerged still holds it.
+        held = [
+            (ghosts or {})[l]
+            for l in (serving or list(mine))
+            if l in (ghosts or {}) and l in mine
+        ]
+        statements.append(
+            F.statement_view(st, i + 1, sess + held, now, agreed, deployed_at)
+        )
     count = F.count(statements, agreed)
     state = F.project_state(
         statements,
