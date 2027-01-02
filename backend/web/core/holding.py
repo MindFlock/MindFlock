@@ -3252,6 +3252,25 @@ def find(path: str) -> Optional[dict]:
     return None
 
 
+def trashed(path: str) -> Optional[dict]:
+    """The newest folder that was at ``path`` and went from Left over to the
+    Trash (its record stays until it is forgotten)."""
+    want = gc.norm(path)
+    try:
+        names = sorted(os.listdir(root()), reverse=True)
+    except OSError:
+        return None
+    for name in names:
+        rec = _load(name)
+        if (
+            rec
+            and rec.get("state") == "trashed"
+            and gc.norm(str(rec.get("path") or "")) == want
+        ):
+            return dict(rec, id=name)
+    return None
+
+
 def _pins_of(rec: dict) -> List[dict]:
     """Every pin the record names (``pins``; an older record's one ``pin``)."""
     pins = [p for p in rec.get("pins") or [] if isinstance(p, dict) and p.get("ref")]

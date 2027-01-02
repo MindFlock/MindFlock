@@ -432,7 +432,9 @@ def _fill_sizes(rows: list) -> None:
     """Fill ``size_bytes`` on each row — one ``du`` per row, run concurrently
     because a single huge tree otherwise owns the whole wall clock."""
     srv = _server()
-    rows = [r for r in rows if r.get("path")]
+    # A folder that is not there (in Left over, or in the Trash) has no
+    # size here: never "0 B".
+    rows = [r for r in rows if r.get("path") and os.path.isdir(r["path"])]
     if not rows:
         return
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -567,6 +569,8 @@ def recent_rows(sizes: bool = False) -> dict:
         tidied = bool(_finished_tidy.tidied(e)) and not exists
         # A deleted session's folder waits in Left over: Reopen brings it back.
         held = not exists and _finished_tidy.held(e)
+        # …or went on from there to the Trash.
+        in_trash = not exists and not held and _finished_tidy.in_trash(e)
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         rows.append(
             {
@@ -593,6 +597,7 @@ def recent_rows(sizes: bool = False) -> dict:
                 "exists": exists or (tidied and _finished_tidy.restorable(e)) or held,
                 "tidied": tidied,
                 "held": held,
+                "in_trash": in_trash,
                 # Who started it: a finished worker folds under its parent.
                 "parent": str(data.get("parent") or ""),
                 "spawned": bool(data.get("spawned")),

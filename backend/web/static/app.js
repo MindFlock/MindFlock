@@ -37505,6 +37505,14 @@ function dropNoteBody(n) {
 	return `Deletes the history of ${n.name}'s submodules that git kept in the repository after ${n.name} went to the Trash: commits in them that were never pushed are lost. Nothing else is touched.`;
 }
 function emptyBody(h) {
+	return emptyBodyOf(h) + reopenLost(h?.reopen ? [h.reopen] : []);
+}
+function reopenLost(rows) {
+	if (!rows.length) return "";
+	if (rows.length === 1) return ` Reopen of ${rows[0].title} can no longer bring its folder back unless you put it back from the Trash first.`;
+	return ` Reopen can no longer bring the folders of ${rows.length} closed sessions back unless you put them back from the Trash first.`;
+}
+function emptyBodyOf(h) {
 	if (h?.clone && h.commits?.startsWith("May hold")) return "Moves it to the Trash. It may hold a whole clone (not all of it was searched): commits never pushed could exist only in it, and would leave with it when you empty the Trash.";
 	if (h?.clone && h.commits?.startsWith("Holds")) return "Moves it to the Trash. It h" + h.commits.slice(1).replace(/: commits never pushed exist only in it$/, "") + ": commits in it that were never pushed exist only there, and leave with it when you empty the Trash.";
 	if (h?.clone) return "Moves it to the Trash. It is a whole clone: commits in it that were never pushed exist only in it, and leave with it when you empty the Trash.";
@@ -37514,7 +37522,7 @@ function emptyAllBody(items, _bytes) {
 	const go = items.filter((h) => h.trash !== false);
 	const stay = items.length - go.length;
 	const size = go.reduce((n, h) => n + (h.bytes || 0), 0);
-	return (go.length === 1 ? "Moves it" : "Moves them") + ` to the Trash${size ? " (" + humanSize$1(size) + ")" : ""}. ` + (go.length === 1 ? "It leaves" : "They leave") + " your disk when you empty the Trash." + (stay ? ` ${stay === 1 ? "1 folder stays" : stay + " folders stay"}: no Trash is on its disk.` : "");
+	return (go.length === 1 ? "Moves it" : "Moves them") + ` to the Trash${size ? " (" + humanSize$1(size) + ")" : ""}. ` + (go.length === 1 ? "It leaves" : "They leave") + " your disk when you empty the Trash." + reopenLost(go.flatMap((h) => h.reopen ? [h.reopen] : [])) + (stay ? ` ${stay === 1 ? "1 folder stays" : stay + " folders stay"}: no Trash is on its disk.` : "");
 }
 function seenOf(items) {
 	const out = {};
@@ -170950,7 +170958,7 @@ function rowSearchFields(e, alias = "") {
 		e.kind,
 		e.in_place ? "in-place" : "",
 		e.provisioned ? "provisioned" : "",
-		e.wiped ? deletedBadge(e) : e.exists ? "" : "copy of the repo gone",
+		e.wiped ? deletedBadge(e) : e.tidied ? putAwayBadge(e) : e.exists ? "" : "copy of the repo gone",
 		e.source === "disk" ? "on disk" : "closed"
 	];
 }
@@ -171028,7 +171036,24 @@ function endedBadge(ended) {
 function deletedBadge(e) {
 	if (!e.wiped) return "";
 	if (e.held) return "deleted · its folder is in Left over";
-	return e.exists ? "deleted · its folder is back" : "deleted · its folder is gone";
+	if (e.exists) return "deleted · its folder is back";
+	return e.in_trash ? "deleted · its folder is in the Trash" : "deleted · its folder is gone";
+}
+function putAwayBadge(e) {
+	if (!e.tidied) return "";
+	if (e.held) return "put away · its folder is in Left over";
+	if (e.in_trash) return "put away · its folder is in the Trash";
+	return "put away · Reopen makes it again from git";
+}
+function putAwayTitle(e) {
+	if (e.held) return "Its folder waits in Left over, as it was. Reopen puts it back and carries on.";
+	if (e.in_trash) return "Its folder went from Left over to the Trash. Reopen makes a new one from its branch; what was not committed is in the Trash, so put it back from there first to keep it.";
+	return "Its folder is no longer on disk. What was committed is in git: Reopen makes the folder again from its branch.";
+}
+function reopenOffTitle(e) {
+	if (e.exists) return "";
+	if (e.in_trash) return "Its folder is in the Trash: put it back from the Trash first, then Reopen. Or continue in a new session.";
+	return "Its folder is gone, so Reopen can't bring it back. Continue in a new session carries on from its conversation.";
 }
 //#endregion
 //#region src/components/dialogs/RecentDialog.tsx
@@ -171315,8 +171340,8 @@ function RecentDialog() {
 								}),
 								e.tidied && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ws-badge kind",
-									title: "Its folder was tidied away after it finished. Everything is in git: Reopen puts the folder back where it was.",
-									children: "saved in git"
+									title: putAwayTitle(e),
+									children: putAwayBadge(e)
 								}),
 								!!e.ended?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ws-badge kind",
@@ -171356,8 +171381,11 @@ function RecentDialog() {
 						}),
 						e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-primary btn-sm recent-reopen",
-							disabled: gone || busy,
+							disabled: busy,
+							"aria-disabled": gone || void 0,
+							title: gone ? reopenOffTitle(e) : void 0,
 							onClick: () => {
+								if (gone) return;
 								closeDialog();
 								reopenFromList({
 									id: e.id,

@@ -455,12 +455,28 @@ def remove_ready(srv, ids: List[str]) -> dict:
 # ------------------------------------------------------------- held folders
 
 
-def held() -> dict:
+def held(srv=None) -> dict:
     """The list's Put away group: every folder in the holding folder
-    (``core/holding.py``) → ``{items, count, bytes}``."""
+    (``core/holding.py``) → ``{items, count, bytes}``. With ``srv`` each
+    item says ``reopen``: the Recently closed row that still names its
+    folder (``{"id", "title"}``, else None), whose Reopen a Move to Trash
+    takes the folder from."""
     from backend.web.core import holding
 
-    return holding.summary()
+    out = holding.summary()
+    if srv is None:
+        return out
+    entries = _entries(srv)
+    out = dict(out)
+    out["items"] = [
+        (
+            dict(it, reopen=_row_for(entries, str(it.get("path") or "")))
+            if isinstance(it, dict)
+            else it
+        )
+        for it in out.get("items") or []
+    ]
+    return out
 
 
 def _row_for(entries: List[dict], path: str) -> Optional[dict]:

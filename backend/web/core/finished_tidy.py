@@ -304,15 +304,27 @@ def restorable(entry: dict) -> bool:
 
 
 def held(entry: dict) -> bool:
-    """A deleted session whose folder waits in Left over: Reopen brings it
-    back (its folder is not where it was, so :func:`restorable` says no)."""
+    """A deleted or put-away session whose folder waits in Left over: Reopen
+    brings it back (for a deleted one :func:`restorable` says no, its folder
+    not being where it was)."""
+    return _left_over(entry, "find")
+
+
+def in_trash(entry: dict) -> bool:
+    """A deleted or put-away session whose folder went from Left over to the
+    Trash: Reopen can't bring that folder back until it is put back from the
+    Trash (a put-away one reopens on a new folder from its branch)."""
+    return _left_over(entry, "trashed")
+
+
+def _left_over(entry: dict, how: str) -> bool:
     f = folder_of(entry)
-    if not entry.get("wiped") or not f or os.path.isdir(f):
+    if not (entry.get("wiped") or tidied(entry)) or not f or os.path.isdir(f):
         return False
     try:
         from backend.web.core import holding
 
-        return holding.find(f) is not None
+        return getattr(holding, how)(f) is not None
     except Exception:  # noqa: BLE001
         return False
 

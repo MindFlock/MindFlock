@@ -6292,7 +6292,8 @@
     if (ent.exists === false) {
       var gone = document.createElement("span");
       gone.className = "act-hint";
-      gone.textContent = "worktree gone";
+      // Where its folder is, in the words the desktop row uses.
+      gone.textContent = ent.in_trash ? "its folder is in the Trash" : "its folder is gone";
       row.appendChild(gone);
       return row;
     }

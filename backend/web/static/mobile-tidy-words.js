@@ -68,6 +68,16 @@ var MindFlockTidyWords = (function(exports) {
 	/** The Move to Trash dialog of one held folder (judge 12: MindFlock
 	* never deletes it; the person's own Trash does, when they empty it). */
 	function emptyBody(h) {
+		return emptyBodyOf(h) + reopenLost(h?.reopen ? [h.reopen] : []);
+	}
+	/** What a Move to Trash ends: Reopen of a closed session whose folder this
+	* is can no longer bring the folder back ("" when no such session). */
+	function reopenLost(rows) {
+		if (!rows.length) return "";
+		if (rows.length === 1) return ` Reopen of ${rows[0].title} can no longer bring its folder back unless you put it back from the Trash first.`;
+		return ` Reopen can no longer bring the folders of ${rows.length} closed sessions back unless you put them back from the Trash first.`;
+	}
+	function emptyBodyOf(h) {
 		if (h?.clone && h.commits?.startsWith("May hold")) return "Moves it to the Trash. It may hold a whole clone (not all of it was searched): commits never pushed could exist only in it, and would leave with it when you empty the Trash.";
 		if (h?.clone && h.commits?.startsWith("Holds")) return "Moves it to the Trash. It h" + h.commits.slice(1).replace(/: commits never pushed exist only in it$/, "") + ": commits in it that were never pushed exist only there, and leave with it when you empty the Trash.";
 		if (h?.clone) return "Moves it to the Trash. It is a whole clone: commits in it that were never pushed exist only in it, and leave with it when you empty the Trash.";

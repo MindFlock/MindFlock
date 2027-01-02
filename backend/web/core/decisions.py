@@ -2348,10 +2348,30 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
     )
 
 
-def _pr_on_the_way(rec: dict) -> bool:
+#: How long after its autopilot opened a session's PR the row may still read
+#: "pushed" with no PR: the tick that reads the PR comes after.
+PR_CATCH_UP_S = 300.0
+
+
+def _pr_on_the_way(rec: dict, row: Optional[dict] = None, now: float = 0.0) -> bool:
     """Is a running autopilot record carrying its session to a PR (or past
-    it, to a merge)? Halted or done: no, nothing will open it by itself."""
-    return rec.get("state") == "running" and rec.get("depth") in ("pr", "merge")
+    it, to a merge)? Halted: no, nothing will open it by itself. Done: only
+    in the moment after it opened the PR (its step "pr", ``row``'s branch,
+    :data:`PR_CATCH_UP_S`), while the row, read by the tick before, still
+    says "pushed" and knows no PR: "Ready for PR · Open the PR" then was a
+    card for a PR already open, and the next card after a Yes went to it
+    (the r8 walk: after docs-refresh, release-notes came back)."""
+    if rec.get("depth") not in ("pr", "merge"):
+        return False
+    if rec.get("state") == "running":
+        return True
+    if rec.get("state") != "done" or rec.get("step") != "pr" or row is None:
+        return False
+    branch = str(rec.get("branch") or "")
+    if branch and branch != str(row.get("branch") or ""):
+        return False
+    at = _num(rec.get("updated"))
+    return bool(at) and (now or time.time()) - at <= PR_CATCH_UP_S
 
 
 def pr_failed(rec: dict) -> str:
@@ -2547,7 +2567,7 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         return None
     title = str(row.get("title") or "")
     rec = ctx.autopilot.get(title) or {}
-    if _pr_on_the_way(rec):
+    if _pr_on_the_way(rec, row, ctx.now):
         # The autopilot is opening this PR (a Yes that ships, Fast-track):
         # asking for it again would be a second press for one job and one
         # more on the count. It comes back if the run stops (the PR failed,

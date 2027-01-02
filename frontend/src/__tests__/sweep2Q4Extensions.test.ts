@@ -43,7 +43,12 @@ const EXT: ExtensionInfo = {
   },
 } as unknown as ExtensionInfo;
 
-const settle = () => new Promise((r) => setTimeout(r, 50));
+// Until the window's load has ended (its module is a real import(), which
+// under a loaded machine takes longer than any fixed wait: 50 ms once read
+// "loading" where "error" was due). Only the end is waited for, never a
+// wanted answer: a wrong "ready" or "error" still fails below.
+const loaded = (key: string) =>
+  vi.waitFor(() => expect(host.extPaneView(key).status).not.toBe("loading"), { timeout: 10_000, interval: 20 });
 
 describe("the first manifest reaches every reader", () => {
   it("a sync that changes the enabled set tells subscribers; the same set again does not", () => {
@@ -69,14 +74,14 @@ describe("Try again on a failed extension window", () => {
     host.syncExtensions([EXT]);
     const key = host.openExtPane("retryfix", "pane");
     expect(key).toBe("retryfix:pane");
-    await settle();
+    await loaded(key);
     // The first load failed: the window says so, and stays failed by itself.
     expect(host.extPaneView(key)).toMatchObject({ status: "error", error: "server restarting" });
     await host.activateExtension(EXT);
     expect(host.extPaneView(key).status).toBe("error");
 
     host.retryExtSurface(key, "pane");
-    await settle();
+    await loaded(key);
     expect(host.extPaneView(key).status).toBe("ready");
     expect(host.extActivationError("retryfix")).toBeUndefined();
     host.syncExtensions([]);

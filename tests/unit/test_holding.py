@@ -1021,6 +1021,25 @@ def test_put_back_names_the_recently_closed_row_reopen_needs(env, monkeypatch):
     assert b["reopen"] == {"id": "w2-new", "title": "w2"}
 
 
+def test_left_over_names_the_reopen_a_move_to_trash_ends(env, monkeypatch):
+    """The walk's F3: each Left over item names the Recently closed row that
+    still needs its folder (the Move to Trash question says Reopen ends),
+    and once in the Trash the folder is found as trashed, not held."""
+    from backend.web.core import finished_tidy_driver as ftd
+
+    entry, path = closed(env, "w3")
+    monkeypatch.setattr(ftd, "_entries", lambda srv: [dict(entry, id="w3", title="w3")])
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w3", kind="deleted")
+    assert rec and not err, err
+    (it,) = [i for i in ftd.held(object())["items"] if i["id"] == rec["id"]]
+    assert it["reopen"] == {"id": "w3", "title": "w3"}
+    assert "reopen" not in ftd.held()["items"][0]  # no server: as before
+    assert holding.find(path) and holding.trashed(path) is None
+    n, err = holding.empty(rec["id"])
+    assert err == "" and n > 0
+    assert holding.find(path) is None and holding.trashed(path)["id"] == rec["id"]
+
+
 def test_shown_spells_the_home_folder_as_tilde_through_links(tmp_path, monkeypatch):
     real = tmp_path / "real-home"
     (real / "w").mkdir(parents=True)
