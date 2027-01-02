@@ -379,23 +379,16 @@ def test_a_project_with_no_remote_stops_at_commit_and_says_why(tmp_path):
     got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
     assert got["far"] == "commit"
     assert got["wanted"] == "pr"
-    # N1: a rule that reaches main (a PR, a merge) commits and then merges
-    # into main on this computer (core.merge_here), and says so; nothing
-    # goes outward, Y presses it.
-    assert got["here"] is True
-    assert got["rule"] == "acme-api has no remote, so it merges here"
+    assert got["rule"] == "acme-api has no remote to push to"
+    # Its button says commit, and only commit: nothing outward, Y presses it.
     assert C.label(got["far"], "Looks good", False) == "Looks good: commit"
     # A chip on the card is stopped the same way.
     C.set_card("k", "merge")
     snap = C.snapshot([{"title": "api-auth", "repo": str(repo)}])
-    got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
-    assert got["far"] == "commit" and got["here"] is True
-    # A push only ever meant the branch: it stops at commit, nothing merges.
-    C.set_card("k", "push")
-    snap = C.snapshot([{"title": "api-auth", "repo": str(repo)}])
-    got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
-    assert got["far"] == "commit" and got["here"] is False
-    assert got["rule"] == "acme-api has no remote to push to"
+    assert (
+        C.reach(snap, title="api-auth", key="k", session_depth="", live=True)["far"]
+        == "commit"
+    )
 
 
 def test_a_local_bare_repository_counts_as_a_remote(tmp_path):
@@ -483,29 +476,6 @@ def test_a_yes_on_work_its_agent_committed_says_already_committed(
     assert card["yes"]["label"] == label
     assert card["yes"]["effect"] == effect
     assert "Commits" not in card["yes"]["effect"]
-
-
-@pytest.mark.parametrize(
-    "rows_extra,effect",
-    [
-        (
-            COMMITTED,
-            "Already committed; merges feat/csv-export into main on this computer",
-        ),
-        ({}, "Commits it, then merges feat/csv-export into main on this computer"),
-    ],
-)
-def test_a_yes_on_a_project_with_no_remote_merges_into_main_here(
-    acme, monkeypatch, rows_extra, effect
-):
-    """N1: "Looks great: already committed" only answered the card and left
-    the work on its branch; with no remote a Yes whose rule reaches main
-    says it merges into main here (core.merge_here), committed or not."""
-    monkeypatch.setattr(C, "has_remote", lambda path: False)
-    _seed("new", rules={"acme/acme-api": "pr"})
-    card = _card(rows=[_row(**rows_extra)])
-    assert card["yes"]["label"] == "Looks great: merge into main here"
-    assert card["yes"]["effect"] == effect
 
 
 def test_uncommitted_changes_left_still_commit(acme):

@@ -38847,27 +38847,6 @@ async function mergeSession(title, overrideRedZones = false, confirmed = false) 
 	}
 	await freshStage(title);
 }
-function mergeHereBase(inst) {
-	return (inst?.base_branch || "").trim() || "main";
-}
-async function mergeHereSession(title, confirmed = false) {
-	if (!title || !requireGit()) return;
-	const base = mergeHereBase(instances$2().find((r) => r.title === title));
-	if (!confirmed) {
-		confirmPop("Merge into " + base + " here?", displayName(title) + "'s branch goes into " + base + " in this project's own folder on this computer. It has no remote, so this is how its work reaches " + base + ".", [{
-			label: "Merge into " + base,
-			primary: true,
-			run: () => void mergeHereSession(title, true)
-		}]);
-		return;
-	}
-	try {
-		toast((await instApi(title, "/merge-here", { method: "POST" }))?.says || "Merged into " + base + " on this computer");
-	} catch (err) {
-		errorPop("Couldn't merge it here", errMsg(err));
-	}
-	await freshStage(title);
-}
 async function rerunSetup(title) {
 	if (!title) return;
 	try {
@@ -58881,11 +58860,6 @@ var SESSION_ACTIONS = {
 		external: (c) => !c.prSupport,
 		enabled: (c) => gitHere(c) && c.inst?.stage === "pr",
 		run: (t) => void mergeSession(t)
-	},
-	mergeHere: {
-		label: (c) => "Merge into " + mergeHereBase(c.inst) + " here…",
-		enabled: (c) => gitHere(c) && c.inst?.has_origin === false && c.inst?.stage === "committed",
-		run: (t) => void mergeHereSession(t)
 	},
 	viewPr: {
 		label: "View PR",
@@ -139118,7 +139092,6 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		greyed(fromTable("push"), empty ? NOTHING_TO_PUSH : ""),
 		greyed(fromTable("pr"), empty ? NOTHING_TO_PUSH : noGithub),
 		greyed(fromTable("merge"), noGithub),
-		fromTable("mergeHere"),
 		fromTable("viewPr"),
 		ft && !peer && !inst.general && {
 			key: "fast-track",

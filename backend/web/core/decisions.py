@@ -1190,16 +1190,6 @@ def committed(row: Optional[dict]) -> bool:
     return not int(_num(left.get("files")))
 
 
-def _here_effect(base: str, branch: str, done: bool) -> str:
-    """The sentence under a Yes that merges into main on this computer (a
-    project with no remote, core.merge_here)."""
-    what = branch or "the work"
-    into = base or "main"
-    if done:
-        return "Already committed; merges %s into %s on this computer" % (what, into)
-    return "Commits it, then merges %s into %s on this computer" % (what, into)
-
-
 def _lane_effect(lane: str, base: str, branch: str, done: bool = False) -> str:
     into = base or "its base branch"
     if done and lane in ("commit", "push", "pr", "merge"):
@@ -2091,16 +2081,7 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
         word = yes_w if far else REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
         done = bool(live and committed(row))
         label = _carry.label(far, word, failed)
-        here = bool(r.get("here")) and far == "commit" and not landed
-        if here:
-            # No remote: committed, then merged into main on this computer
-            # (core.merge_here, newcomer walk N1) — not "already committed",
-            # which only answered the card and left the work on its branch.
-            label = "%s: merge into %s here" % (
-                _carry.ANYWAY if failed else word,
-                base or "main",
-            )
-        elif done and far == "commit":
+        if done and far == "commit":
             label = "%s: already committed" % (_carry.ANYWAY if failed else word)
         out = dict(
             r,
@@ -2108,11 +2089,7 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
             effect=(
                 "Marks it reviewed — it already landed"
                 if landed
-                else (
-                    _here_effect(base, branch, done)
-                    if here
-                    else _carry.effect(far, base, branch, done=done)
-                )
+                else _carry.effect(far, base, branch, done=done)
             ),
             half=None,
         )

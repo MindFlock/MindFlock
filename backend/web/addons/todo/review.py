@@ -1128,24 +1128,11 @@ def ship_block(card: dict, live: bool) -> dict:
     }
 
 
-def _on_its_way(
-    depth: str, card: dict, committed: bool = False, here: bool = False
-) -> str:
+def _on_its_way(depth: str, card: dict, committed: bool = False) -> str:
     """The verdict's ``detail`` the moment a Looks good starts a ship; the
     outcome lines (:func:`outcome_line`) follow as each step lands.
     ``committed``: the agent had committed the work itself, so nothing is
-    committed again (judge 10, daily 4). ``here``: a project with no remote,
-    merged into main on this computer once committed (core.merge_here)."""
-    if here:
-        if committed:
-            return "Marked reviewed. Already committed; merging %s into %s here" % (
-                _on_branch(card),
-                _into(card),
-            )
-        return "Marked reviewed. Committing %s, then merging it into %s here" % (
-            _on_branch(card),
-            _into(card),
-        )
+    committed again (judge 10, daily 4)."""
     if committed:
         if depth == "commit":
             return "Marked reviewed. Already committed on %s" % _on_branch(card)
@@ -1193,10 +1180,6 @@ def outcome_line(card: dict, data: dict) -> Tuple[str, bool]:
     pr = ("PR #%d" % num) if num else "A PR"
     if step == "merge":
         return "%s merged into %s" % (pr, _into(card)), True
-    if step == "merge_here":
-        # A project with no remote: merged into main on this computer
-        # (core.merge_here).
-        return "Merged into %s on this computer" % _into(card), True
     if step == "pr":
         before = str(verdict.get("pr_before") or "")
         verb = "is open into" if (before and before == url) else "opened into"
@@ -1427,9 +1410,8 @@ async def _looks_good(cid: str, far, words, note: str = "") -> dict:
     depth = str(now.get("far") or "")
     committed = bool(now.get("committed")) and not now.get("half")
     shipping = ""
-    here = bool(now.get("here")) and depth == "commit"
     if depth:
-        ok, err = await _carry.ship(title, depth, here=here)
+        ok, err = await _carry.ship(title, depth)
         if not ok:
             raise ReviewError(
                 409,
@@ -1437,7 +1419,7 @@ async def _looks_good(cid: str, far, words, note: str = "") -> dict:
                 "Nothing was sent: couldn't %s (%s)" % (_carry.FAR_WORDS[depth], err),
             )
         shipping = depth
-        detail = _on_its_way(depth, card, committed, here=here)
+        detail = _on_its_way(depth, card, committed)
         if now.get("half"):
             detail = "Doing the rest: %s" % _carry.rest_words(now["half"]["rest"])
     else:

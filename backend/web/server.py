@@ -270,7 +270,6 @@ from backend.web.core import settings_sync as _settings_sync
 from backend.web.core import setup_steps as _setup_steps
 from backend.web.core import autopilot as _autopilot
 from backend.web.core import lanes as _lanes
-from backend.web.core import merge_here as _merge_here
 from backend.web.core import team_runs as _team_runs
 from backend.web.core import team_run_driver as _team_run_driver
 from backend.web.core import flight_driver as _flight_driver
@@ -2577,13 +2576,6 @@ def _session_snapshot(i, queues: dict) -> dict:
                 d["merge_state"] = _pr_merge_state(_wt_ms, _br_ms)
         except Exception:  # noqa: BLE001 — a probe never fails a poll
             d["merge_state"] = None
-    # The branch its work is measured against (memoised ~30 s): what the Git
-    # menu's "Merge into <base> here" names for a project with no remote
-    # (core.merge_here).
-    try:
-        d["base_branch"] = _session_base_branch(i) or ""
-    except Exception:  # noqa: BLE001 — a probe never fails a poll
-        d["base_branch"] = ""
     d["queue"] = _queue_summary(i.Title, queues)
     # A dict read off an already-loaded store, so it is computed fresh on BOTH
     # snapshot paths and therefore never needs a _SNAPSHOT_PROBE_KEYS carry-over.
@@ -2712,7 +2704,6 @@ _SNAPSHOT_PROBE_KEYS = (
     "failed_hook",
     "failed_at",
     "merge_state",
-    "base_branch",
     "tokens",
     "tokens_in",
     "tokens_cache_read",
@@ -2769,7 +2760,6 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["pr_url"] = None
     d["pr_merged"] = False
     d["merge_state"] = None
-    d["base_branch"] = ""
     d["memory"] = _memory_watch.row(i.Title)  # a dict read, fresh on both paths
     d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
     d["fair_share"] = _fair_share.for_session(i.Title)  # None = nothing to show
@@ -14720,9 +14710,7 @@ async def instance_ship_now(title: str, payload: Optional[dict] = None) -> JSONR
     WITHOUT the idle dwell and without "ask first" — the approval behind the
     bell's Commit / Open the PR (``{"commit_message": ...}`` commits the
     card's edited message as written), and "take what's there now" from the
-    pane menu. ``{"merge_here": true}`` with the commit lane: once committed,
-    the run merges it into main on this computer (core.merge_here). 409
-    while the agent is mid-turn."""
+    pane menu. 409 while the agent is mid-turn."""
     if not git_available():
         return _no_git_response()
     inst, err = _inst_or_404(title)
@@ -14759,10 +14747,7 @@ async def instance_ship_now(title: str, payload: Optional[dict] = None) -> JSONR
     try:
         await asyncio.to_thread(
             lambda: _lanes.ship_now(
-                title,
-                str(body.get("lane") or ""),
-                message=message.strip()[:5000],
-                merge_here=bool(body.get("merge_here")),
+                title, str(body.get("lane") or ""), message=message.strip()[:5000]
             )
         )
     except _lanes.LaneError as err:
@@ -14770,37 +14755,6 @@ async def instance_ship_now(title: str, payload: Optional[dict] = None) -> JSONR
     _publish_autopilot(title)
     return JSONResponse(
         {"ok": True, "lane": _lanes.lane_dto(title), "autopilot": _autopilot_dto(title)}
-    )
-
-
-@app.post("/api/instances/{title}/merge-here")
-async def instance_merge_here(title: str) -> JSONResponse:
-    """Merge the session's branch into its base on this computer, for a
-    project with no remote (core.merge_here: the Git menu's "Merge into
-    <base> here"; a Yes on its check card does the same once committed) →
-    ``{"ok", "result", "how", "says", "base", "branch"}``. 409 with the
-    words when it is refused (uncommitted changes in the way, a merge under
-    way, a remote to ship through) or conflicts (aborted: nothing changed)."""
-    if not git_available():
-        return _no_git_response()
-    inst, err = _inst_or_404(title)
-    if err is not None:
-        return err
-    peer_err = _peer_guard.refusal(inst, "merging")
-    if peer_err is not None:
-        return peer_err
-    res = await asyncio.to_thread(_merge_here.merge_session, title)
-    _publish_autopilot(title)
-    if res.get("result") in ("merged", "up_to_date"):
-        return JSONResponse(dict(res, ok=True))
-    return JSONResponse(
-        {
-            "error": str(res.get("says") or "couldn't merge"),
-            "code": str(res.get("result") or "error"),
-            "files": list(res.get("files") or []),
-            "base": res.get("base") or "",
-        },
-        status_code=409,
     )
 
 

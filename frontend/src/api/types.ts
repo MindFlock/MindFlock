@@ -395,10 +395,6 @@ export interface MoveWait {
 export interface Instance {
   title: string;
   branch: string;
-  /** The branch its work is measured against (the server's
-   * `_session_base_branch`): what "Merge into <base> here" names. "" until
-   * the session was probed. */
-  base_branch?: string;
   repo: string;
   folder: string;
   folder_label: string;
