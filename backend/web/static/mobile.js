@@ -6266,6 +6266,47 @@
     })]);
   }
 
+  // Closed sessions with nothing left to reopen that the age rule took off
+  // the list since it was last seen (GET /api/recent `removed_notice`): said
+  // once at the top, until Dismiss, which tells the server it was seen. This
+  // computer's list only (another device's sheet rows come through fwd).
+  var recentNoticeEl = null;
+  function recentNoticeSync(seq) {
+    fetch("/api/recent").then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (j) {
+        if (seq !== recentSeq) return;
+        var n = j && j.removed_notice;
+        if (!recentNoticeEl) {
+          recentNoticeEl = document.createElement("div");
+          recentNoticeEl.id = "recent-notice";
+          recentNoticeEl.className = "recent-row recent-notice hidden";
+          recentNoticeEl.setAttribute("role", "status");
+          recentListEl.parentNode.insertBefore(recentNoticeEl, recentListEl);
+        }
+        recentNoticeEl.textContent = "";
+        recentNoticeEl.classList.toggle("hidden", !(n && n.words));
+        if (!n || !n.words) return;
+        var words = document.createElement("span");
+        words.className = "recent-notice-words";
+        words.textContent = n.words + ".";
+        var ok = document.createElement("button");
+        ok.type = "button";
+        ok.className = "recent-reopen recent-notice-ok";
+        ok.textContent = "Dismiss";
+        ok.addEventListener("click", function () {
+          recentNoticeEl.classList.add("hidden");
+          fetch("/api/recently-closed/removed-notice/seen", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          }).catch(function () {});
+        });
+        recentNoticeEl.appendChild(words);
+        recentNoticeEl.appendChild(ok);
+      });
+  }
+
   // Every source's list, this device first. Single-device: just this one —
   // the sheet it always was.
   function openRecentSheet() {
@@ -6275,6 +6316,7 @@
     recentListEl.appendChild(folderNote("Loading…"));
     openSheet(recentSheet);
     var seq = ++recentSeq;
+    recentNoticeSync(seq);
     loadDevices()
       .then(function () {
         if (seq !== recentSeq) return null;

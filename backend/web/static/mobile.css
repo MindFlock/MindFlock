@@ -1331,6 +1331,10 @@ html, body {
 }
 .recent-row .recent-reopen { flex: 0 0 auto; min-width: 0; padding: var(--ctl-pad-lg);
 min-height: var(--ctl-h-lg); }
+/* The list's one notice (GET /api/recent removed_notice), above the rows. */
+#recent-notice { margin-bottom: 8px; color: var(--text); font-size: 14px; line-height: 1.4; }
+#recent-notice.hidden { display: none; }
+#recent-notice .recent-notice-words { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 .ask-detail {
   font-size: 13px;

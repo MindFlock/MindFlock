@@ -692,7 +692,7 @@ var MindFlockStack = (function () {
     read();
     readPhone();
     clearInterval(S.timer);
-    S.timer = setInterval(function () { if (!document.hidden) read(); }, READ_MS);
+    S.timer = setInterval(function () { if (!document.hidden) read(false); }, READ_MS);
   }
   // Where ‹ goes: the screen under the stack, by its name (u10's walk: it
   // said "‹ Home" over the sessions list; Home is the thread page). Home
@@ -776,10 +776,25 @@ var MindFlockStack = (function () {
       settle(dropAnswered(S.body, S.answered, now), false);
       if (S.isOpen || S.inline) paint(true);
     }
-    if (S.root || S.inline) read();
+    if (S.root || S.inline) read(true);
     return hit;
   }
-  function read() {
+  // The list, from Home's one shared read (mobile-home.js share: one read
+  // for the phone, backoff when it fails); `force` for a read right after
+  // something happened (an answer, a link) rather than the screen's clock.
+  // Without Home (a page that loads the stack alone) its own read.
+  function listened(body) {
+    if (!body || !(S.root || S.inline)) return;
+    settle(dropAnswered(body, S.answered, Date.now()), true);
+    if (S.isOpen || S.inline) paint();
+  }
+  function read(force) {
+    var h = H();
+    if (h && h.share && h.listen) {
+      h.listen(listened);
+      h.share(force !== false);
+      return;
+    }
     var mine = ++S.seq;
     fetch("/api/decisions").then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; })

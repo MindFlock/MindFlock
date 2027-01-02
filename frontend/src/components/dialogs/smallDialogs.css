@@ -428,6 +428,23 @@
 
 /* Under the list: how many rows (and their size), then the sweep and
    Refresh, quiet (the list and its Reopen come first). */
+/* The list's one notice (GET /api/recent removed_notice): said once, above
+   everything, until Dismiss. */
+.recent-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+.recent-notice > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .recent-bar {
   display: flex;
   align-items: center;

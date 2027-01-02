@@ -61,6 +61,9 @@ var document = { createElement: function (t) { return new El(t); } };
 var recentListEl = new El("div"), recentErrEl = new El("div");
 var sessionsSheet = {}, recentSheet = {};
 function openSheet() {} function closeSheet() {}
+// The removed-rows notice's own read (GET /api/recent): the journey
+// tests/e2e/test_removed_notice.py walks it; the sheet's rows are this test's.
+function recentNoticeSync() {}
 var flashed = [], polls = 0, fetched = [];
 function flashStatus(m) { flashed.push(m); } function poll() { polls++; }
 var pendingNew = "", pendingNewUntil = 0, PENDING_NEW_MS = 1000;

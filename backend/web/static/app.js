@@ -171050,6 +171050,10 @@ function foldWorkers(rows) {
 function foldLine(parent, n) {
 	return `${n} worker${n === 1 ? "" : "s"} of ${parent}`;
 }
+function removedNoticeText(n) {
+	const w = (n?.words || "").trim();
+	return w ? /[.!?]$/.test(w) ? w : w + "." : "";
+}
 function entryLabel(e, alias = "") {
 	return alias || e.title || e.branch || e.name || "(untitled)";
 }
@@ -171257,6 +171261,7 @@ function RecentDialog() {
 	const closeDialog = useUi((s) => s.closeDialog);
 	const aliases = useUi((s) => s.aliases);
 	const [data, setData] = (0, import_react.useState)(null);
+	const [noticeSeen, setNoticeSeen] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [query, setQuery] = (0, import_react.useState)("");
@@ -171622,6 +171627,19 @@ function RecentDialog() {
 		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or put its folder away: it waits in Left over.",
 		onCancel: closeDialog,
 		children: [
+			!noticeSeen && removedNoticeText(data?.removed_notice) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "recent-notice",
+				role: "status",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: removedNoticeText(data?.removed_notice) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "btn btn-secondary btn-sm",
+					type: "button",
+					onClick: () => {
+						setNoticeSeen(true);
+						api("/api/recently-closed/removed-notice/seen", { method: "POST" }).catch(() => {});
+					},
+					children: "Dismiss"
+				})]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dlg-filter-row",
 				children: [

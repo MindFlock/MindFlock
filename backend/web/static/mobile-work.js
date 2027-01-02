@@ -601,7 +601,7 @@ var MindFlockWork = (function () {
   function tick(force) {
     if (!S.mounted || document.hidden) return;
     var now = Date.now();
-    if (S.title && !S.decBusy && (force || now - S.decAt > DECISIONS_MS)) readDecisions();
+    if (S.title && !S.decBusy && (force || now - S.decAt > DECISIONS_MS)) readDecisions(force);
     if (S.title) readFlight(force);
     // The moves list only for a phone that may do more than answer (the gate
     // refuses it the read, and its Bring back).
@@ -609,7 +609,22 @@ var MindFlockWork = (function () {
     // Likewise the starts waiting to hear from another computer, and their Start it here.
     if (!S.title && S.answerOnly === false && S.startsOk && !S.startsBusy && (force || now - S.startsAt > STARTS_MS)) readStarts();
   }
-  function readDecisions() {
+  // The session's card from Home's one shared read (mobile-home.js share:
+  // one read for the phone, backoff when it fails); without Home its own.
+  function listened(body) {
+    S.decAt = Date.now();
+    if (!body || !Array.isArray(body.cards)) return;
+    S.decisions = body;
+    if (S.title) paintSession();
+  }
+  function readDecisions(force) {
+    var h = H();
+    if (h && h.share && h.listen) {
+      h.listen(listened);
+      S.decAt = Date.now();
+      h.share(!!force);
+      return;
+    }
     S.decBusy = true;
     call("GET", "/api/decisions").then(function (res) {
       S.decBusy = false;

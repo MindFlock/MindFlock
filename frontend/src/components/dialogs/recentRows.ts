@@ -113,8 +113,25 @@ export function foldLine(parent: string, n: number): string {
   return `${n} worker${n === 1 ? "" : "s"} of ${parent}`;
 }
 
+/** Closed sessions with nothing left to reopen that the age rule took off
+ * the list since the person last saw it (GET /api/recent `removed_notice`);
+ * null when there is nothing to say. It stays until the page that showed it
+ * POSTs /api/recently-closed/removed-notice/seen. */
+export interface RemovedNotice {
+  count: number;
+  at: number;
+  words: string;
+}
+
+/** The notice's line as the list shows it: the server's words, one sentence. */
+export function removedNoticeText(n: RemovedNotice | null | undefined): string {
+  const w = (n?.words || "").trim();
+  return w ? (/[.!?]$/.test(w) ? w : w + ".") : "";
+}
+
 export interface RecentData {
   rows: RecentRow[];
+  removed_notice?: RemovedNotice | null;
   hidden: {
     protected: number;
     protected_names: string[];
