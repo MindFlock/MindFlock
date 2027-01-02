@@ -900,6 +900,10 @@ def _derive(inst: dict) -> dict:
         return out("offline") if gave_up else out("starting")
     if inst.get("pending") or inst.get("status") == "loading":
         return out("starting")
+    if inst.get("activity") == "starting":
+        # Listed before its agent was ever read (server.UNREAD_ACTIVITY):
+        # not idle, not free for work.
+        return out("starting")
     # Its agent isn't installed here or isn't signed in (the row's
     # ``agent_block``, core.agent_block): nothing starts until you act.
     block = _d(inst.get("agent_block"))

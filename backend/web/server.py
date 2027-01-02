@@ -2738,6 +2738,13 @@ _SNAPSHOT_PROBE_KEYS = (
 )
 
 
+#: A cheap row's activity before its session was ever probed (and carried
+#: no published reading): the row says so instead of "idle". Readers show
+#: it as Starting (words.row_status, the desktop's and the phone's state)
+#: and count it as busy (prompt_router.busy_words, the move check).
+UNREAD_ACTIVITY = "starting"
+
+
 def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dict:
     """One session's /api/instances entry WITHOUT the expensive probes.
 
@@ -2778,7 +2785,10 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["tokens_cost"] = 0.0
     d["tokens_model"] = ""
     d["budget"] = _budget_status_for(i.Title, 0.0)
-    d["activity"] = "idle"
+    # Never read yet (a session created a moment ago, or every session on a
+    # cold boot before the first tick): not "idle", which every client reads
+    # as free to take work while its first turn may be under way.
+    d["activity"] = UNREAD_ACTIVITY
     d["activity_since"] = _agent_state.state_since(i.Title)
     d["stopped_by_you"] = d["end_unconfirmed"] = None
     d["asking"] = None
