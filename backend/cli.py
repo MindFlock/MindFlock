@@ -2133,7 +2133,10 @@ def _cmd_new(args: argparse.Namespace) -> int:
     # The server returns 202 and does the heavy lifting (worktree + tmux +
     # provisioning) in the background; poll briefly so failures are visible.
     # Past "loading" its agent is still starting for a moment; only then
-    # does the row say what it waits for (a sign-in shows up there).
+    # does the row say what it waits for (a sign-in shows up there). A row
+    # that reads "closed" this early is read again until the deadline: right
+    # after the start the agent's pane can read as ended before the agent is
+    # up (a disk walk saw 2 of 8 fresh sessions say closed, then idle).
     deadline = time.monotonic() + _NEW_WAIT_S
     status = "loading"
     row: dict = {}
@@ -2153,7 +2156,8 @@ def _cmd_new(args: argparse.Namespace) -> int:
         row = match[0] if isinstance(match[0], dict) else {}
         status = str(row.get("status", ""))
         if status != "loading" and not _words.is_starting(row):
-            break
+            if _words.state_of(row) != "offline":
+                break
     if status == "loading":
         print("still provisioning (status: loading) — watch it with `mindflock ls`")
     else:

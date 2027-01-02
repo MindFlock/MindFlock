@@ -689,6 +689,16 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "todos": False,
         "worker_report": False,
     },
+    "disk-day": {
+        "summary": "Onboarded, no sessions, with the sweeps a real day runs "
+        "(finished workers close themselves, the worktree sweep runs): for a "
+        "walk that counts what a day leaves on disk.",
+        "sessions": [],
+        "routes": [],
+        "todos": False,
+        "worker_report": False,
+        "env": {"MINDFLOCK_AUTO_CLOSE": "1", "MINDFLOCK_WORKTREE_GC": "1"},
+    },
     "empty-first-run": {
         "summary": "The very first launch: not onboarded, nothing made.",
         "sessions": [],

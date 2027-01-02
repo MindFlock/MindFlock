@@ -7,7 +7,9 @@ session's records age out: that MindFlock made a worktree that does not sit
 under its worktrees root, and whether the branch was one MindFlock cut (and may
 delete once merged) or one the person brought (never deleted). One JSON line
 per ``Setup`` keeps both. Append-only while a worktree lives; the collector
-drops a line when it removes the worktree. Never raises.
+drops a line when it removes the worktree, and Left over's Forget it drops
+the line of a folder gone for good once its branch is gone too
+(``holding._forget_made``). Never raises.
 """
 
 from __future__ import annotations
