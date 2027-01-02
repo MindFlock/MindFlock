@@ -211,6 +211,11 @@
   // next message wakes it — the desktop pane's words — and the poll tick
   // attaches once it is awake (attachWhenReady). The shell tab still attaches.
   var ASLEEP_LINE = "Asleep. Wakes on your next message";
+  // The Shell tab of a sleeping session: what is typed there goes to the
+  // shell, so the line says where the waking message goes (laptop L1: Shell
+  // and Diff said nothing, only the clock and Wake).
+  // It names the agent's tab as the page does (V1_TABS: "Terminal"; else "Agent").
+  var ASLEEP_SHELL_LINE = "The agent is asleep. It wakes on your next message in ";
 
   // --- terminal bootstrap --------------------------------------------------
   function buildTerm() {
@@ -420,7 +425,7 @@
     sock.binaryType = "arraybuffer";
     ws = sock;
 
-    sock.onopen = function () { setStatus(""); doFit(); };
+    sock.onopen = function () { setStatus(asleepLineFor(current)); doFit(); };
     sock.onmessage = function (ev) {
       if (typeof ev.data === "string") {
         try {
@@ -551,6 +556,10 @@
     document.getElementById("composer").classList.toggle("hidden", isDiff);
     document.getElementById("keys").classList.toggle("hidden", isDiff);
     smartKeysSync();
+    // A sleeping session says so on Diff too, and again on the way back
+    // (setStatus moves the line into the panel on screen).
+    var asleep = asleepLineFor(current);
+    if (asleep && (isDiff || next === tab)) setStatus(asleep);
     if (isDiff) { termSocketSync(); loadDiff(); return; }
     // Coming back from Diff to the terminal it was showing: attach again
     // (it let go behind Diff) and re-fit into the space it got back.
@@ -601,6 +610,14 @@
   // A paused session's AGENT tab has nothing to attach to until Resume.
   function agentPaused(title) {
     return tab !== "shell" && statusOf(title) === "paused";
+  }
+  // The asleep line for the tab on screen, on any tab: Terminal and Reader
+  // (ASLEEP_LINE), Diff (the same, in its own panel), Shell (where to type).
+  function asleepLineFor(title) {
+    var inst = title ? instByTitle(title) : null;
+    if (!inst || !inst.sleeping || inst.status === "paused") return "";
+    if (tab !== "shell" || view === "diff") return ASLEEP_LINE;
+    return ASLEEP_SHELL_LINE + (flock.v1 ? "Terminal" : "Agent");
   }
   // A sleeping session's AGENT tab waits for your next message (ASLEEP_LINE).
   function agentAsleep(title) {
@@ -2618,6 +2635,7 @@
         // ...and after claimPending, because the session it just selected is
         // exactly the one that is still provisioning.
         attachWhenReady();
+        shellAsleepLineSync();
         updateDot();
         restartOnPoll();
         updateActions();
@@ -5080,6 +5098,14 @@
   // lists. Bounded by nothing on purpose: the row leaves "loading" either way
   // (it starts, it fails and disappears, and claimPending's own deadline covers
   // the create that never joins the list at all).
+  // Woken while Shell shows the asleep line: Shell never waits in
+  // awaitingReady (its socket attaches while the agent sleeps), so the poll
+  // lets the line go here.
+  // Never throws: it runs in the poll, ahead of the reads it arms.
+  function shellAsleepLineSync() {
+    var t = String((statusEl && statusEl.textContent) || "");
+    if (t.indexOf(ASLEEP_SHELL_LINE) === 0 && !asleepLineFor(current)) setStatus("");
+  }
   function attachWhenReady() {
     if (!awaitingReady) return;
     // Selection moved on; that select() already decided whether to connect.

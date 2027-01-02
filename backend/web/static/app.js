@@ -170989,6 +170989,8 @@ function entryLabel(e, alias = "") {
 function rowSortValue(e, key, alias = "") {
 	if (key === "name") return entryLabel(e, alias);
 	if (key === "size") return e.size_bytes ?? null;
+	const closed = e.source === "closed" ? closedMs(e) : null;
+	if (closed != null) return closed / 1e3;
 	return e.last_used ?? null;
 }
 function rowSearchFields(e, alias = "") {
@@ -171142,8 +171144,19 @@ function bulkDoneText(verb, done, total) {
 	return verb + " " + done + " of " + total + " items";
 }
 function notListedText(active, kept, keptSize = "") {
-	const parts = [active ? active + " in use by running sessions" : "", kept ? kept + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : ""].filter(Boolean);
+	const parts = [active ? folders(active) + " in use by running sessions" : "", kept ? folders(kept) + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : ""].filter(Boolean);
 	return parts.length ? "not listed: " + parts.join(", ") : "";
+}
+function folders(n) {
+	return n + (n === 1 ? " folder" : " folders");
+}
+function listCountText(rows, shown, filtering) {
+	if (filtering) return `${shown} of ${rows.length}`;
+	const closed = rows.filter((r) => r.source === "closed").length;
+	const loose = rows.length - closed;
+	if (!loose) return `${closed} closed`;
+	if (!closed) return folders(loose);
+	return `${closed} closed · ${folders(loose)}`;
 }
 function emptyInProject(name, query = "") {
 	return query.trim() ? `Nothing in ${name} matches “${query}”.` : `Nothing closed in ${name}.`;
@@ -171604,9 +171617,7 @@ function RecentDialog() {
 						className: "muted",
 						title: hidden?.protected_names?.length ? "Not listed (protected, the engine needs them): " + hidden.protected_names.join(", ") : "",
 						children: [
-							filtering ? `${shown.length} of ${all.length}` : all.length,
-							" item",
-							(filtering ? all.length : shown.length) === 1 ? "" : "s",
+							listCountText(all, shown.length, filtering),
 							totalBytes ? ` · ${humanSize$1(totalBytes)}` : "",
 							hiddenNote ? ` · ${hiddenNote}` : ""
 						]

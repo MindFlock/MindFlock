@@ -127,13 +127,31 @@ export function bulkDoneText(verb: string, done: number, total: number): string 
 export { reopenedText } from "../../lib/sessionActions";
 
 /** What the list leaves out, in words (newcomer judge 3: "2 in use hidden"
- * read twice): "not listed: 2 in use by running sessions". */
+ * read twice): "not listed: 2 folders in use by running sessions". They are
+ * folders, not closed sessions: said so, the header adds up (laptop L2). */
 export function notListedText(active: number, kept: number, keptSize = ""): string {
   const parts = [
-    active ? active + " in use by running sessions" : "",
-    kept ? kept + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : "",
+    active ? folders(active) + " in use by running sessions" : "",
+    kept ? folders(kept) + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : "",
   ].filter(Boolean);
   return parts.length ? "not listed: " + parts.join(", ") : "";
+}
+
+function folders(n: number): string {
+  return n + (n === 1 ? " folder" : " folders");
+}
+
+/** The list's count, in the foot's terms: "444 closed · 2 folders". The foot's
+ * "Closed 444" counts closed sessions; the list also holds folders no closed
+ * session accounts for, said apart so the two numbers agree (laptop L2).
+ * Filtering: "12 of 446". */
+export function listCountText(rows: RecentRow[], shown: number, filtering: boolean): string {
+  if (filtering) return `${shown} of ${rows.length}`;
+  const closed = rows.filter((r) => r.source === "closed").length;
+  const loose = rows.length - closed;
+  if (!loose) return `${closed} closed`;
+  if (!closed) return folders(loose);
+  return `${closed} closed · ${folders(loose)}`;
 }
 
 /** The list's empty line while an Often used filter is on: "Nothing closed
@@ -751,8 +769,7 @@ export function RecentDialog() {
               : ""
           }
         >
-          {filtering ? `${shown.length} of ${all.length}` : all.length} item
-          {(filtering ? all.length : shown.length) === 1 ? "" : "s"}
+          {listCountText(all, shown.length, filtering)}
           {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
           {hiddenNote ? ` · ${hiddenNote}` : ""}
         </span>

@@ -1337,7 +1337,9 @@ var MindFlockThread = (function () {
     ".hth-needs { flex: 0 0 auto; display: flex; flex-direction: column; padding: var(--s1) var(--s4) var(--s2); border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--attn) 14%, var(--bg)); color: var(--attn-text); font-size: var(--fs-md); }",
     ".hth-needs-head { display: flex; align-items: center; gap: var(--s2); min-height: 44px; } .hth-needs-n { font-weight: 600; } .hth-needs-go { margin-left: auto; }",
     ".hth-needs-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; justify-content: center; padding: var(--s1) 0; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--text); font: inherit; font-size: var(--fs-md); text-align: left; width: 100%; }",
-    ".hth-needs-what { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hth-needs-who { color: var(--muted); font-size: var(--fs-sm); }",
+    // Never cut in Needs you (the owner's rule): the question wraps whole, the
+    // name wraps too (a long generated name takes two lines).
+    ".hth-needs-what { max-width: 100%; overflow-wrap: anywhere; text-align: left; } .hth-needs-who { max-width: 100%; overflow-wrap: anywhere; text-align: left; color: var(--muted); font-size: var(--fs-sm); }",
     ".hth-needs-more { min-height: 44px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0; }",
     ".hth-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--attn); } .hth-muted { color: var(--muted); }",
     ".hth-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s3) var(--s4); display: grid; align-content: start; gap: var(--s4); }",
