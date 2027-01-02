@@ -1356,13 +1356,58 @@ with the next step (exit 1); a `--from` session that was just closed says
 "TITLE was closed 3 min ago — reopen it: mindflock reopen TITLE" (`send`
 does the same). See [devices.md](devices.md#send-files-to-another-computer).
 
-### `mindflock reopen TITLE`
+### `mindflock reopen [TITLE]`
 
 Reopens the most recently closed session called `TITLE` from Recently
 closed (`POST /api/recently-closed/{id}/reopen`): its folder and branch,
 back from Left over when it was put away or the session deleted, its agent
 resumed. Exact title only. Prints `reopened TITLE`; a
-title that is not in Recently closed is an error (exit 1).
+title that is not in Recently closed is an error (exit 1). With no `TITLE`
+it lists what can be reopened (the rows of `mindflock recent` whose folder
+Reopen can bring back), with when each closed and where its folder is, and
+ends `Reopen one: mindflock reopen TITLE`.
+
+### `mindflock recent [--json]`
+
+Recently closed, as the app's dialog and the phone's sheet list it (`GET
+/api/recent`, its closed rows; `GET /api/leftovers` for the folders in Left
+over): each closed session, newest first, with when it closed and where its
+folder is now:
+
+```
+Recently closed: 3 sessions.
+
+  docs-refresh    closed 2 min ago   in Left over
+  release-notes   closed 1 hour ago  ~/.mindflock/worktrees/u/release-notes_1a2b
+  theme-toggle    closed 3 days ago  in the Trash
+
+Reopen one:          mindflock reopen TITLE
+Put its folder away: mindflock put-away TITLE
+```
+
+Where a folder can be: where it was (an in-place session's says `(in
+place)`), `in Left over` (put away, or its session deleted: Reopen brings it
+back from there), `in the Trash` (moved there from Left over: a deleted
+session's Reopen needs it put back from the Trash first), `put away; Reopen
+makes it again from git` (put away, and no longer in Left over), or `gone`
+(`in the Trash or gone` from a server that doesn't say which).
+`--json` prints `[{id, title, closed_at, folder, where, reopenable}]`.
+
+### `mindflock put-away TITLE [--yes]`
+
+Puts away the folder of the most recently closed session called `TITLE`:
+it moves whole to Left over, as it is, uncommitted changes and all (`POST
+/api/kept-work/{id}/put-away`, the app's Put away in Recently closed). The
+session stays in Recently closed and `mindflock reopen TITLE` brings it all
+back; `mindflock leftovers` lists the folder, and Move to Trash there sends
+it to your Trash. On a terminal it asks first (`[y/N]`); without one it
+needs `--yes` and otherwise moves nothing (exit 1). A folder already in Left
+over, in the Trash or gone moves nothing (`Nothing moved: the folder of
+TITLE is in Left over.`); an in-place session's folder is your own and is
+never put away (exit 1), nor is a title not in Recently closed (exit 1).
+When the server keeps the folder it says why (exit 1). Prints `put away
+TITLE: its folder is in Left over (`mindflock leftovers`); `mindflock reopen
+TITLE` brings it all back`.
 
 ### `mindflock search QUERY… [--limit N] [--newest] [--json]` · `mindflock search --handoff KEY [--full]`
 
