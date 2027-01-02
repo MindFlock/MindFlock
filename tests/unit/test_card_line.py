@@ -92,7 +92,12 @@ def test_a_landed_card_says_landed_not_ready_to_review():
     row = _row(
         "csv-export", pr_merged=True, pr_url="https://github.com/acme/api/pull/312"
     )
-    (card,) = D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap)
+    # Merged work is past review: no check card is handed out for it (its
+    # line is the row's own "Landed")...
+    assert D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap) == []
+    # ...and a screen still holding one reads "Landed" on it, never calmer.
+    ctx = D._Ctx({"csv-export": row}, {}, ap, None, NOW)
+    card = D._review_card(ctx, _review())
     assert card["headline"].startswith("Already landed: PR #312 merged")
     assert _said(card) == ({"state": "landed", "word": "Landed"}, "Landed")
 

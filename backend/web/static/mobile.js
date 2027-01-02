@@ -512,6 +512,13 @@
       // The shell tab still attaches: Pause stops only the agent.
       awaitingReady = title;
       setStatus(PAUSED_LINE);
+    } else if (agentAsleep(title)) {
+      // Said here and not only in connect(), which returns first while the
+      // terminal is off screen: a finished session opens on the Reader, and
+      // a sleeping one said nothing there (e2e
+      // test_the_phone_opens_a_sleeping_session_without_waking_it).
+      awaitingReady = title;
+      setStatus(ASLEEP_LINE);
     } else {
       connect();
     }
@@ -5083,6 +5090,8 @@
     // Asleep: the Asleep line stays up; attach once a message woke it.
     if (agentAsleep(current)) return;
     awaitingReady = "";
+    // Woken while the Reader is open: no socket opens to clear the line.
+    if (!termOnScreen() && statusEl.textContent === ASLEEP_LINE) setStatus("");
     connect();                 // onopen clears the provisioning line
   }
 

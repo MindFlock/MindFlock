@@ -316,16 +316,47 @@ def test_yes_on_a_review_carries_it_as_far_as_its_fast_track():
     assert card["yes"]["outward"] is True and card["yes"]["careful"] is False
 
 
-def test_a_landed_session_says_so_and_never_offers_to_ship_it_again():
+def test_a_landed_session_gets_no_check_card_and_is_never_offered_to_ship_again():
     """Judge 7 newcomer 5: theme-toggle's pane said "Landed: PR #312 merged"
-    while its Needs you card offered "Looks great: commit, push, open PR"."""
+    while its Needs you card offered "Looks great: commit, push, open PR".
+    Merged work is past review (wave 1.28): from the moment its row says
+    merged, the list hands its check card to no screen (the phone's strip
+    said "3 finished" over a list of 2 until the slow scan closed it)."""
     ap = {"csv-export": {"depth": "pr", "base": "main"}}
     row = _row(
         "csv-export",
         pr_merged=True,
         pr_url="https://github.com/acme/api/pull/312",
     )
-    (card,) = D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap)
+    assert D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap) == []
+    # Its work's own fact decides merged, when the row has work.
+    work = dict(
+        row, pr_merged=False, work={"id": "w1", "stage": "deploy", "merged": True}
+    )
+    assert D.build([work], [], now=NOW, reviews=[_review()], autopilot=ap) == []
+    ready = dict(
+        row, pr_merged=False, work={"id": "w1", "stage": "you", "merged": False}
+    )
+    assert [c["kind"] for c in D.build([ready], [], now=NOW, reviews=[_review()])] == [
+        "review"
+    ]
+    # A card whose session is gone is not this rule's business.
+    assert [c["kind"] for c in D.build([], [], now=NOW, reviews=[_review()])] == [
+        "review"
+    ]
+
+
+def test_a_press_on_a_card_that_landed_meanwhile_only_marks_it_reviewed():
+    """A screen that still shows the card (opened before the merge) gets the
+    landed words for its Yes: nothing left to commit, push or open."""
+    ap = {"csv-export": {"depth": "pr", "base": "main"}}
+    row = _row(
+        "csv-export",
+        pr_merged=True,
+        pr_url="https://github.com/acme/api/pull/312",
+    )
+    ctx = D._Ctx({"csv-export": row}, {}, ap, None, NOW)
+    card = D._review_card(ctx, _review())
     assert card["headline"].startswith("Already landed: PR #312 merged. ")
     assert card["yes"]["label"] == "Looks great: mark it reviewed"
     assert card["yes"]["effect"] == "Marks it reviewed — it already landed"

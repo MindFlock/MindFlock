@@ -1150,6 +1150,17 @@ def merged(row: Optional[dict]) -> bool:
     return bool(row.get("pr_merged"))
 
 
+def _past_review(ctx: "_Ctx", c: dict) -> bool:
+    """A check card about merged work: merged work is past review (wave
+    1.28, the web's lib/pastReview and the phone's pastReview), so the list
+    hands it out to no screen from the moment the row says merged, not when
+    the slow scan closes it a minute later (the phone's strip said "3
+    finished" over a list of 2). A card whose session is gone is kept."""
+    title = str(c.get("session") or "")
+    row = ctx.by_title.get(title)
+    return bool(row and c.get("live", True) and merged(row))
+
+
 def committed(row: Optional[dict]) -> bool:
     """The session's work is committed, nothing left uncommitted (its row's
     ``stage`` and ``diff_stat``): a Yes has nothing to commit (judge 10,
@@ -2843,7 +2854,7 @@ def build(
             gap("flights")
             continue
     for c in reviews or ():
-        if isinstance(c, dict) and _review_open(c):
+        if isinstance(c, dict) and _review_open(c) and not _past_review(ctx, c):
             try:
                 add(_review_card(ctx, c))
             except Exception:  # noqa: BLE001

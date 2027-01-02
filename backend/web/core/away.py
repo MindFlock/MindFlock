@@ -11,8 +11,10 @@ ended.
 :func:`summary` (``GET /api/away``) says what happened in that absence, the
 same four numbers to every window and phone:
 
-* **finished**: the cards to check that came in while away, and the
-  sessions that landed while away (merged) as plain rows;
+* **finished**: the cards to check that came in while away (none about
+  merged work: core.decisions hands those out to no screen), the sessions
+  that landed while away with their work done, and the work checked live
+  while away, as plain rows: one number for the web and the phone alike;
 * **stopped**: the cards of the stopped or failing group that came in while
   away (one that already waited before is in the list, not here);
 * **need**: the whole Needs you list, its one count (core.needs_you) and how
@@ -292,6 +294,7 @@ def summary(
     now: Optional[float] = None,
     landed: Optional[Iterable[dict]] = None,
     away: Optional[dict] = None,
+    work: Optional[Iterable[dict]] = None,
 ) -> dict:
     """``GET /api/away``. ``cards``: the Needs you list as built
     (core.decisions, one per session, in the list's order); ``rows``: the
@@ -299,7 +302,11 @@ def summary(
     ``GET /api/instances`` lists them). ``{away: false}`` when there is no absence to tell, or
     nothing changed in it; else ``{away: true, id, start, end, back,
     finished, stopped, need, running}``, each of the four ``{count, rows}``
-    (need: ``{count, oldest}``, its rows are the list)."""
+    (need: ``{count, oldest}``, its rows are the list). ``work``: every
+    piece of work, done ones too (``GET /api/work-open?done=1``'s items):
+    one checked live during the absence is a finished row, once per session,
+    as the web counted it on its own (AwayStrip withCheckedLive), so every
+    screen reads the same number from here."""
     now = time.time() if now is None else float(now)
     a = absence(now) if away is None else away
     if not a:
@@ -345,6 +352,31 @@ def summary(
                     "at": _num(x.get("at")),
                 }
             )
+    # Checked live while away: the work is done (merged is not done, wave
+    # 1.28; a live check that works is).
+    for i in sorted(
+        (i for i in work or () if isinstance(i, dict)),
+        key=lambda i: _num(i.get("since")),
+    ):
+        t = str(i.get("title") or "")
+        line = str(i.get("line") or "")
+        if not t or t in with_card or i.get("stage") != "done":
+            continue
+        if not line.lower().startswith("checked live"):
+            continue
+        if not inside(_num(i.get("since"))):
+            continue
+        with_card.add(t)
+        finished.append(
+            {
+                "card": "",
+                "session": t,
+                "subject": t,
+                "short": line,
+                "glyph": "st-landed",
+                "at": _num(i.get("since")),
+            }
+        )
     stopped = [
         _card_row(c)
         for c in cards
@@ -392,7 +424,21 @@ def current(now: Optional[float] = None) -> dict:
     a = absence(now)
     if not a:
         return {"away": False}
-    return summary(_decisions.decisions(), _session_rows(), now=now, away=a)
+    return summary(
+        _decisions.decisions(), _session_rows(), now=now, away=a, work=_work_items()
+    )
+
+
+def _work_items() -> List[dict]:
+    """Every piece of work, done ones too: ``GET /api/work-open?done=1``'s
+    items, from the same call ([] when it can't be read: the strip counts
+    without it)."""
+    try:
+        from backend.web.core import work_open as _work_open
+
+        return list(_work_open.listing(with_done=True)["items"])
+    except Exception:  # noqa: BLE001 — the numbers without checked-live rows
+        return []
 
 
 def _session_rows() -> List[dict]:
