@@ -102,6 +102,21 @@ describe("the SPEC §5.3 sentences, one per state", () => {
     expect(STATE_TONE[s.icon]).toBe("muted");
   });
 
+  it("at its limit, the rail row's line says why it waits, as the pane does", async () => {
+    // Second desktop walk: the row said only its task, so a session stuck
+    // at its limit read as one still at work.
+    const { rowStatus } = await import("../components/sidebar/rowStatus");
+    const row = (o: Partial<Instance>) => rowStatus(inst(o), derive(inst(o)), null, null, []);
+    const until = Math.floor(NOW / 1000) + 3600;
+    const at = row({ activity: "limit", profile_label: "Personal", queue: { limited_until: until } as never });
+    expect(at.line).toBe("Waits for Personal to reset at " + clockWords(until));
+    expect(at.line).toBe(status({ activity: "limit", profile_label: "Personal", queue: { limited_until: until } as never }).sentence);
+    const open = row({ activity: "limit", profile_label: "Personal" });
+    expect(open.line).toBe("Waits for Personal to reset");
+    expect(row({ activity: "limit", profile_label: "default" }).line).toBe("Waits for its usage limit to reset");
+    expect(row({ activity: "limit" }).needsYou).toBe(false);
+  });
+
   it("queued for memory, asleep, moving", () => {
     const q = status({ waiting_for_memory: { position: 1, why: "memory", since: NOW / 1000 } as never });
     expect(q).toMatchObject({ icon: "st-waiting", word: "Waits · memory", sentence: "Waits · memory" });

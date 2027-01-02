@@ -87,6 +87,17 @@ const clean = (s: unknown) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** A session at its account limit, in words: "Waits for Personal to reset
+ * at 3:40 pm" (the account by name, "its usage limit" for the default or
+ * none). The pane and the rail row say the same (components/sidebar/
+ * rowStatus: the row said only the task, so nothing showed it was stuck). */
+export function limitLine(account: unknown, resumeAt?: number): string {
+  const at = resumeAt ? clockWords(resumeAt) : "";
+  const who = clean(account);
+  const named = who && who.toLowerCase() !== "default" ? who : "its usage limit";
+  return at ? "Waits for " + named + " to reset at " + at : "Waits for " + named + " to reset";
+}
+
 /** "3:40 pm": the clock as the status line says it. */
 export function clockWords(epochS: number): string {
   const d = new Date(epochS * 1000);
@@ -251,9 +262,7 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
 
   if (ss.state === "limit") {
     const at = ss.resumeAt ? clockWords(ss.resumeAt) : "";
-    const who = clean(opts.account ?? inst.profile_label);
-    const named = who && who.toLowerCase() !== "default" ? who : "its usage limit";
-    return make("st-waiting", at ? "Waits for " + named + " to reset at " + at : "Waits for " + named + " to reset", {
+    return make("st-waiting", limitLine(opts.account ?? inst.profile_label, ss.resumeAt), {
       word: at ? "Waits · " + at : "Waits",
       tip: ss.hint || "",
     });

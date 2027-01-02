@@ -95147,6 +95147,12 @@ var IDLE = stateWord$1("idle");
 var IDLE_LINE = IDLE + ". Ready for your next message";
 var cap$3 = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
 var clean$1 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+function limitLine(account, resumeAt) {
+	const at = resumeAt ? clockWords$1(resumeAt) : "";
+	const who = clean$1(account);
+	const named = who && who.toLowerCase() !== "default" ? who : "its usage limit";
+	return at ? "Waits for " + named + " to reset at " + at : "Waits for " + named + " to reset";
+}
 function clockWords$1(epochS) {
 	const d = /* @__PURE__ */ new Date(epochS * 1e3);
 	const h = d.getHours();
@@ -95292,9 +95298,7 @@ function tileStatus(inst, ss, opts = {}) {
 	}
 	if (ss.state === "limit") {
 		const at = ss.resumeAt ? clockWords$1(ss.resumeAt) : "";
-		const who = clean$1(opts.account ?? inst.profile_label);
-		const named = who && who.toLowerCase() !== "default" ? who : "its usage limit";
-		return make("st-waiting", at ? "Waits for " + named + " to reset at " + at : "Waits for " + named + " to reset", {
+		return make("st-waiting", limitLine(opts.account ?? inst.profile_label, ss.resumeAt), {
 			word: at ? "Waits · " + at : "Waits",
 			tip: ss.hint || ""
 		});
@@ -127601,7 +127605,7 @@ function rowStatus(inst, ss, noAgent, card, providers = cachedProviders()) {
 	if (ss.state === "limit") {
 		const at = ss.resumeAt ? fmtClock$1(ss.resumeAt) : "";
 		const who = oneLine(inst.profile_label);
-		return out("waiting", at ? stateWord$1("waiting") + " · " + at : void 0, at ? who ? who + " resets " + at : "resets " + at : "for its account limit");
+		return out("waiting", at ? stateWord$1("waiting") + " · " + at : void 0, at ? who ? who + " resets " + at : "resets " + at : "for its account limit", false, limitLine(inst.profile_label, ss.resumeAt));
 	}
 	if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", void 0, "starting");
 	if (ss.state === "working") return work && work.state === "waiting" && work.line ? out("working", void 0, "", false, work.line) : out("working");

@@ -15,6 +15,7 @@ import { dialogWant } from "../../lib/decisions";
 import { heardLine, quietRow } from "../../lib/deviceHeard";
 import { shipOutcomeOf } from "../../lib/shipOutcome";
 import { workSays } from "../../lib/workOpen";
+import { limitLine } from "../../lib/tileState";
 import type { CardLine } from "../../lib/oneList";
 import { lacksWords, cachedProviders, type ProviderCaps } from "../../lib/capabilities";
 import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, fmtClock, readyToCheckOf, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
@@ -207,7 +208,15 @@ export function rowStatus(
   if (ss.state === "limit") {
     const at = ss.resumeAt ? fmtClock(ss.resumeAt) : "";
     const who = oneLine(inst.profile_label);
-    return out("waiting", at ? stateWord("waiting") + " · " + at : undefined, at ? (who ? who + " resets " + at : "resets " + at) : "for its account limit");
+    // Line 2 says why it waits, not its task: after lunch a row at its
+    // limit read as one still at work (second desktop walk).
+    return out(
+      "waiting",
+      at ? stateWord("waiting") + " · " + at : undefined,
+      at ? (who ? who + " resets " + at : "resets " + at) : "for its account limit",
+      false,
+      limitLine(inst.profile_label, ss.resumeAt)
+    );
   }
   // Starting is a wait like any other (it starts by itself): "Waits · starting".
   if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", undefined, "starting");

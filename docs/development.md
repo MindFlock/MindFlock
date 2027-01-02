@@ -931,6 +931,7 @@ errors the browser reported under each file.
 | Scenario | What it shows |
 |---|---|
 | `v1-fleet` | 13 sessions, one per state of the state table (working, asks: a permission, asks: a choice, ready to review, paused at your stop, waits for you at a stop, failed, agent closed, queued, at its limit, asleep, idle, landed); a lead with two workers; four on routes; one more on `mac-mini`, moved there for memory; the lead switched to the Work account |
+| `v1-after-lunch` | `v1-fleet` seen by someone back from lunch: their last input three hours ago (`away.json`), so everything in it came in while they were away and the first page shows While you were away |
 | `needs-you-7` | one card of every kind: review, permission, failed stop, paused, a stop to look over, a plan, a scheduled run that failed |
 | `plan-card` | two plans waiting for your go: a short one with a heading, a list and code, and one of 120 lines (read from the stub's screen and scrollback: the stub makes no hook call) |
 | `routes-running` | seven sessions in the Running list's three groups: a 2-stop and a 5-stop route running and one on the Push lane (Working); a failed Command stop, a stop paused before Push and an Open a PR lane whose agent asks (Needs you); one finished route (Finished today); Ship it, Ticket to merge and Docs review starred in the route picker |
