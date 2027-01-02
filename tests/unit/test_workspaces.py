@@ -764,5 +764,12 @@ def test_a_deleted_sessions_row_is_held_and_reopens(wt_world, monkeypatch):
     (ent,) = json.loads(server.recently_closed().body)
     assert ent["wiped"] is True and ent["exists"] is True
     monkeypatch.setattr(holding, "find", lambda path: None)  # Moved to Trash
+    monkeypatch.setattr(
+        holding, "trashed", lambda path: {"id": "h1"} if path == gone else None
+    )
     (ent,) = json.loads(server.recently_closed().body)
-    assert ent["exists"] is False
+    assert ent["exists"] is False and ent["in_trash"] is True
+    # The row says so (never "0 B": a folder not there has no size).
+    (row,) = [r for r in ws.recent_rows(sizes=True)["rows"] if r["id"] == "d1"]
+    assert row["in_trash"] is True and row["held"] is False
+    assert row["exists"] is False and row["size_bytes"] is None

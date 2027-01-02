@@ -118,6 +118,21 @@ describe("folders put away", () => {
     expect(emptyAllBody([{ trash: true, bytes: GB }, { trash: false, bytes: GB }])).toBe(
       "Moves it to the Trash (1.00 GB). It leaves your disk when you empty the Trash. 1 folder stays: no Trash is on its disk.",
     );
+    // The walk's F3: a closed session whose Reopen needs this folder says
+    // plainly that Reopen can no longer bring it back from the Trash.
+    expect(emptyBody({ bytes: GB, reopen: { id: "d1", title: "docs-refresh" } })).toBe(
+      "Moves it to the Trash. It leaves your disk when you empty the Trash. Reopen of docs-refresh can no longer bring its folder back unless you put it back from the Trash first.",
+    );
+    expect(emptyBody({ bytes: GB, reopen: null })).toBe("Moves it to the Trash. It leaves your disk when you empty the Trash.");
+    expect(
+      emptyAllBody([
+        { trash: true, bytes: GB, reopen: { id: "a", title: "a" } },
+        { trash: true, bytes: GB, reopen: { id: "b", title: "b" } },
+        { trash: false, bytes: GB, reopen: { id: "c", title: "c" } },
+      ]),
+    ).toBe(
+      "Moves them to the Trash (2.00 GB). They leave your disk when you empty the Trash. Reopen can no longer bring the folders of 2 closed sessions back unless you put them back from the Trash first. 1 folder stays: no Trash is on its disk.",
+    );
     // Only the rows the dialog listed, and only those a Trash can take.
     expect(seenOf([{ id: "a", trash: true }, { id: "b", trash: false }, { id: "c" }])).toEqual({ a: 0, c: 0 });
   });

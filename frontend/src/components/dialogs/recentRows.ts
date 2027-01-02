@@ -45,10 +45,13 @@ export interface RecentRow {
   /** A deleted session's row (its folder went to Left over; Reopen brings
    * it all back from there). */
   wiped?: boolean;
-  /** A deleted session's folder waits in Left over (it counts as there). */
+  /** A deleted or put-away session's folder waits in Left over (it counts
+   * as there). */
   held?: boolean;
-  /** Its folder was tidied away after it finished (backend
-   * core/finished_tidy): everything is in git and Reopen puts it back. */
+  /** …or went on from Left over to the Trash. */
+  in_trash?: boolean;
+  /** Its folder was put away (by Put away, or after it finished: backend
+   * core/finished_tidy); Reopen puts it back. */
   tidied?: boolean;
   /** What its close ended that its panes left running ("node (pid 41)"). */
   ended?: string[];
@@ -159,7 +162,7 @@ export function rowSearchFields(e: RecentRow, alias = ""): Array<string | null |
     e.kind,
     e.in_place ? "in-place" : "",
     e.provisioned ? "provisioned" : "",
-    e.wiped ? deletedBadge(e) : e.exists ? "" : "copy of the repo gone",
+    e.wiped ? deletedBadge(e) : e.tidied ? putAwayBadge(e) : e.exists ? "" : "copy of the repo gone",
     e.source === "disk" ? "on disk" : "closed",
   ];
 }
@@ -293,8 +296,35 @@ export function endedBadge(ended: string[]): string {
 /** A deleted session's badge in Recently closed: where its folder is (the
  * cleanup story: a deleted row stays, and Reopen brings it all back from
  * Left over). "" for any other row. */
-export function deletedBadge(e: Pick<RecentRow, "wiped" | "held" | "exists">): string {
+export function deletedBadge(e: Pick<RecentRow, "wiped" | "held" | "exists" | "in_trash">): string {
   if (!e.wiped) return "";
   if (e.held) return "deleted · its folder is in Left over";
-  return e.exists ? "deleted · its folder is back" : "deleted · its folder is gone";
+  if (e.exists) return "deleted · its folder is back";
+  return e.in_trash ? "deleted · its folder is in the Trash" : "deleted · its folder is gone";
+}
+
+/** A put-away session's badge in Recently closed: where its folder is.
+ * "" for any other row. */
+export function putAwayBadge(e: Pick<RecentRow, "tidied" | "held" | "in_trash">): string {
+  if (!e.tidied) return "";
+  if (e.held) return "put away · its folder is in Left over";
+  if (e.in_trash) return "put away · its folder is in the Trash";
+  return "put away · Reopen makes it again from git";
+}
+
+/** The put-away badge's hover: what Reopen does from where the folder is. */
+export function putAwayTitle(e: Pick<RecentRow, "held" | "in_trash">): string {
+  if (e.held) return "Its folder waits in Left over, as it was. Reopen puts it back and carries on.";
+  if (e.in_trash)
+    return "Its folder went from Left over to the Trash. Reopen makes a new one from its branch; what was not committed is in the Trash, so put it back from there first to keep it.";
+  return "Its folder is no longer on disk. What was committed is in git: Reopen makes the folder again from its branch.";
+}
+
+/** Why a closed row's Reopen is off: its folder is not where Reopen can
+ * get it. "" when Reopen can. */
+export function reopenOffTitle(e: Pick<RecentRow, "exists" | "in_trash">): string {
+  if (e.exists) return "";
+  if (e.in_trash)
+    return "Its folder is in the Trash: put it back from the Trash first, then Reopen. Or continue in a new session.";
+  return "Its folder is gone, so Reopen can't bring it back. Continue in a new session carries on from its conversation.";
 }

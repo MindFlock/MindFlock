@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { notListedText } from "../components/dialogs/RecentDialog";
-import { deletedBadge } from "../components/dialogs/recentRows";
+import { deletedBadge, putAwayBadge, putAwayTitle, reopenOffTitle } from "../components/dialogs/recentRows";
 import RECENT from "../components/dialogs/RecentDialog.tsx?raw";
 
 describe("what the list leaves out", () => {
@@ -30,10 +30,30 @@ describe("the buttons say what they do to what", () => {
     expect(RECENT).not.toContain("Delete failed");
     expect(RECENT).toContain("or put its folder away: it waits in Left over.");
   });
+  it("a put-away row says where its folder is, never 'saved in git' (the walk's F1)", () => {
+    expect(putAwayBadge({ tidied: true, held: true })).toBe("put away · its folder is in Left over");
+    expect(putAwayBadge({ tidied: true, in_trash: true })).toBe("put away · its folder is in the Trash");
+    expect(putAwayBadge({ tidied: true })).toBe("put away · Reopen makes it again from git");
+    expect(putAwayBadge({ tidied: false, held: true })).toBe("");
+    expect(putAwayTitle({ in_trash: true })).toContain("put it back from there first to keep it");
+    expect(RECENT).not.toContain("saved in git");
+    expect(RECENT).toContain("{putAwayBadge(e)}");
+  });
+  it("a Reopen that can't run stays greyed and says why (the walk's F2)", () => {
+    expect(reopenOffTitle({ exists: true })).toBe("");
+    expect(reopenOffTitle({ exists: false, in_trash: true })).toBe(
+      "Its folder is in the Trash: put it back from the Trash first, then Reopen. Or continue in a new session.",
+    );
+    expect(reopenOffTitle({ exists: false })).toContain("Its folder is gone");
+    // aria-disabled, not disabled: the hover still shows.
+    expect(RECENT).toContain("aria-disabled={gone || undefined}");
+    expect(RECENT).toContain("title={gone ? reopenOffTitle(e) : undefined}");
+  });
   it("a deleted row says where its folder is, and Reopen is its action", () => {
     expect(deletedBadge({ wiped: true, held: true, exists: true })).toBe("deleted · its folder is in Left over");
     expect(deletedBadge({ wiped: true, held: false, exists: true })).toBe("deleted · its folder is back");
     expect(deletedBadge({ wiped: true, held: false, exists: false })).toBe("deleted · its folder is gone");
+    expect(deletedBadge({ wiped: true, held: false, exists: false, in_trash: true })).toBe("deleted · its folder is in the Trash");
     expect(deletedBadge({ wiped: false, exists: false })).toBe("");
     // A deleted row offers no Put away (its folder is in Left over already).
     expect(RECENT).toMatch(/function deletable\(e: RecentRow\): boolean \{\n  return e\.exists && !e\.tidied && !e\.wiped/);

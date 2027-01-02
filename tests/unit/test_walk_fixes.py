@@ -37,6 +37,30 @@ def test_it_comes_back_when_the_pr_failed_or_nothing_will_open_it():
     assert "ready_for_pr" in _kinds(D.build([_pushed()], [], now=NOW, autopilot=ap))
 
 
+def test_a_pr_just_opened_is_not_asked_for_while_the_row_catches_up():
+    """The r8 walk, again: the autopilot's own reading saw the PR and its
+    run is done, while the row, read by the tick before, still says
+    "pushed" with no PR. "Ready for PR · Open the PR" came back for a PR
+    already open, and after the next Yes the deck went to it (then to the
+    blocked group): the next card was not the next to check."""
+    done = {"depth": "pr", "state": "done", "step": "pr", "updated": NOW - 5}
+    for branch in ("", "csv-polish-branch"):
+        row = dict(_pushed(), branch="csv-polish-branch")
+        ap = {"csv-polish": dict(done, branch=branch)}
+        assert "ready_for_pr" not in _kinds(D.build([row], [], now=NOW, autopilot=ap))
+    row = dict(_pushed(), branch="csv-polish-branch")
+    # A run done long ago, or on another branch, or that stopped before the
+    # PR: nothing is opening this PR, so it is asked for.
+    for rec in (
+        dict(done, updated=NOW - D.PR_CATCH_UP_S - 1),
+        dict(done, branch="an-older-branch"),
+        dict(done, step="push"),
+        dict(done, updated=0),
+    ):
+        ap = {"csv-polish": rec}
+        assert "ready_for_pr" in _kinds(D.build([row], [], now=NOW, autopilot=ap)), rec
+
+
 def test_the_count_does_not_grow_while_the_pr_is_on_the_way():
     ap = {"csv-polish": {"depth": "pr", "state": "running", "step": "push"}}
     with_run = D.build([_pushed()], [], now=NOW, autopilot=ap)

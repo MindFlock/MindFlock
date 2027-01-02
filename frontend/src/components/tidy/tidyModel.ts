@@ -103,6 +103,9 @@ export interface HeldFolder {
   /** It is (or holds) a whole clone: its unpushed commits leave with it
    * when the Trash is emptied. */
   clone?: boolean;
+  /** The Recently closed row that still names this folder, whose Reopen a
+   * Move to Trash takes it from (null when there is none). */
+  reopen?: { id: string; title: string } | null;
 }
 
 /** A folder MindFlock moved to the Trash and no longer sees where it put
@@ -323,7 +326,20 @@ export function dropNoteBody(n: Pick<KeptNote, "name">): string {
 
 /** The Move to Trash dialog of one held folder (judge 12: MindFlock
  * never deletes it; the person's own Trash does, when they empty it). */
-export function emptyBody(h?: Partial<Pick<HeldFolder, "bytes" | "clone" | "commits">>): string {
+export function emptyBody(h?: Partial<Pick<HeldFolder, "bytes" | "clone" | "commits" | "reopen">>): string {
+  return emptyBodyOf(h) + reopenLost(h?.reopen ? [h.reopen] : []);
+}
+
+/** What a Move to Trash ends: Reopen of a closed session whose folder this
+ * is can no longer bring the folder back ("" when no such session). */
+export function reopenLost(rows: { title: string }[]): string {
+  if (!rows.length) return "";
+  if (rows.length === 1)
+    return ` Reopen of ${rows[0].title} can no longer bring its folder back unless you put it back from the Trash first.`;
+  return ` Reopen can no longer bring the folders of ${rows.length} closed sessions back unless you put them back from the Trash first.`;
+}
+
+function emptyBodyOf(h?: Partial<Pick<HeldFolder, "bytes" | "clone" | "commits">>): string {
   if (h?.clone && h.commits?.startsWith("May hold"))
     // Judge 16: the search didn't see all of it, so it says no more than that.
     return "Moves it to the Trash. It may hold a whole clone (not all of it was searched): commits never pushed could exist only in it, and would leave with it when you empty the Trash.";
@@ -336,7 +352,7 @@ export function emptyBody(h?: Partial<Pick<HeldFolder, "bytes" | "clone" | "comm
 
 /** The Move all to Trash dialog: the folders that can go, and those that
  * stay because no Trash is on their disk. */
-export function emptyAllBody(items: Pick<HeldFolder, "trash" | "bytes">[], _bytes?: number): string {
+export function emptyAllBody(items: (Pick<HeldFolder, "trash" | "bytes"> & Partial<Pick<HeldFolder, "reopen">>)[], _bytes?: number): string {
   const go = items.filter((h) => h.trash !== false);
   const stay = items.length - go.length;
   const size = go.reduce((n, h) => n + (h.bytes || 0), 0);
@@ -345,6 +361,7 @@ export function emptyAllBody(items: Pick<HeldFolder, "trash" | "bytes">[], _byte
     ` to the Trash${size ? " (" + humanSize(size) + ")" : ""}. ` +
     (go.length === 1 ? "It leaves" : "They leave") +
     " your disk when you empty the Trash." +
+    reopenLost(go.flatMap((h) => (h.reopen ? [h.reopen] : []))) +
     (stay ? ` ${stay === 1 ? "1 folder stays" : stay + " folders stay"}: no Trash is on its disk.` : "")
   );
 }

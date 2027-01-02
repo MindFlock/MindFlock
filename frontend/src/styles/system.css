@@ -193,7 +193,10 @@ button.mf-chip:focus-visible {
    read as a button to press) and not the panel-2 fill (that is exactly what
    every LIVE secondary wears, pass 2 M9). Settings once drew a dashed edge
    for this; it leaked app-wide and read as a wrong style, so the edge is
-   solid everywhere. */
+   solid everywhere. A button greyed with aria-disabled (so its tooltip
+   still says why) wears the same. */
+.btn[aria-disabled="true"],
+.btn-primary[aria-disabled="true"],
 .btn:disabled,
 .btn-primary:disabled {
   cursor: not-allowed;

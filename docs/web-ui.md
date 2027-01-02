@@ -7450,7 +7450,9 @@ why.
   /api/leftovers/put-back`) and, under More, **Move to Trash** (asked first:
   "Moves it to the Trash. It leaves your disk when you empty the Trash.";
   for a whole clone it says its never-pushed commits "leave with it when
-  you empty the Trash"; it
+  you empty the Trash"; when a Recently closed row still names the folder
+  (`held.items[].reopen`) it adds "Reopen of docs-refresh can no longer bring
+  its folder back unless you put it back from the Trash first."; it
   sends the rows it listed as `seen`). The group's one button, **Move all to
   Trash · 4.20 GB** (`#tidy-empty-all`), asks first too (`POST
   /api/leftovers/empty`, owner-only); nothing goes to the Trash by itself.
@@ -8512,7 +8514,11 @@ first, its branch under it (judge 5 daily 11: the cut-off branch led the row),
 then badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
 `provisioned`, `copy of the repo gone`, `in use: <session>`; a deleted session's
 row says where its folder is instead: *deleted · its folder is in Left over*,
-*… is back* or *… is gone*), when it was last used
+*… is back*, *… is in the Trash* or *… is gone*, and a put-away one *put away ·
+its folder is in Left over*, *… is in the Trash* or *put away · Reopen makes it
+again from git*, its hover saying what Reopen does from there; a Reopen that
+can't bring the folder back stays greyed with `aria-disabled`, and its hover
+says why: put it back from the Trash first, or continue in a new session), when it was last used
 ("closed 3d ago" for a session, "used 5d ago" for a leftover directory), and its
 size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
 path or project folder (a worktree row shows the folder it was cut from, so

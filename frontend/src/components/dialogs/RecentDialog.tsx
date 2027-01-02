@@ -56,6 +56,9 @@ import {
   branchStaysLine,
   closedRisks,
   deletedBadge,
+  putAwayBadge,
+  putAwayTitle,
+  reopenOffTitle,
   refreshNote,
   endedBadge,
 } from "./recentRows";
@@ -477,11 +480,8 @@ export function RecentDialog() {
               gone && <span className="ws-badge gone">copy of the repo gone</span>
             )}
             {e.tidied && (
-              <span
-                className="ws-badge kind"
-                title="Its folder was tidied away after it finished. Everything is in git: Reopen puts the folder back where it was."
-              >
-                saved in git
+              <span className="ws-badge kind" title={putAwayTitle(e)}>
+                {putAwayBadge(e)}
               </span>
             )}
             {!!e.ended?.length && (
@@ -529,8 +529,13 @@ export function RecentDialog() {
           {e.source === "closed" && !isPeerShareRow(e) && (
             <button
               className="btn btn-primary btn-sm recent-reopen"
-              disabled={gone || busy}
+              // aria-disabled, not disabled, while its folder is away: the
+              // greyed button still says why on hover.
+              disabled={busy}
+              aria-disabled={gone || undefined}
+              title={gone ? reopenOffTitle(e) : undefined}
               onClick={() => {
+                if (gone) return;
                 // The pop-up goes and the row shows at the click;
                 // a reopen the server refuses takes the row back
                 // and says why (lib/sessionActions reopenFromList).

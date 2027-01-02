@@ -12442,7 +12442,7 @@ def _leftovers_held() -> dict:
     from backend.web.core import finished_tidy_driver as _ftd
 
     try:
-        return _ftd.held()
+        return _ftd.held(sys.modules[__name__])
     except Exception:  # noqa: BLE001 — the list never fails on it
         return {"items": [], "count": 0, "bytes": 0}
 
@@ -13006,6 +13006,8 @@ def recently_closed() -> JSONResponse:
                 # What its close ended that its panes left running.
                 "ended": [str(x) for x in (e.get("ended") or [])][:20],
                 "wiped": bool(e.get("wiped")),
+                # Its folder went from Left over to the Trash.
+                "in_trash": _finished_tidy.in_trash(e),
                 # Why it left when the user didn't close it ("workspace
                 # missing": dropped at load), and whether its branch survives.
                 "reason": e.get("reason") or "",
