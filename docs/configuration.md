@@ -983,7 +983,12 @@ folder moves. A job detached on purpose — `nohup` (it ignores the hangup;
 Linux reads `/proc/<pid>/status`, macOS `kern.proc.pid`'s
 `p_sigignore`) or `setsid` (another session) — is never signalled by any
 of this, the agent pane's reap included: it is listed as left running and
-the folder still moves.
+the folder still moves. The session's own agent is never named: the agent
+pane's own process and every one in its process group (the agent CLI the
+launcher started, such as Claude Code, whose process is named by its
+version) end with the hangup, even while they serve a port; only what
+outlives the hangup (what the agent started in a session of its own, or
+what ignores the hangup) is named.
 
 A process of yours that is neither pane's (your own terminal, a dev server
 started outside MindFlock) but works inside the folder is found by one

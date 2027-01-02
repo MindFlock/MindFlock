@@ -5446,7 +5446,12 @@ latest main`) send the same words to each.
    (`core/voice_router.find_sessions`: across hyphens, digits as words, a
    plural or one wrong letter allowed), and the addressing words are taken
    off what is sent (`tell docs to add a FAQ` sends "Add a FAQ"). Two
-   sessions with that name: it asks which. A name a session here and one on
+   sessions with that name: it asks which. One session never counts twice:
+   a starting row beside its live row, a Recently closed entry under a live
+   name (in any case) and another computer's row for a session this
+   computer runs (the same lineage) are all that one session, and a tie
+   whose rows are all one place is sent there, never asked with one choice
+   (`core/prompt_router._one_each`, `_one_place`, `without_echoes`). A name a session here and one on
    another computer share: `acme-api on mac-mini` (or `acme-api here`) names
    it exactly; said plainly, nothing is sent until you pick — "Which
    acme-api: here or on mac-mini?" with one button each. A computer that has

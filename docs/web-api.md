@@ -1807,8 +1807,9 @@ faster" → "The login page loads faster"; "Speed up the login page" → "The
 login page is faster": a known quality after a plain noun phrase); anything
 else proposes nothing and the page asks `finish_line.ask` instead. A name is
 that order's noun phrase ("Login redirect"; "Faster login page"), else the
-repository and the prompt's first words, whole words only ("shop: Find out
-why the dashboard test fails"). Also from the session's first `report_result` (each claim with evidence and
+repository's name alone ("shop", never "shop: <a prompt's first words>"),
+and with no repository the prompt's first words, whole words only ("Find
+out why the dashboard test fails"). Also from the session's first `report_result` (each claim with evidence and
 each how-to-check item that already says what is true, an order turned by
 the same rule, anything cut to fit dropped); it stays proposed until a
 person agrees.

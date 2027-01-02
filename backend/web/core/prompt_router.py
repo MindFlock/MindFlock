@@ -144,7 +144,56 @@ def _candidates(rows: Iterable) -> List[dict]:
                 continue
             r = dict(r, name=name)
         out.append(r)
-    return out
+    return _one_each(out)
+
+
+def without_echoes(rows: List[dict]) -> List[dict]:
+    """``rows`` without a row another computer lists for a session this
+    computer runs (the same ``lineage_id`` as a live row here: an older
+    peer's echo, a move's copy not marked arriving): one session is one
+    place, here, and never "here or on <computer>"."""
+    here = {
+        str(r.get("lineage_id"))
+        for r in rows
+        if isinstance(r, dict)
+        and r.get("lineage_id")
+        and not is_remote(r)
+        and not r.get("closed")
+        and not r.get("pending")
+    }
+    if not here:
+        return rows
+    return [
+        r
+        for r in rows
+        if not (
+            isinstance(r, dict)
+            and is_remote(r)
+            and str(r.get("lineage_id") or "") in here
+        )
+    ]
+
+
+def _one_each(rows: List[dict]) -> List[dict]:
+    """One row per session, so a name never ties with itself: the same
+    title twice (a starting row beside its live row, a Recently closed entry
+    under a live name) is one place, the live one; a row another computer
+    lists for a session this computer runs (the same ``lineage_id``) is this
+    computer's. Order kept."""
+    best: Dict[str, dict] = {}
+    for r in without_echoes(rows):
+        key = _name(r).lower()
+        was = best.get(key)
+        if was is None or _place_rank(r) < _place_rank(was):
+            best[key] = r
+    kept = {id(r) for r in best.values()}
+    return [r for r in rows if id(r) in kept]
+
+
+def _place_rank(row: dict) -> Tuple[bool, bool]:
+    """Which of two rows of one name is the place: live before closed,
+    started before still starting."""
+    return (bool(row.get("closed")), str(row.get("status") or "") == "loading")
 
 
 def is_remote(row: dict) -> bool:
@@ -209,7 +258,9 @@ def closed_rows(
     for a session that was deleted (``wiped``) or whose folder is gone
     (``exists(folder)`` false): it can't be reopened, so it is no place."""
     now = time.time() if now is None else now
-    live = {str(t) for t in live}
+    # In any case: "Scratch-A" closed and "scratch-a" live is one name (the
+    # matcher reads names in any case), so the live one is the place.
+    live = {str(t).lower() for t in live}
     newest: Dict[str, dict] = {}
     for e in entries or ():
         if not isinstance(e, dict):
@@ -218,7 +269,7 @@ def closed_rows(
         at = _closed_at(e)
         if (
             not title
-            or title in live
+            or title.lower() in live
             or title.startswith("verify-")
             or e.get("hidden_by")
             or e.get("wiped")
@@ -495,6 +546,16 @@ def addressed(text: str, rows: Iterable) -> Optional[dict]:
         if hit is not None:
             return {"row": hit, "cands": [], "body": _body(body), "name": name.strip()}
         if cands and tied is None:
+            one = _one_place(cands)
+            if one is not None:
+                # Every tied row is the same place: it is named, so it goes
+                # there; a question offering one choice asks nothing.
+                return {
+                    "row": one,
+                    "cands": [],
+                    "body": _body(body),
+                    "name": name.strip(),
+                }
             tied = {
                 "row": None,
                 "cands": cands,
@@ -502,6 +563,14 @@ def addressed(text: str, rows: Iterable) -> Optional[dict]:
                 "name": name.strip(),
             }
     return tied
+
+
+def _one_place(rows: List[dict]) -> Optional[dict]:
+    """The one place ``rows`` all are (the same title in any case, the
+    live row first), or None when they are two or more."""
+    if not rows or len({_name(r).lower() for r in rows}) != 1:
+        return None
+    return min(rows, key=_place_rank)
 
 
 # --------------------------------------------------------------------------- #
@@ -905,7 +974,7 @@ def route(text: str, sessions: Iterable, ask: Optional[Ask] = None) -> dict:
 
 
 def _route_all(text: str, sessions: Iterable, ask: Optional[Ask]) -> dict:
-    sessions = list(sessions or [])
+    sessions = without_echoes(list(sessions or []))
     out = _route(text, sessions, ask)
     names = list(out.get("targets") or []) or (
         [out["target"]] if out.get("target") else []
@@ -6803,7 +6872,7 @@ def _split_all(
     text = str(text or "").strip()[:TEXT_MAX]
     if not text:
         return []
-    sessions = list(sessions or [])
+    sessions = without_echoes(list(sessions or []))
     rows = candidates(sessions)
     remote = remote_names(sessions)
     tickets = [t for t in (tickets or []) if isinstance(t, dict) and t.get("id")]
@@ -7122,7 +7191,7 @@ def split_as_given(
     model call), each placed the way :func:`split` places a line it split
     itself (a name, then the cues, then word overlap). Past
     :data:`PIECES_MAX` lines the last piece holds the rest, as in split."""
-    sessions = list(sessions or [])
+    sessions = without_echoes(list(sessions or []))
     rows = candidates(sessions)
     remote = remote_names(sessions)
     settings = dict(DISPATCH_DEFAULTS, **(settings or {}))

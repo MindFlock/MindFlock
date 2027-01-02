@@ -624,7 +624,7 @@ def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows
         o["name"]
         for o in P.offers(rows, now=now, singles=0, limit=0)
         if [x["lineage_id"] for x in o["sessions"]] == ["l5"]
-    ] == ["acme-app: Task number 5 here"]
+    ] == ["acme-app"]
 
 
 def test_a_moved_session_keeps_its_name_after_it_closes(rows):
@@ -643,7 +643,7 @@ def test_a_prompt_no_plain_rule_turns_asks_what_done_looks_like(rows):
         name="", sessions=["l1"], from_prompt="Finance can download a CSV. Thanks!"
     )
     view = P.project_view(pid)
-    assert view["name"] == "acme-app: Finance can download a CSV"
+    assert view["name"] == "acme-app"
     assert view["statements"] == [] and view["count"]["of"] == 0
     assert view["finish_line"]["ask"] == {
         "question": "What will be true when this is done?",
