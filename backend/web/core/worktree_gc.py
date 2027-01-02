@@ -1870,6 +1870,16 @@ def _record(path: str, kind: str, repo: str = "", **kw) -> dict:
     return rec
 
 
+def _held_root() -> str:
+    """The holding folder (Left over), comparable, or "" when unknown."""
+    try:
+        from backend.web.core import holding
+
+        return norm(holding.root())
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def discover(usage: Usage, root: Optional[str] = None) -> List[dict]:
     """Raw records of every item to classify (see the module docstring)."""
     root = worktrees_root() if root is None else root
@@ -1885,6 +1895,7 @@ def discover(usage: Usage, root: Optional[str] = None) -> List[dict]:
             repos.add(r)
     seen: Set[str] = set()
     out: List[dict] = []
+    held = _held_root()
     for repo in sorted(repos):
         if not os.path.isdir(repo):
             continue
@@ -1898,6 +1909,11 @@ def discover(usage: Usage, root: Optional[str] = None) -> List[dict]:
             if not p or p in seen or wt.get("bare"):
                 continue
             seen.add(p)
+            # A folder put away waits in Left over, which owns it; git's note
+            # of it stays, locked, while it is there or in the Trash (so the
+            # Trash's Put Back still finds its repository): never a stray.
+            if held and (p == held or p.startswith(held + os.sep)):
+                continue
             branch = str(wt.get("branch") or "")
             if branch.startswith("refs/heads/"):
                 branch = branch[len("refs/heads/") :]

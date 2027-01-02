@@ -758,3 +758,11 @@ def test_a_deleted_sessions_row_is_held_and_reopens(wt_world, monkeypatch):
     )
     (row,) = [r for r in ws.recent_rows()["rows"] if r["id"] == "d1"]
     assert row["wiped"] is True and row["held"] is True and row["exists"] is True
+    # The phone's list says the same: Reopen, never "worktree gone".
+    import json
+
+    (ent,) = json.loads(server.recently_closed().body)
+    assert ent["wiped"] is True and ent["exists"] is True
+    monkeypatch.setattr(holding, "find", lambda path: None)  # Moved to Trash
+    (ent,) = json.loads(server.recently_closed().body)
+    assert ent["exists"] is False

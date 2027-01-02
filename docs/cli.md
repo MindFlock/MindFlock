@@ -1205,8 +1205,10 @@ commits that are not merged or pushed, so it stays unless you pass
 commits that are not merged or pushed*. A session working in place is asked
 *its folder and branch stay as they are*. `--yes` skips the question, and it
 prints `deleted session <title>: its folder is in Left over (`mindflock
-leftovers`)` (an in-place session keeps its folder, and the line says only
-`deleted session <title>`). When stdin is **not** a
+leftovers`)` once Left over lists the folder (it moves a moment after the
+session ends; after 10 seconds without it the line says *is moving to Left
+over*). An in-place session keeps its folder, and the line says only
+`deleted session <title>`. When stdin is **not** a
 terminal (a pipe, a script, CI) and `--yes` is absent it refuses with exit 1
 and says so, instead of guessing. If the server answers 409 because another
 session still uses the same folder (a copy session, say), the refusal names

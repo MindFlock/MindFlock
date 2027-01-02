@@ -303,6 +303,20 @@ def restorable(entry: dict) -> bool:
     return bool(m) and os.path.isdir(str(m.get("repo") or ""))
 
 
+def held(entry: dict) -> bool:
+    """A deleted session whose folder waits in Left over: Reopen brings it
+    back (its folder is not where it was, so :func:`restorable` says no)."""
+    f = folder_of(entry)
+    if not entry.get("wiped") or not f or os.path.isdir(f):
+        return False
+    try:
+        from backend.web.core import holding
+
+        return holding.find(f) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 # ------------------------------------------------------------------ the check
 
 

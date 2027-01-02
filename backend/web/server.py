@@ -12996,8 +12996,9 @@ def recently_closed() -> JSONResponse:
                 "in_place": bool(e.get("in_place")),
                 "provisioned": bool(e.get("provisioned")),
                 "closed_at": e.get("closed_at"),
-                # A tidied folder counts: Reopen puts it back.
-                "exists": _finished_tidy.restorable(e),
+                # A tidied folder counts, and a deleted one in Left over:
+                # Reopen puts either back (the phone offers Reopen on it).
+                "exists": _finished_tidy.restorable(e) or _finished_tidy.held(e),
                 # Never "tidied" while its folder stands (a tidy that
                 # stopped before its removal: the next pass settles it).
                 "tidied": bool(_finished_tidy.tidied(e))

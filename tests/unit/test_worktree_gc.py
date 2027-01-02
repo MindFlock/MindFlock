@@ -356,6 +356,21 @@ def test_a_locked_worktree_is_kept(env):
     assert not it["safe"] and "locked in git" in it["kept"]
 
 
+def test_a_folder_in_left_over_or_the_trash_is_never_a_stray(env):
+    """A put-away folder's git note stays, locked, in Left over and after
+    Move to Trash; Disk cleanup never lists it ("not created by MindFlock;
+    locked in git; its folder is already gone" was untrue)."""
+    wt = add_wt(env, "away")
+    rec, err = holding.put(wt, "t", repo=env["repo"])
+    assert err == "" and rec
+    listed = git(env["repo"], "worktree", "list", "--porcelain")
+    assert rec["folder"] in listed and "locked" in listed
+    assert not [k for k in items(env) if k.startswith("away")]
+    n, err = holding.empty(rec["id"])
+    assert err == "" and n > 0
+    assert not [k for k in items(env) if k.startswith("away")]
+
+
 def test_a_missing_folder_is_reported_not_counted(env):
     import shutil
 
