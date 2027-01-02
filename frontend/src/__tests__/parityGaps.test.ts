@@ -103,7 +103,6 @@ describe("Q15: a card to check offers an agent's review on the desktop", () => {
     expect(cardFace(reviewCard(remote, undefined)).extras.some((x) => x.label === "Have an agent review it")).toBe(false);
     expect(code("components/decisions/kinds/extraRun.ts")).toMatch(/case "agent_check":\s*await postCheck\(op\.id\);/);
     expect(code("components/decisions/DecisionsView.tsx")).toContain('decide(card, "approve", text, "right", r.op, word, keepsCard(r.op))');
-    expect(code("components/grid/PaneDecision.tsx")).toContain('decide(card, "approve", text, x, r.op, word, keepsCard(r.op))');
   });
 });
 

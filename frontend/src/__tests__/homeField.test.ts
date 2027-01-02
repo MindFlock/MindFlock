@@ -246,8 +246,8 @@ describe("a session's question", () => {
     expect(html).toContain("Open the question");
     expect(code("components/home/homeActs.tsx")).toContain("openAsk(row)");
   });
-  it("puts the answer block on every tile tab but Agent", () => {
-    expect(code("components/grid/Pane.tsx")).toContain('{tab !== "agent" && <TileAnswer title={title} />}');
+  it("puts no answer block on any tab of the session: its terminal answers, Needs you has the card", () => {
+    expect(code("components/grid/Pane.tsx")).not.toContain("TileAnswer");
   });
   it("reads the words from row.asking's text, and says something plain for a dialog not read yet", () => {
     expect(A.askingWords({ kind: "question", text: "Which one?" })).toBe("Which one?");

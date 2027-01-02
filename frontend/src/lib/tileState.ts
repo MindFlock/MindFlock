@@ -26,8 +26,8 @@
  * needs you. Right after Dispatch or the work box sends something, the line
  * says "You sent: <first words>" until the agent replies (`noteSent`).
  *
- * `needsYou` marks the states whose sentence the compact decision card
- * replaces (PaneDecision, T-038). `body` names the special bodies drawn in
+ * `needsYou` marks the states that wait on the person (their card is in
+ * Needs you; the tile keeps the sentence). `body` names the special bodies drawn in
  * place of the terminal with ui/Empty (Agent closed, Moving…, Asleep).
  *
  * Pure, apart from the small "You sent" memory. */

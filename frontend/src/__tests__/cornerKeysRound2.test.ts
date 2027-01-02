@@ -10,8 +10,8 @@ import raw from "./fixtures/oneEffect.json?raw";
 import CORNER from "../components/decisions/CornerCard.tsx?raw";
 import VIEW from "../components/decisions/DecisionsView.tsx?raw";
 import BLOCK from "../components/decisions/AnswerBlock.tsx?raw";
-import TILE from "../components/decisions/TileAnswer.tsx?raw";
 import type { ServerCard } from "../lib/oneList";
+import { code } from "./sourceText";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} });
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), instApi: vi.fn(async () => ({})), ApiError: class extends Error {} }));
@@ -131,7 +131,7 @@ describe("number keys follow the rule of Y: corner, tile and stack", () => {
     expect(BLOCK).toMatch(/if \(!active \|\| size !== "full"\) return;/);
   });
 
-  it("a tile: its block takes no keys at all (the terminal is the agent's own)", () => {
-    expect(TILE).toMatch(/<AnswerBlock title=\{title\} model=\{model\} active=\{false\} \/>/);
+  it("a tile: no block at all, so no keys (the terminal is the agent's own)", () => {
+    expect(code("components/grid/Pane.tsx")).not.toMatch(/AnswerBlock|TileAnswer/);
   });
 });

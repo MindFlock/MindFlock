@@ -67,7 +67,6 @@ import { openSettings } from "../../lib/openSettings";
 import { canStartWorker, openStartWorker, useModelChoices, withTileVerify } from "./TileMenuExtras";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
-import { TileAnswer } from "../decisions/TileAnswer";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
@@ -82,7 +81,6 @@ import { MoveSent } from "../dispatch/MoveSent";
 import { TileLine, useTileLine } from "../dispatch/TileLine";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
-import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch, routeStripShown } from "./PaneRouteStrip";
 import { addStopForSession } from "../routes/RouteActions";
@@ -775,12 +773,6 @@ function PaneImpl({
   // that means and where the fix is.
   const { data: setupStatus } = useSetup();
   const noAgent = agentBlocked(inst, setupStatus?.logins);
-  // The decision card in the status line while the session needs you
-  // (grid/PaneDecision, T-038): compact, or the full card on a tile alone.
-  const decision = usePaneDecision(inst, {
-    needsYou: tileStatus(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst)).needsYou,
-    alone,
-  });
 
   if (missing) {
     return (
@@ -1441,13 +1433,13 @@ function PaneImpl({
         }
       />
       {/* The status line (grid/PaneStatus): the state icon and one plain
-          sentence. Its slots: the compact card while the session needs you
-          (T-038) and the route strip (T-041); a tile alone on screen shows
-          the full progress line under it instead of the strip. */}
+          sentence, the route folded into its right end; a tile alone on
+          screen shows the full progress line under it. Never a Needs you
+          card: this session's terminal is where it is answered, and its
+          cards live in Needs you (Home, the bell, the phone). */}
       <PaneStatus
         status={status}
         focused={focused}
-        decision={decision}
         route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
         after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}
@@ -1478,9 +1470,6 @@ function PaneImpl({
       {/* The repository's setup/check commands waiting for your approval
           (core.setup_trust): the session says so here, with the text. */}
       {!missing && <SetupApproval inst={inst} />}
-      {/* A prompt the agent waits on, answered here on every tab but Agent
-          (whose terminal shows it): the one answer block (decisions/TileAnswer). */}
-      {tab !== "agent" && <TileAnswer title={title} />}
       <div className="pane-body" ref={bodyRef}>
         {paused ? (
           <PausedBody key="paused" title={title} hidden={tab !== "agent"} />

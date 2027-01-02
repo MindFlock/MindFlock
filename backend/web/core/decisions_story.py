@@ -905,7 +905,8 @@ def reading():
 
 
 class _NotNow(Exception):
-    """The minute's model calls are spent: the card asks again later."""
+    """The minute's model calls are spent, or memory is tight: the card asks
+    again later."""
 
 
 def _room() -> int:
@@ -915,11 +916,30 @@ def _room() -> int:
         return max(0, MODEL_PER_MIN - len(_ASKED))
 
 
+def _memory_tight() -> bool:
+    """Whether this computer's memory reads low or critical now (the same
+    reading the launch gate holds agents on; its cached snapshot, no fresh
+    probe). A helper call is a whole CLI process: on a machine already
+    full it waits. Unknown reads as room. Never raises."""
+    try:
+        from backend import memory_pressure
+
+        return str(memory_pressure.snapshot().get("level") or "") in (
+            "low",
+            "critical",
+        )
+    except Exception:  # noqa: BLE001 — no reading: not tight
+        return False
+
+
 def _bounded_ask(card: dict, row: Optional[dict]) -> str:
-    """The helper model within the minute's bound (:class:`_NotNow` past it);
-    "" at once when it is off (words only), which spends nothing."""
+    """The helper model within the minute's bound (:class:`_NotNow` past it,
+    or while memory reads low or critical: the card asks again later); ""
+    at once when it is off (words only), which spends nothing."""
     if not _model_on():
         return ""
+    if _memory_tight():
+        raise _NotNow()
     now = time.time()
     with _LOCK:
         _ASKED[:] = [t for t in _ASKED if now - t < 60.0]

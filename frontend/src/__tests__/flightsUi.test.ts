@@ -266,8 +266,8 @@ describe("the pane strip", () => {
     expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><span class="fl-strip-text fl-strip-parts"/);
     expect(html).not.toContain("fl-bird");
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
-    // The compact decision card in the status line answers it (SPEC §5.4:
-    // "the strip never holds buttons"; grid/PaneDecision).
+    // Its card in Needs you answers it (SPEC §5.4: "the strip never holds
+    // buttons"); the tile holds no card.
     expect(html).not.toContain(">Done</button>");
     expect(html).not.toContain(">Skip</button>");
     expect(html).not.toContain("fl-you");

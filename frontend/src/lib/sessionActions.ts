@@ -1147,7 +1147,9 @@ export async function reopenFromList(ent: { id: string; title?: string }, onFail
     void refreshRecentlyClosed();
     void refreshInstances();
     if (inst?.title) selectSession(inst.title);
-    toast(reopenedText(inst?.title || ent.title || ""));
+    // A folder Reopen had to rebuild from its branch says so, in the
+    // server's words (POST reopen `rebuilt.words`); else "Reopened <name>".
+    toast(inst?.rebuilt?.words || reopenedText(inst?.title || ent.title || ""));
     return inst;
   } catch (err) {
     void refreshInstances();

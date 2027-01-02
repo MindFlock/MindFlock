@@ -38305,7 +38305,7 @@ async function reopenFromList(ent, onFail) {
 		refreshRecentlyClosed();
 		refreshInstances();
 		if (inst?.title) selectSession(inst.title);
-		toast(reopenedText(inst?.title || ent.title || ""));
+		toast(inst?.rebuilt?.words || reopenedText(inst?.title || ent.title || ""));
 		return inst;
 	} catch (err) {
 		refreshInstances();
@@ -75619,22 +75619,6 @@ function overlapsOf(list) {
 function overlapWords(others) {
 	return others.length ? others.join(", ") + " changed the same file" : "";
 }
-var SHIPPABLE = [
-	"ready_to_check",
-	"ready_for_pr",
-	"ship"
-];
-function withOverlap(card, face, others) {
-	const lead = SHIPPABLE.includes(card.kind) ? overlapWords(others) : "";
-	if (!lead || face.lookAt?.code) return face;
-	return {
-		...face,
-		lookAt: {
-			text: lead + (face.lookAt?.text ? " · " + face.lookAt.text : ""),
-			code: false
-		}
-	};
-}
 var BUILDERS = [
 	budgetCard,
 	scopeCard,
@@ -82287,7 +82271,7 @@ var HETERONYMS = TABLES.heteronyms.map((rule) => ({
 	respellNextRe: rule.respell_next_re ? new RegExp("^[ \\t]*" + rule.respell_next_re, "i") : null,
 	keepNextRe: rule.keep_next_re ? new RegExp("^[ \\t]*" + rule.keep_next_re, "i") : null
 }));
-function decide$1(rule, prev, next, after) {
+function decide(rule, prev, next, after) {
 	if (rule.respell) {
 		if (rule.keepPrev.has(prev)) return false;
 		if (rule.respellPrev.has(prev)) return true;
@@ -82307,7 +82291,7 @@ function heteronyms(text) {
 		text = now.replace(rule.re, (whole, pre, word, offset) => {
 			const start = offset + pre.length;
 			const end = start + word.length;
-			if (decide$1(rule, prevWord(now, start), nextWord(now, end), now.slice(end, end + 48))) return pre + matchCase(word, rule.as);
+			if (decide(rule, prevWord(now, start), nextWord(now, end), now.slice(end, end + 48))) return pre + matchCase(word, rule.as);
 			return whole;
 		});
 	}
@@ -156480,23 +156464,6 @@ function PaneVerifyStrip({ inst }) {
 	});
 }
 //#endregion
-//#region src/components/decisions/TileAnswer.tsx
-function TileAnswer({ title }) {
-	const cards = useServerCards();
-	const model = (0, import_react.useMemo)(() => {
-		return normAnswer((cards || []).find((x) => x.session?.title === title && x.answer)?.answer);
-	}, [cards, title]);
-	if (!model || model.shape === "unread") return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "tile-answer",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerBlock, {
-			title,
-			model,
-			active: false
-		})
-	});
-}
-//#endregion
 //#region src/components/checks/PaneChecksStrip.tsx
 function errText$1(err) {
 	return err instanceof Error ? err.message : String(err || "failed");
@@ -157127,54 +157094,42 @@ function focusWhenAwake(title, tile, ms = WAKE_FOCUS_MS) {
 }
 //#endregion
 //#region src/components/grid/PaneStatus.tsx
-function PaneStatus({ status, focused, decision, route, line, after, hint }) {
-	const card = status.needsYou && decision ? decision({ focused }) : null;
-	const inline = !card && !line && route ? route("inline") : null;
-	const strip = card && !line && route ? route("strip") : null;
+function PaneStatus({ status, route, line, after, hint }) {
+	const inline = !line && route ? route("inline") : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "tile-status-block",
 		"data-no-drag": true,
-		children: [
-			card ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-decision",
-				children: card
-			}) : hint ? hint : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tile-status",
-				"data-state": status.icon,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-icon",
-						title: status.word,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: status.icon,
-							size: 16,
-							label: status.word
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-text",
-						title: status.tip ? status.sentence + "\n\n" + status.tip : status.sentence,
-						children: status.sentence
-					}),
-					after ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-after",
-						children: after
-					}) : null,
-					inline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-route",
-						children: inline
-					}) : null
-				]
-			}),
-			strip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-route-strip",
-				children: strip
-			}) : null,
-			line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-full-line",
-				children: line
-			}) : null
-		]
+		children: [hint ? hint : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "tile-status",
+			"data-state": status.icon,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tile-status-icon",
+					title: status.word,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: status.icon,
+						size: 16,
+						label: status.word
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tile-status-text",
+					title: status.tip ? status.sentence + "\n\n" + status.tip : status.sentence,
+					children: status.sentence
+				}),
+				after ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tile-status-after",
+					children: after
+				}) : null,
+				inline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tile-status-route",
+					children: inline
+				}) : null
+			]
+		}), line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "tile-full-line",
+			children: line
+		}) : null]
 	});
 }
 function PaneFullLine({ inst, chip }) {
@@ -157270,283 +157225,6 @@ function PaneStatusBody({ title, status, hidden }) {
 		})
 	});
 	return null;
-}
-//#endregion
-//#region src/components/grid/PaneDecision.tsx
-var ANSWERED_HIDE_MS = 15e3;
-function recentlyAnswered(log, now) {
-	const out = /* @__PURE__ */ new Set();
-	for (const a of log) if (!a.undone && now - a.at < ANSWERED_HIDE_MS) out.add(a.key);
-	return out;
-}
-function tileCard(cards, title, answered, sending = "") {
-	if (!title) return null;
-	const own = cards.find((c) => c.title === title);
-	if (!own || own.loading || own.key === sending || answered.has(own.key)) return null;
-	return own;
-}
-function decide(card, cmd, text, x, opOverride, word, keep = false) {
-	const a = actionOf(card, cmd);
-	const op = opOverride || a.op;
-	if (!op) return void toast(a.why || "Not something this card can do");
-	if (op.op === "make_pr") return void runDecision(card, op);
-	if ((cmd === "steer" || op.op === "send" || op.op === "revive_send" && !op.text) && !text.trim()) return openInStack(card);
-	const revive = !opOverride && !!a.revive;
-	const label = word || a.label;
-	const name = cardSubject(card, windowName);
-	const how = card.where?.revive || "Restart";
-	const line = op.op === "revive_send" || revive ? revivingLine(name, how === "Reopen" ? "reopened" : how === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : label + " — " + name;
-	if (!keep) x.hide(card.key);
-	x.returned(card.key, "");
-	const tellIt = tellItOpts(card, op, text);
-	toast(line, tellIt);
-	let why = "";
-	let outcome = null;
-	const failed = () => {
-		x.hide("");
-		x.returned(card.key, why || NOT_SENT);
-		if (why) toast(notSentToast(name, why), { error: true });
-	};
-	runDecision(card, op, {
-		text,
-		dialog: x.dialog,
-		loadedAt: x.loadedAt,
-		revive,
-		onFail: (w) => why = w,
-		onDone: (d) => outcome = d
-	}).then((ok) => {
-		if (!ok) return failed();
-		if (!keep) logAnswer({
-			title: card.title || "",
-			want: card.want || "",
-			answer: label,
-			key: card.key,
-			from: "tile"
-		});
-		const o = outcome;
-		if (o?.undo) {
-			const undo = o.undo;
-			toast(o.line || line, {
-				duration: UNDO_MS$4,
-				action: {
-					label: "Undo",
-					ariaLabel: "Undo " + label,
-					onClick: () => void undo().then(() => {
-						markUndone(card.key);
-						toast("Undone. It is back on your list.");
-					}, (e) => toast("Couldn't undo it: " + errMsg(e), { error: true }))
-				}
-			});
-		} else if (o?.line) toast(o.line, {
-			...tellIt,
-			...named(card.title)
-		});
-	}, (e) => {
-		why = errMsg(e);
-		failed();
-	});
-}
-function openInStack(card) {
-	useUi.getState().openDecisions({ target: card.key });
-}
-function openCard(card) {
-	if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });
-	if (!card.title) return openInStack(card);
-	openSession$1(card.title, card.kind === "plan" ? "map" : void 0);
-}
-function runOnTile(card, r, text, word, x) {
-	switch (r.do) {
-		case "approve":
-			if (!card.approve.op && card.approve.opens) return openCard(card);
-			if (card.approve.op?.op === "verify" && card.approve.op.act === "open") return openBehaviors({ planId: card.approve.op.plan });
-			return decide(card, "approve", text, x, void 0, word);
-		case "reject": return decide(card, "reject", text, x, void 0, word);
-		case "say": return decide(card, "steer", text || r.text, x, void 0, word, card.kind === "halted");
-		case "pick": return decide(card, "approve", "", x, {
-			op: "answer",
-			key: r.key
-		}, word);
-		case "open": return openCard(card);
-		case "diff": return card.title && card.hasDiff ? openSession$1(card.title, "diff") : void toast("There is no diff to open for this one");
-		case "popup": return card.title ? openAsk(card.title) : void 0;
-		case "verify_open": return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : void 0;
-		case "scheduled": return openScheduledRun(r.key);
-		case "end_route": return decide(card, "reject", text, x, {
-			op: "flight",
-			verb: "cancel"
-		}, word);
-		case "route": return decide(card, "approve", text, x, {
-			op: "flight",
-			verb: r.verb
-		}, word);
-		case "op": return decide(card, "approve", text, x, r.op, word, keepsCard(r.op));
-		case "canvas": return card.title ? useUi.getState().showSky(card.title) : void 0;
-	}
-}
-function pressOnTile(card, b, words, x, shown = null, el) {
-	const btn = b;
-	if (btn.off) return void toast(btn.off);
-	if (!(b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled") && !words && shown && pressVerdict(shown) !== "take") return void signChange(el, shown);
-	const word = b.label.replace(/…$/, "");
-	if (btn.note) {
-		const t = (words || "").trim();
-		if (!t) return;
-		const text = (btn.note.prefix || "") + t;
-		if (btn.note.then === "end_route") return runOnTile(card, { do: "end_route" }, text, word, x);
-		return runOnTile(card, b.run, text, word, x);
-	}
-	runOnTile(card, b.run, words || "", word, x);
-}
-function useTileDialog(inst, on) {
-	const a = on ? askingOf(inst) : null;
-	const sig = a ? String(a.ts || "") + ":" + String(a.dialog_id || "") + ":" + String(a.seq ?? "") : "";
-	const [read, setRead] = (0, import_react.useState)(null);
-	const title = inst.title;
-	(0, import_react.useEffect)(() => {
-		if (!sig) return;
-		let live = true;
-		fetchDialog(title).then((d) => live && setRead({
-			sig,
-			d,
-			at: Date.now()
-		}), () => live && setRead({
-			sig,
-			d: null,
-			at: Date.now()
-		}));
-		return () => {
-			live = false;
-		};
-	}, [sig, title]);
-	const pushedAt = (0, import_react.useRef)({
-		sig: "",
-		at: 0
-	});
-	if (!sig) return {
-		d: void 0,
-		at: 0
-	};
-	if (read?.sig === sig) return {
-		d: read.d,
-		at: read.at
-	};
-	const pushed = pushedDialog(a);
-	if (!pushed) return {
-		d: void 0,
-		at: 0
-	};
-	if (pushedAt.current.sig !== sig) pushedAt.current = {
-		sig,
-		at: Date.now()
-	};
-	return {
-		d: pushed,
-		at: pushedAt.current.at
-	};
-}
-function usePaneDecision(inst, o) {
-	const on = o.needsYou;
-	const { data: instances } = useInstances();
-	const { data: outbox } = useOutbox();
-	const { data: flights } = useFlights(on);
-	const { data: plans } = useTestPlans(on);
-	const { data: reviews } = useReviewQuery();
-	const dialog = useTileDialog(inst, on);
-	const log = (0, import_react.useSyncExternalStore)(subscribeAnswers, answerLog, answerLog);
-	const [sending, setSending] = (0, import_react.useState)("");
-	const [returned, setReturned] = (0, import_react.useState)({
-		key: "",
-		why: ""
-	});
-	const title = inst.title;
-	const oneList = useOneList();
-	const overlap = (0, import_react.useMemo)(() => overlapsOf(oneList).get(title), [oneList, title]);
-	const card = (0, import_react.useMemo)(() => {
-		if (!on) return null;
-		const all = instances || [];
-		const cards = decisionCards({
-			instances: all.some((i) => i.title === title) ? all : [...all, inst],
-			waiting: outbox?.groups?.waiting,
-			flights,
-			testPlans: plans?.plans,
-			dialogs: { [title]: dialog.d },
-			reviews
-		});
-		const held = (oneList?.cards || []).find((c) => c.kind === "setup" && c.session?.title === title);
-		if (held) return tileCard([servedCard(held)], title, recentlyAnswered(log, Date.now()), sending);
-		return tileCard(cards, title, recentlyAnswered(log, Date.now()), sending);
-	}, [
-		on,
-		instances,
-		inst,
-		title,
-		outbox,
-		flights,
-		plans,
-		dialog.d,
-		reviews,
-		log,
-		sending,
-		oneList
-	]);
-	const shown = (0, import_react.useRef)(NOTHING_SHOWN);
-	shown.current = nextShowing(shown.current, card ? {
-		key: card.key,
-		title: card.title || "",
-		kind: card.kind,
-		want: card.want,
-		loading: !!card.loading,
-		unread: !!card.unread
-	} : null, { acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k) });
-	useFromPaint(shown);
-	const x = (0, import_react.useMemo)(() => ({
-		dialog: dialog.d,
-		loadedAt: dialog.at,
-		hide: setSending,
-		returned: (k, why) => setReturned({
-			key: k,
-			why
-		})
-	}), [dialog.d, dialog.at]);
-	const onPress = (0, import_react.useCallback)((c, b, words, el) => pressOnTile(c, b, words, x, shown.current, el), [x]);
-	if (!card) return null;
-	const why = returned.key === card.key ? returned.why : "";
-	return ({ focused }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneDecisionCard, {
-		card,
-		instances,
-		focused,
-		alone: o.alone,
-		returned: why,
-		onPress,
-		overlap
-	});
-}
-function PaneDecisionCard({ card, instances, focused, alone, returned, onPress, overlap }) {
-	const set = useCardWordSet();
-	const served = useServerCards();
-	const face = (0, import_react.useMemo)(() => withOverlap(card, cardFace(card, set, serverKeysFor(card, served)), overlap || []), [
-		card,
-		set,
-		served,
-		overlap
-	]);
-	const box = (0, import_react.useRef)(null);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref: box,
-		className: "pane-decision",
-		"data-size": alone ? "full" : "compact",
-		"data-focused": focused ? "true" : "false",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCard, {
-			card,
-			face,
-			size: alone ? "full" : "compact",
-			instances,
-			primary: focused,
-			returned,
-			onPress: (b, words) => onPress(card, b, words, box.current),
-			onOpen: () => openCard(card)
-		})
-	});
 }
 //#endregion
 //#region src/lib/skyClose.ts
@@ -165029,10 +164707,6 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const modelChoices = useModelChoices(inst, authProfiles?.profiles || []);
 	const { data: setupStatus } = useSetup();
 	const noAgent = agentBlocked(inst, setupStatus?.logins);
-	const decision = usePaneDecision(inst, {
-		needsYou: tileStatus(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst)).needsYou,
-		alone
-	});
 	if (missing) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: paneRef,
 		className: "pane missing-pane" + (focused ? " focused" : "") + (embedded ? " pane-embedded" : ""),
@@ -165581,7 +165255,6 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneStatus, {
 				status,
 				focused,
-				decision,
 				route: (size) => routeStripShown(inst, size) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneRouteStrip, {
 					inst,
 					size
@@ -165607,7 +165280,6 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				children: strip.text
 			}),
 			!missing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupApproval, { inst }),
-			tab !== "agent" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TileAnswer, { title }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "pane-body",
 				ref: bodyRef,

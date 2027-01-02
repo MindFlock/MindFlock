@@ -1,8 +1,8 @@
 """The phone's session page, "+" and Home's notices (T-092, SPEC §11):
 mobile-work.js's rules run under node, and the page's wiring read as text.
 
-The session page draws the session's card above the full route line (no
-bird); "+" is the box (several lines, @name, Save as an idea, Start → New
+The session page draws the full route line (no bird) and never a Needs you
+card: the agent's terminal answers it (off that tab, one "Asking in" line); "+" is the box (several lines, @name, Save as an idea, Start → New
 session step by step); Home ends with Notices for moves and account
 switches. An answer-only phone is never drawn a button the gate refuses."""
 
@@ -564,3 +564,40 @@ def test_home_draws_the_waiting_starts_in_waiting_to_start():
     # Read only by a phone that may do more than answer (the gate refuses the rest).
     assert "S.answerOnly === false && S.startsOk" in tick
     assert '"/api/placement/unsettled/" + enc(r.id) + "/here"' in work
+
+
+def _fn(src: str, name: str) -> str:
+    i = src.index("  function %s(" % name)
+    j = src.index("\n  }\n", i)
+    return src[i:j]
+
+
+def test_the_session_page_never_draws_a_card_over_the_terminal():
+    """The owner: "a box hanging right above on a session when the options
+    already exist below". The page draws no card; off the agent's terminal
+    one line says where it asks, for an ask only, and opens that tab."""
+    src = WORK.read_text(encoding="utf-8")
+    paint = _fn(src, "paintSession")
+    assert "cardEl(" not in paint
+    assert 'S.els.card.textContent = "";' in paint
+    assert "GUARD_PROMPT_KINDS.indexOf(str(c && c.kind)) >= 0" in paint
+    assert (
+        '"Asking in " + (t ? str(t.textContent).trim() || "Terminal" : "Terminal")'
+        in paint
+    )
+    assert "asks && !onAgentTab()" in paint
+    assert 'app.classList.remove("wk-card-on")' in paint
+    assert "document.querySelector('#tabs .tab[data-tab=\"agent\"]')" in _fn(
+        src, "agentTab"
+    )
+    assert "t.click();" in src
+
+
+def test_opening_an_asking_session_from_the_list_opens_no_sheet_over_it():
+    src = MOBILE.read_text(encoding="utf-8")
+    i = src.index("  function sessionRow(inst) {")
+    row = src[i : src.index("\n  }\n", i)]
+    click = row[row.index('main.addEventListener("click"') :]
+    click = click[: click.index("});")]
+    assert "select(title);" in click
+    assert "askOpenFor" not in click

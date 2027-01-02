@@ -93,13 +93,10 @@ describe("an answer's toast never pretends (judge 7 newcomer 2b)", () => {
     expect(tellItOpts({ review: undefined, title: "" }, { op: "send" }, "hi")).toEqual({});
     expect(tellItOpts({ review: undefined, title: "api-auth" }, { op: "fresh" })).toEqual({});
   });
-  it("the press toast and the outcome toast both carry it, in the deck and in a pane", () => {
+  it("the press toast and the outcome toast both carry it, in the deck", () => {
     const view = code("components/decisions/DecisionsView.tsx");
     expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key), press: true, ...tellItOpts(card, op, text) });");
     expect(view).toContain("toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });");
-    const pane = code("components/grid/PaneDecision.tsx");
-    expect(pane).toContain("const tellIt = tellItOpts(card, op, text);\n  toast(line, tellIt);");
-    expect(pane).toContain("} else if (o?.line) toast(o.line, { ...tellIt, ...named(card.title) });");
     // It opens the top box addressed to that session.
     expect(code("lib/answerToast.ts")).toContain('onClick: () => openTopBox("@" + session + " "),');
   });

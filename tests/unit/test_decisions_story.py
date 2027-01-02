@@ -1004,6 +1004,8 @@ def helper(monkeypatch, tmp_path):
         return "It waits for an OK to add redis to the export job."
 
     monkeypatch.setattr(st, "_model_on", lambda: True)
+    # This computer's real memory reading stays out of these tests.
+    monkeypatch.setattr(st, "_memory_tight", lambda: False)
     monkeypatch.setattr(prompt_router, "ask_model", ask)
     monkeypatch.setattr(st, "STORE_PATH", str(tmp_path / "card-stories.json"))
     return asked
@@ -1058,6 +1060,34 @@ def test_a_long_list_is_written_a_few_a_minute(helper, monkeypatch):
     monkeypatch.setattr(st, "_ASKED", [])
     _read([_perm(id="c%d" % i) for i in range(10)])
     assert len(helper) == 6
+
+
+def test_no_helper_call_while_memory_reads_low_or_critical(monkeypatch, tmp_path):
+    """The owner's laptop dropped off at 0.6 GB free: a helper call is a
+    whole CLI process. While memory reads low or critical none starts; the
+    cards keep their plain words, are due, and are written once it reads ok."""
+    from backend import memory_pressure
+    from backend.web.core import prompt_router
+
+    level = {"v": "low"}
+    asked = []
+    monkeypatch.setattr(memory_pressure, "snapshot", lambda **k: {"level": level["v"]})
+    monkeypatch.setattr(st, "_model_on", lambda: True)
+    monkeypatch.setattr(st, "STORE_PATH", str(tmp_path / "card-stories.json"))
+    monkeypatch.setattr(
+        prompt_router, "ask_model", lambda p: asked.append(p) or "It waits for an OK."
+    )
+    cards = _read([_perm(id="m%d" % i) for i in range(3)])
+    assert asked == []
+    assert all(c["story_from"] != "model" for c in cards)
+    level["v"] = "critical"
+    _read([_perm(id="m%d" % i) for i in range(3)])
+    assert asked == []
+    level["v"] = "ok"
+    monkeypatch.setattr(st, "_ASKED", [])
+    cards = _read([_perm(id="m%d" % i) for i in range(3)])
+    assert len(asked) == 3
+    assert [c["story_from"] for c in cards] == ["model"] * 3
 
 
 def test_only_the_list_a_person_reads_may_ask(monkeypatch):

@@ -990,8 +990,11 @@
     main.addEventListener("click", function () {
       if (pressed) { pressed = false; return; }
       closeSheet(sessionsSheet);
+      // Opening a session that asks opens its terminal, where the question
+      // is: no sheet laid over it (the owner: "a box hanging right above on
+      // a session when the options already exist below"). Its Answer pill,
+      // a push's link and the notification still open the sheet.
       select(title);
-      askOpenFor(title, "row");   // asking → its sheet, over the session
     });
     row.appendChild(main);
     row.appendChild(more);
@@ -6189,6 +6192,12 @@
   // Reopen from Left over, after Put back brought a deleted session's folder
   // back and its Recently closed row is still there: the session, its folder
   // and its agent (the cleanup story). A promise of its title.
+  // A folder Reopen had to rebuild from its branch: the server's sentence
+  // (POST reopen `rebuilt.words`), "" when it was there to reopen.
+  function rebuiltWords(j) {
+    var w = j && j.rebuilt && j.rebuilt.words;
+    return typeof w === "string" ? w.trim() : "";
+  }
   function reopenFromLeftOver(id, title) {
     return fetch("/api/recently-closed/" + encodeURIComponent(id) + "/reopen", {
       method: "POST",
@@ -6199,7 +6208,7 @@
         if (!r.ok) throw new Error((j && j.error) || "reopen failed (" + r.status + ")");
         pendingNew = (j && j.title) || title;
         pendingNewUntil = Date.now() + PENDING_NEW_MS;
-        flashStatus("Reopened " + (title || "session"));
+        flashStatus(rebuiltWords(j) || "Reopened " + (title || "session"));
         poll();
         return pendingNew;
       });
@@ -6420,7 +6429,7 @@
         // gets (claimPending).
         pendingNew = deviceTitle(device, (j && j.title) || ent.title || "");
         pendingNewUntil = Date.now() + PENDING_NEW_MS;
-        flashStatus("Reopened " + (ent.title || "session") + (device ? " on " + deviceLabel(device) : ""));
+        flashStatus(rebuiltWords(j) || "Reopened " + (ent.title || "session") + (device ? " on " + deviceLabel(device) : ""));
         poll();
       })
       .catch(function (err) {

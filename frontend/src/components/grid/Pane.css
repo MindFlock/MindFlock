@@ -1704,12 +1704,3 @@
   color: var(--accent);
 }
 
-/* The answer block over a non-Agent tab (decisions/TileAnswer): scrolls on
-   its own so the tab below keeps its room. */
-.tile-answer {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  padding: var(--s2) var(--s3);
-  border-bottom: 1px solid var(--border);
-}

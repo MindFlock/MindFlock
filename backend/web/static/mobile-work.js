@@ -2,14 +2,15 @@
  *
  * Three pieces of the 1.0 phone, each drawn here and nowhere else:
  *
- *   The session page   above the terminal: the session's card from GET
- *                      /api/decisions (a failed stop's Run it again and Skip
- *                      this stop with it), then the full route line (SPEC
- *                      §7.4: 28 px stops at a 96 px pitch, done green with a
- *                      check, the current one in its state colour with a soft
- *                      ring, names under each, no bird). The head gains the
- *                      agent's logo and the state icon. Whatever needs you is
- *                      drawn above the line, never below it.
+ *   The session page   above the terminal: the full route line (SPEC §7.4:
+ *                      28 px stops at a 96 px pitch, done green with a check,
+ *                      the current one in its state colour with a soft ring,
+ *                      names under each, no bird). The head gains the agent's
+ *                      logo and the state icon. Never a Needs you card: the
+ *                      agent's own terminal is where it is answered, and its
+ *                      cards live in Needs you (the stack, Home). On a tab
+ *                      without that terminal (Reader, Shell, Diff), one thin
+ *                      line "Asking in Terminal" switches to it.
  *   "+"                the Dispatch bar's small + (and Home's): a sheet with
  *                      the box. Several lines are several sessions, "@name"
  *                      sends to that session, Save as an idea keeps it in Your
@@ -546,13 +547,27 @@ var MindFlockWork = (function () {
     var box = el("section", "wk-session");
     box.id = "wk-session";
     box.hidden = true;
-    box.setAttribute("aria-label", "This session's card and route");
+    box.setAttribute("aria-label", "This session's route");
     var card = el("div", "wk-cardbox");
     card.setAttribute("aria-live", "polite");
     var line = el("div", "wk-linebox");
+    // "Asking in Terminal": the one line on a tab that does not show the
+    // agent's terminal while it asks; a tap opens that tab.
+    var asking = el("button", "wk-asking");
+    asking.type = "button";
+    asking.hidden = true;
+    asking.addEventListener("click", function () {
+      var t = agentTab();
+      if (t) t.click();
+    });
+    box.appendChild(asking);
     box.appendChild(card);
     box.appendChild(line);
     app.insertBefore(box, term);
+    // A tab switch repaints at once (mobile.js switchTab; the poll would
+    // catch it a few seconds later).
+    var tabs = document.getElementById("tabs");
+    if (tabs) tabs.addEventListener("click", function () { setTimeout(function () { paintSession(); }, 0); });
     // The head: the agent's logo before the name; the state icon in the dot's place.
     var picker = document.getElementById("picker"), dot = document.getElementById("dot");
     var logo = el("span", "wk-logo");
@@ -575,7 +590,7 @@ var MindFlockWork = (function () {
       var ro = el("p", "wk-ro-line", "This phone can only answer. Type to this session on your computer.");
       composer.parentNode.insertBefore(ro, composer);
     }
-    S.els = { box: box, card: card, line: line, logo: logo, state: state, layer: layer, sheet: sheet, logoKey: "", stateKey: "" };
+    S.els = { box: box, asking: asking, card: card, line: line, logo: logo, state: state, layer: layer, sheet: sheet, logoKey: "", stateKey: "" };
   }
 
   // mobile.js, every poll and every screen change: the session on screen (its
@@ -675,6 +690,17 @@ var MindFlockWork = (function () {
     return { kind: str(card.kind), yes: null, no: null, rows: [], quiet: [], extras: [], hidden: [], computer: "", outward: false, careful: false, note: false };
   }
 
+  // The tab that shows the agent's own terminal (mobile.html data-tab
+  // "agent": "Terminal" on the 1.0 page, "Agent" on the classic one), and
+  // whether it is the one on screen. No tab row: the terminal is.
+  function agentTab() {
+    return document.querySelector('#tabs .tab[data-tab="agent"]');
+  }
+  function onAgentTab() {
+    var on = document.querySelector("#tabs .tab.active");
+    return !on || on.getAttribute("data-tab") === "agent";
+  }
+
   function paintSession(force) {
     if (!S.els) return;
     var box = S.els.box;
@@ -694,23 +720,22 @@ var MindFlockWork = (function () {
     var line = null;
     if (S.flight && S.flightId === str(fl && fl.id)) line = lineOfFlight(S.flight);
     else if (fl && fl.id && num(fl.total)) line = lineOfRow(fl);
-    var sig = JSON.stringify([S.title, cards.map(function (c) { return [c.id, c.headline, c.yes, c.no, c.extras, c.look_at]; }),
-      line, S.busy, S.say, S.noteFor, S.answerOnly]);
+    // Never a card here (the terminal answers it; Needs you has the card):
+    // off the agent's terminal, one line says where it asks.
+    var t = agentTab();
+    var asks = cards.some(function (c) { return GUARD_PROMPT_KINDS.indexOf(str(c && c.kind)) >= 0; });
+    var ask = asks && !onAgentTab() ? "Asking in " + (t ? str(t.textContent).trim() || "Terminal" : "Terminal") : "";
+    var sig = JSON.stringify([S.title, ask, line]);
     if (!force && sig === box.getAttribute("data-sig")) return;
     box.setAttribute("data-sig", sig);
-    // A note being typed is not wiped by a poll.
-    var typing = S.els.card.querySelector(".wk-note textarea");
-    var kept = typing ? typing.value : "";
     S.els.card.textContent = "";
-    if (cards.length) S.els.card.appendChild(cardEl(cards[0], cards.length));
-    if (kept) { var ta = S.els.card.querySelector(".wk-note textarea"); if (ta) { ta.value = kept; ta.dispatchEvent(new Event("input")); } }
+    S.els.asking.textContent = ask;
+    S.els.asking.hidden = !ask;
     S.els.line.textContent = "";
     if (line && line.stops.length) S.els.line.appendChild(lineEl(line));
-    box.hidden = !cards.length && !(line && line.stops.length);
-    // The card holds this session's answer: the head's one-button copy of it
-    // (mobile.js's route/next-step button) gives the name its room back.
+    box.hidden = !ask && !(line && line.stops.length);
     var app = document.getElementById("app");
-    if (app) app.classList.toggle("wk-card-on", !!cards.length);
+    if (app) app.classList.remove("wk-card-on");
     if (line && line.current >= 0) scrollToCurrent(line);
     laidOut();
   }
@@ -1504,6 +1529,8 @@ var MindFlockWork = (function () {
     ".wk-send { min-height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r8); background: var(--accent); color: var(--accent-ink); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); display: inline-flex; align-items: center; gap: var(--s1); touch-action: manipulation; }",
     ".wk-say { margin: 0; font-size: var(--fs-sm); color: var(--text); }",
     ".wk-cardbox[data-not-yet] button { opacity: .45; }",
+    ".wk-asking { display: block; width: 100%; min-height: 32px; margin: 0; padding: var(--s1) 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-sm); text-align: left; touch-action: manipulation; }",
+    ".wk-asking[hidden] { display: none; }",
     ".wk-line { width: 100%; } .wk-line-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); margin-bottom: var(--s2); color: var(--text); }",
     ".wk-route { font-weight: var(--fw-semibold); } .wk-sep { width: 1px; height: var(--s3); background: var(--hair); } .wk-next { color: var(--muted); }",
     ".wk-scroll { overflow-x: auto; overflow-y: hidden; padding-top: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; } .wk-scroll::-webkit-scrollbar { display: none; }",

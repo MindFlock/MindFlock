@@ -14,7 +14,6 @@ import type { OutboxResponse, OutboxWaiting } from "../api/types";
 import TAB from "../components/work/ScheduledTab.tsx?raw";
 import PAGE from "../components/work/IncomingTab.tsx?raw";
 import DECISIONS from "../components/decisions/DecisionsView.tsx?raw";
-import PANE from "../components/grid/PaneDecision.tsx?raw";
 import RUNNING from "../components/routes/RunningList.tsx?raw";
 import NEW_WINDOW from "../components/work/NewWorkWindow.tsx?raw";
 import NEW_DIALOG from "../components/dialogs/NewSessionDialog.tsx?raw";
@@ -119,7 +118,7 @@ describe("a run a schedule started that failed or did not start", () => {
     expect(other.scheduledKey).toBeUndefined();
     expect(cardFace(other, "friendly").extras.some((x) => x.label === SCHEDULED_PLACE)).toBe(false);
     // Each place a card is pressed opens it the same way.
-    for (const src of [DECISIONS, PANE, RUNNING]) expect(src).toContain("openScheduledRun(");
+    for (const src of [DECISIONS, RUNNING]) expect(src).toContain("openScheduledRun(");
     S.openScheduledRun("template:nightly:" + AT);
     expect([useUi.getState().openDialog, useUi.getState().dialogTarget]).toEqual(["intake", "scheduled:run:template:nightly:" + AT]);
     expect(S.readScheduledTarget(useUi.getState().dialogTarget)).toEqual({ run: "template:nightly:" + AT, link: null });
