@@ -10,19 +10,12 @@ import { code } from "./sourceText";
 import {
   branchStaysLine,
   dirNote,
-  dirtyChoices,
-  dirtyMessage,
   entryLabel,
-  nothingMessage,
-  pruneMessage,
-  prunedMessage,
   projectNote,
   rowSearchFields,
   rowSortValue,
-  staleDays,
   sumBytes,
   whenText,
-  type PruneResult,
   type RecentRow,
 } from "../components/dialogs/recentRows";
 
@@ -35,18 +28,6 @@ const row = (over: Partial<RecentRow> = {}): RecentRow => ({
   kind: "worktree",
   worktree: true,
   exists: true,
-  ...over,
-});
-
-const result = (over: Partial<PruneResult> = {}): PruneResult => ({
-  ok: true,
-  dry_run: true,
-  days: 7,
-  candidates: [],
-  candidate_count: 0,
-  total_bytes: 0,
-  dirty_count: 0,
-  kept: { active: [], recent: 0, not_worktree: 0, protected: 0 },
   ...over,
 });
 
@@ -98,12 +79,16 @@ describe("rowSortValue", () => {
 describe("rowSearchFields", () => {
   it("makes every badge the row SHOWS searchable", () => {
     const fields = rowSearchFields(
-      row({ exists: false, in_place: true, provisioned: true, stale: true }),
+      row({ exists: false, in_place: true, provisioned: true }),
       "saved"
     ).filter(Boolean);
-    for (const word of ["saved", "in-place", "provisioned", "copy of the repo gone", "unused"]) {
+    for (const word of ["saved", "in-place", "provisioned", "copy of the repo gone"]) {
       expect(fields).toContain(word);
     }
+    // A deleted row is found by where its folder is, never "repo gone".
+    const del = rowSearchFields(row({ exists: true, wiped: true, held: true }), "").filter(Boolean);
+    expect(del).toContain("deleted · its folder is in Left over");
+    expect(del).not.toContain("copy of the repo gone");
   });
 });
 
@@ -144,14 +129,6 @@ describe("sumBytes", () => {
   });
 });
 
-describe("staleDays", () => {
-  it("reports whole days since the last signal", () => {
-    const now = 10_000 * 86400 * 1000;
-    expect(staleDays(row({ last_used: 10_000 * 86400 - 9 * 86400 }), now)).toBe(9);
-    expect(staleDays(row({ last_used: null }), now)).toBeNull();
-  });
-});
-
 describe("whenText", () => {
   it("dates a closed session by its close and a directory by its last touch", () => {
     const closedAt = new Date(Date.now() - 3 * 86400_000).toISOString();
@@ -163,142 +140,6 @@ describe("whenText", () => {
 
   it("says nothing rather than guessing when there is no timestamp", () => {
     expect(whenText(row({ closed_at: null }))).toBe("");
-  });
-});
-
-describe("nothingMessage", () => {
-  it("says WHY nothing was found, per rule", () => {
-    const msg = nothingMessage(
-      result({
-        kept: {
-          active: ["busy"],
-          recent: 3,
-          not_worktree: 2,
-          outside_root: 1,
-          protected: 1,
-        },
-      })
-    );
-    expect(msg).toContain("No unused copies of repos to put away");
-    expect(msg).toContain("busy");
-    expect(msg).toContain("3 used within the last 7 days");
-    // The hard rule, said out loud in the one place a user asks "why not that
-    // one?" — a repo or a clone is never removed.
-    expect(msg).toContain("not a copy git made");
-    expect(msg).toContain("never removes");
-    // A worktree the user cut in their own repo is a different refusal, and the
-    // message has to distinguish it from "we could not find it".
-    expect(msg).toContain("outside MindFlock's own folder of copies");
-  });
-});
-
-describe("pruneMessage", () => {
-  const r = result({
-    candidates: [
-      { name: "feature/a_1", path: "/w/a", size_bytes: 1024 },
-      { name: "feature/b_2", path: "/w/b", size_bytes: 2048, dirty: true },
-    ],
-    candidate_count: 2,
-    total_bytes: 3072,
-    dirty_count: 1,
-  });
-
-  it("names every row it will delete", () => {
-    const msg = pruneMessage(r);
-    expect(msg).toContain("feature/a_1");
-    expect(msg).toContain("feature/b_2");
-    expect(msg).toContain("Put away 2 unused copies of repos");
-  });
-
-  it("promises what can never be deleted, and what a delete costs", () => {
-    const msg = pruneMessage(r);
-    expect(msg).toContain("never a repository");
-    expect(msg).toContain("7 days");
-    expect(msg).toContain("commits stay in the repository");
-    expect(msg).toContain("uncommitted changes");
-    // The dirty check cannot see git-ignored content (every worktree has some),
-    // so the confirmation has to say that it goes too — this is the only place
-    // the user is told.
-    expect(msg).toContain("Files git ignores");
-    expect(msg).toContain("Left over");
-    expect(msg).not.toContain("cannot be undone");
-  });
-});
-
-describe("dirtyMessage", () => {
-  it("offers all-or-only-the-clean when both kinds are present", () => {
-    const msg = dirtyMessage(
-      result({
-        candidates: [
-          { name: "clean_1", path: "/w/1" },
-          { name: "clean_2", path: "/w/2" },
-          { name: "dirty_3", path: "/w/3", dirty: true },
-        ],
-        dirty_count: 1,
-      })
-    );
-    expect(msg).toContain("dirty_3");
-    // Answered by buttons now, not a native confirm's OK / Cancel — the text
-    // names the two choices the buttons carry, never "OK" or "Cancel".
-    expect(msg).toContain("Put away all 3 — or only the 2 that are clean.");
-    expect(msg).not.toContain("OK —");
-    expect(msg).not.toContain("Cancel —");
-  });
-
-  it("asks plainly when every candidate holds uncommitted work", () => {
-    const msg = dirtyMessage(
-      result({
-        candidates: [{ name: "dirty_1", path: "/w/1", dirty: true }],
-        dirty_count: 1,
-      })
-    );
-    expect(msg).toContain("Put it away anyway?");
-    expect(msg).toContain("Committed work stays on the branch");
-  });
-});
-
-describe("dirtyChoices", () => {
-  it("labels all-or-only-the-clean when both kinds are present", () => {
-    const c = dirtyChoices(
-      result({
-        candidates: [
-          { name: "clean_1", path: "/w/1" },
-          { name: "clean_2", path: "/w/2" },
-          { name: "dirty_3", path: "/w/3", dirty: true },
-        ],
-        dirty_count: 1,
-      })
-    );
-    expect(c).toEqual({ all: "Put away all 3", clean: "Only the 2 clean" });
-  });
-
-  it("offers no clean-only answer when every candidate is dirty", () => {
-    const c = dirtyChoices(
-      result({
-        candidates: [{ name: "dirty_1", path: "/w/1", dirty: true }],
-        dirty_count: 1,
-      })
-    );
-    expect(c).toEqual({ all: "Put away anyway", clean: null });
-  });
-});
-
-describe("prunedMessage", () => {
-  it("reports what happened, including what it held back", () => {
-    const msg = prunedMessage(
-      result({
-        dry_run: false,
-        removed: ["a", "b"],
-        removed_count: 2,
-        freed_bytes: 1024,
-        kept_dirty: ["c"],
-      })
-    );
-    expect(msg).toContain("Put away 2 copies of repos in Left over");
-    // Judge 6 newcomer: "worktree" was jargon in Recently closed.
-    expect(msg).not.toContain("worktree");
-    expect(msg).toContain("1.0 KB still on this disk");
-    expect(msg).toContain("kept 1 with uncommitted work");
   });
 });
 

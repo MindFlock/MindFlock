@@ -135,7 +135,7 @@ the Yes and No words on cards; these action names never change.
 | `skip` | Skip this stop | — | "Moves on; the stop is marked skipped, not done" | `mindflock route NAME --skip` |
 | `restart` | Restart it | — | "Starts the agent again in the same session, with its history" | `mindflock restart NAME` |
 | `close` | Close | Ctrl+W | "Closes the session. Its branch stays; Recently closed brings it back" | `mindflock close NAME... [--yes]` |
-| `delete` | Delete… | — | "Removes the session and its copy of the project. The branch stays unless you tick it" | `mindflock delete NAME... [--yes]` |
+| `delete` | Delete… | — | "Ends it and puts its folder away; Reopen brings it all back" | `mindflock delete NAME... [--yes]` |
 | `carry` | {word}: commit, push, open PR | click | the review Yes; its consequence is the project's rule, as a sentence; the CLI asks to confirm when it sends work out, unless --yes | `mindflock answer NAME yes --far review\|commit\|push\|pr\|merge` |
 | `undo` | Undo | Z | "Takes back your last answer, while that is still possible" | `mindflock answer --undo` |
 | `select` | Select ▾ | Ctrl+click | names or --state on any verb that takes NAME... | `--state asks\|working\|idle\|asleep\|review` |

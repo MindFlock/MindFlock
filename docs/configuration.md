@@ -769,8 +769,8 @@ path removes a folder, branch or file, or ends a program, without a press:
 the **Left over** list is the product (To-do → Left over, one calm place,
 grouped: folders, branches, programs still running, sessions still open).
 Each closed session's folder that can lose nothing is listed with its size
-and one line of why it is safe, with **Remove** and, for all of them, **Remove
-all that are safe · 4.2 GB** (their size: they move to Put away, nothing is freed yet) (`GET /api/leftovers` → `ready`, judged in the
+and one line of why it is safe, with **Put away** and, for all of them, **Put
+away all that are safe · 4.2 GB** (their size: they move to Put away, nothing is freed yet) (`GET /api/leftovers` → `ready`, judged in the
 background; `POST /api/leftovers/remove`, owner-only, judged again per
 folder through `finished_tidy.may_go` and `removals.away`). Automatic tidy is
 `cleanup.mode = auto` only, under Settings › Experimental, marked not yet

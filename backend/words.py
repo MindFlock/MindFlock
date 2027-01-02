@@ -347,7 +347,7 @@ _TABLE_JSON = r"""
       "id": "delete",
       "word": "Delete…",
       "key": null,
-      "consequence": "Removes the session and its copy of the project. The branch stays unless you tick it",
+      "consequence": "Ends it and puts its folder away; Reopen brings it all back",
       "cli": "mindflock delete NAME... [--yes]",
       "note": null
     },

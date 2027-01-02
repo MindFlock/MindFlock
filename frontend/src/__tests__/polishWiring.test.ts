@@ -83,10 +83,8 @@ describe("provisioning fields: current names, repo-neutral copy, no sitecheck-er
     expect(cssFilesWith("#sitecheck-opts")).toEqual([]);
   });
 
-  it("the unused-worktree sweep's copy is repo-neutral", () => {
+  it("the disk copy is repo-neutral", () => {
     expect(code("components/dialogs/newSession/WorkspaceFold.tsx")).toContain("shared base clone");
-    // It names kinds of directory, never a repo or a cache.
-    expect(code("components/dialogs/recentRows.ts")).toContain("never a repository");
     expect(codeFilesWith("testmon refresher")).toEqual([]);
   });
 

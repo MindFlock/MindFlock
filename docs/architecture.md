@@ -394,9 +394,8 @@ FastAPI app `backend.web.server:app`. Key pieces:
   the disk scan itself — `scan_workspaces`, lifted out of the route, so
   `server.list_workspaces` is now a thin wrapper and the scanning logic has one
   home — classification, guarded deletion, the merged Recently-closed row list
-  (`recent_rows`, `last_used`), and the unused-worktree sweep
-  (`prune_stale_worktrees`) — gated on a `.git` gitdir FILE so it can only ever
-  remove a worktree git generated), `recently_closed` (reopen/Ctrl+Z store),
+  (`recent_rows`, `last_used`; its old unused-worktree sweep went: one age
+  rule, Settings › Disk cleanup's), `recently_closed` (reopen/Ctrl+Z store),
   `uploads` (paste retention — pruned **per directory** to the newest
   `_PASTE_KEEP` files, so a session's `.mindflock_pastes/` and the global
   `~/.mindflock/pastes` age out independently; the global bucket is fed by the

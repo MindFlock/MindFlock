@@ -529,7 +529,7 @@ export function uncheckedConfirm(
   const size = humanBytes(it.size_bytes ?? f.bytes);
   if (step === 1) {
     return {
-      title: "Remove " + it.name + " (" + size + ")?",
+      title: "Put " + it.name + " (" + size + ") away?",
       body:
         "It holds " +
         factsLine(f) +
@@ -553,10 +553,10 @@ export function uncheckedConfirm(
 export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work"): string {
   const parts: string[] = [];
   if (it.kind === "orphan") {
-    return "Its files can't be checked: look inside first. Removing it moves it whole to Left over.";
+    return "Its files can't be checked: look inside first. Putting it away moves it whole to Left over.";
   }
   if (isLedgerKind(it)) {
-    return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over.";
+    return "It was changed recently. Nothing in it holds work; putting it away moves it whole to Left over.";
   }
   void keptDir;
   if (it.tracked_changes || it.untracked_files || it.unsaved_commits) {

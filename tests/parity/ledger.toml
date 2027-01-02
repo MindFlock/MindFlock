@@ -3575,7 +3575,7 @@ id = "reopen"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/dialogs/RecentDialog.tsx"
-text = "Put away folders unused for "
+text = "or put its folder away: it waits in Left over."
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/dialogs/RecentDialog.tsx"

@@ -2,7 +2,8 @@
  * "2 in use hidden", Delete next to Forget, "Delete unused worktrees". */
 
 import { describe, expect, it } from "vitest";
-import { notListedText, pruneLabel } from "../components/dialogs/RecentDialog";
+import { notListedText } from "../components/dialogs/RecentDialog";
+import { deletedBadge } from "../components/dialogs/recentRows";
 import RECENT from "../components/dialogs/RecentDialog.tsx?raw";
 
 describe("what the list leaves out", () => {
@@ -16,12 +17,26 @@ describe("what the list leaves out", () => {
 });
 
 describe("the buttons say what they do to what", () => {
-  it("the clean-up names its age", () => {
-    expect(pruneLabel(7)).toBe("Put away folders unused for a week");
-    expect(pruneLabel(14)).toBe("Put away folders unused for 14 days");
-    expect(RECENT).not.toContain("Delete unused worktrees{");
-    // It moves them to Left over: never "Delete" on the button.
-    expect(RECENT).not.toContain('"Delete folders unused for "');
+  it("has no age sweep of its own: one age rule, Disk cleanup's (the cleanup story, T2-2)", () => {
+    expect(RECENT).not.toContain("recent-prune");
+    expect(RECENT).not.toContain("prune-worktrees");
+    expect(RECENT).not.toMatch(/unused for/);
+  });
+  it("Put away keeps the row: the person's Put away, never a delete", () => {
+    expect(RECENT).toContain("/api/kept-work/${encodeURIComponent(e.id)}/put-away");
+    expect(RECENT).not.toContain("json: { wipe: true }");
+    expect(RECENT).toContain('okLabel: "Put away"');
+    expect(RECENT).not.toContain('okLabel: "Delete"');
+    expect(RECENT).not.toContain("Delete failed");
+    expect(RECENT).toContain("or put its folder away: it waits in Left over.");
+  });
+  it("a deleted row says where its folder is, and Reopen is its action", () => {
+    expect(deletedBadge({ wiped: true, held: true, exists: true })).toBe("deleted · its folder is in Left over");
+    expect(deletedBadge({ wiped: true, held: false, exists: true })).toBe("deleted · its folder is back");
+    expect(deletedBadge({ wiped: true, held: false, exists: false })).toBe("deleted · its folder is gone");
+    expect(deletedBadge({ wiped: false, exists: false })).toBe("");
+    // A deleted row offers no Put away (its folder is in Left over already).
+    expect(RECENT).toMatch(/function deletable\(e: RecentRow\): boolean \{\n  return e\.exists && !e\.tidied && !e\.wiped/);
   });
   it("a row's two ways out: from the disk, or from the list", () => {
     expect(RECENT).toContain("Put away\n");
@@ -38,22 +53,19 @@ describe("the list and Reopen first (newcomer judge 5, finding 6)", () => {
     expect(i, needle).toBeGreaterThan(0);
     return i;
   };
-  it("the sizes, the clean-up and Refresh come after the list", () => {
+  it("the sizes and Refresh come after the list", () => {
     const list = at('<div id="recent-list">');
     expect(at('id="recent-total"')).toBeGreaterThan(list);
-    expect(at('id="recent-prune"')).toBeGreaterThan(list);
     expect(at('id="recent-refresh"')).toBeGreaterThan(list);
-    // The question a delete asks sits beside the buttons that ask it.
-    expect(at('id="recent-ask"')).toBeGreaterThan(at('id="recent-prune"'));
+    // The question a Put away asks sits beside the buttons that ask it.
+    expect(at('id="recent-ask"')).toBeGreaterThan(at('id="recent-refresh"'));
     // The filter is the first thing under the title.
     expect(at('id="recent-filter"')).toBeLessThan(list);
     // Reopen is a row's first button.
     const actions = RECENT.slice(at('<div className="recent-actions">'));
     expect(actions.indexOf("recent-reopen")).toBeLessThan(actions.indexOf("recent-wipe"));
   });
-  it("nothing is red until you press it: only the question's Delete is", () => {
-    const prune = RECENT.slice(RECENT.lastIndexOf("<button", at('id="recent-prune"')), at('id="recent-prune"'));
-    expect(prune).not.toContain("btn-broken");
+  it("nothing is red until you press it", () => {
     expect(RECENT).not.toContain("btn-broken");
     expect(RECENT).toContain('className={ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm"}');
   });

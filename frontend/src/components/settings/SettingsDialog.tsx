@@ -288,7 +288,7 @@ export const SECTIONS = [
   // judge 5, finding 7: nobody looked under Health). Old links to
   // health/connections land here (resolvePlace).
   { id: "connections", group: "work", label: "Connections", icon: "pr", lede: "GitHub, your ticket tracker and your agents: what MindFlock talks to.", parts: [{ screen: "connections", bare: true }] },
-  { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup", bare: true }] },
+  { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When copies of your repos are put away in Left over.", parts: [{ screen: "cleanup", bare: true }] },
   {
     id: "computers",
     group: "devices",

@@ -5494,8 +5494,14 @@
           function () { closeSession(title); }));
         // A peer (sandboxed shared-folder) session is unshared, never deleted —
         // the rail hides Delete for it too.
+        // Its line is the desktop's (lib/sessionMenu STOP_LINES.delete /
+        // deleteInPlace), in this sheet's lower case: the cleanup story's
+        // model, never "for good".
         if (!inst.peer_share)
-          actListEl.appendChild(actRow("Delete…", "", function (btn) { askDelete(title, btn); }, "act-danger"));
+          actListEl.appendChild(actRow("Delete…",
+            inst.in_place ? "removes it from MindFlock; its folder and branch stay"
+              : "ends it and puts its folder away; Reopen brings it all back",
+            function (btn) { askDelete(title, btn); }, "act-danger"));
       }
     } else if (title) {
       actListEl.appendChild(folderNote("This session is no longer open."));
@@ -6132,11 +6138,29 @@
       });
     });
   }
-  // The desktop's lib/sessionActions MOVES_ONE / GONE_ONE: a Delete moves
-  // the folder whole to Left over; the session is what can't come back.
-  var DELETE_MOVES = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
-  var DELETE_GONE = "The session itself can't be brought back: use Close to keep it.";
-  var DELETE_CHECKING = DELETE_MOVES + " Its branch goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. " + DELETE_GONE;
+  // Reopen from Left over, after Put back brought a deleted session's folder
+  // back and its Recently closed row is still there: the session, its folder
+  // and its agent (the cleanup story). A promise of its title.
+  function reopenFromLeftOver(id, title) {
+    return fetch("/api/recently-closed/" + encodeURIComponent(id) + "/reopen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "reopen failed (" + r.status + ")");
+        pendingNew = (j && j.title) || title;
+        pendingNewUntil = Date.now() + PENDING_NEW_MS;
+        flashStatus("Reopened " + (title || "session"));
+        poll();
+        return pendingNew;
+      });
+    });
+  }
+  // The desktop's lib/sessionActions MOVES_ONE: a Delete puts the folder
+  // whole in Left over, and Reopen brings it all back (never "for good").
+  var DELETE_MOVES = "Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back.";
+  var DELETE_CHECKING = DELETE_MOVES + " Its branch goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way.";
   // "2 commits are nowhere else" (the desktop's lib/deleteCheck nowhereElse).
   function nowhereElse(n) {
     if (!(n > 0)) return "its commits may be nowhere else";
@@ -6148,10 +6172,10 @@
   function looseKept(n) { return n + (n === 1 ? " commit" : " commits") + " made off its branch " + (n === 1 ? "is kept on a branch of its own" : "are kept on a branch of their own"); }
   // The strip's words once the check is back (the desktop's deleteConfirmText).
   function deleteStripText(r) {
-    if (!r) return DELETE_MOVES + " Its branch goes too; its commits stay in the repository, and Put back brings the branch back. " + DELETE_GONE;
-    if (onlyLoose(r)) return DELETE_MOVES + " " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". " + DELETE_GONE;
+    if (!r) return DELETE_MOVES + " Its branch goes too; its commits stay in the repository, and Reopen brings the branch back.";
+    if (onlyLoose(r)) return DELETE_MOVES + " " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ".";
     var has = r.commits > 0 ? "has " + r.commits + (r.commits === 1 ? " commit that is" : " commits that are") + " not merged or pushed" : "may have commits that are not merged or pushed";
-    return DELETE_MOVES + " Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. " + DELETE_GONE;
+    return DELETE_MOVES + " Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box.";
   }
 
   // --- recently closed ---
@@ -19642,12 +19666,14 @@
         if (ro && flock.state.screen === "session" && flock.state.view === "shell") flockTab("agent");
       });
     }
-    // Left over (mobile-leftovers.js): Put back, Move to Trash, and Start a
-    // session here after a deleted session's folder came back.
+    // Left over (mobile-leftovers.js): Put back, Move to Trash, and after a
+    // deleted session's folder came back, Reopen (its Recently closed row is
+    // still there) or else Start a session here.
     if (window.MindFlockLeftovers) {
       window.MindFlockLeftovers.mount({
         name: function (t) { return nameOf(t); },
         start: startInFolder,
+        reopen: reopenFromLeftOver,
       });
     }
     if (flock.v1) {

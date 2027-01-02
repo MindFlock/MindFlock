@@ -870,13 +870,12 @@ export function closedToastText(name: string, kept?: string | null): string {
 /** The Close toast's tooltip: the Undo button, and its shortcut. */
 export const CLOSED_UNDO_HINT = "Reopen it — click to Undo (Ctrl+Shift+T)";
 
-/** What Delete does with a folder, said once for every question: since
- * Left over (backend core/holding), a Delete moves the folder whole,
- * uncommitted changes and all, and Put back there returns it; only Empty in
- * Left over deletes files. What can't come back is the session itself. */
-const MOVES_ONE = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
-const GONE_ONE = "The session itself can't be brought back: use Close to keep it.";
-const GONE_MANY = "The sessions themselves can't be brought back: use Close to keep them.";
+/** What Delete does, said once for every question (the cleanup story's
+ * model: Delete is Close and Put away in one): the folder moves whole to
+ * Left over, uncommitted changes and all, the row stays in Recently closed,
+ * and Reopen brings it all back, agent included. Never "for good": only
+ * Move to Trash in Left over leaves MindFlock. */
+const MOVES_ONE = "Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back.";
 
 /** Delete's question, wherever it is asked (the menu's inline strip, the
  * corner card): where the folder goes (Left over, uncommitted changes and
@@ -890,9 +889,9 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
   if (inst?.in_place)
     return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
   const branch = inst?.branch ? " “" + inst.branch + "”" : "";
-  if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. " + GONE_ONE;
-  if (risk) return MOVES_ONE + " " + riskLine([risk]) + " " + GONE_ONE;
-  return MOVES_ONE + " Its branch" + branch + " goes too; its commits stay in the repository, and Put back brings the branch back. " + GONE_ONE;
+  if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way.";
+  if (risk) return MOVES_ONE + " " + riskLine([risk]);
+  return MOVES_ONE + " Its branch" + branch + " goes too; its commits stay in the repository, and Reopen brings the branch back.";
 }
 
 /** The row menu's Delete tooltip. A session working in place keeps its
@@ -900,7 +899,7 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
 export function deleteMenuTitle(inst: { in_place?: boolean } | undefined): string {
   return inst?.in_place
     ? "Removes it from MindFlock; its folder and branch stay (asks first)"
-    : "Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
+    : "Puts its folder in Left over, uncommitted changes included, and Reopen brings it all back; a branch with unmerged commits stays unless you tick it (asks first)";
 }
 
 /** The bulk bar's Delete question for several sessions: the single-row
@@ -913,10 +912,10 @@ export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in
   if (inPlace === insts.length)
     return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
   const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
-  const moves = "Ends these sessions and moves their folders to Left over" + where + ", uncommitted changes and all; Put back there returns them.";
-  if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed; their commits stay in the repository either way. " + GONE_MANY;
-  if (risks && risks.length) return moves + " " + riskLine(risks, true) + " " + GONE_MANY;
-  return moves + " Their branches go too; their commits stay in the repository, and Put back brings each branch back. " + GONE_MANY;
+  const moves = "Ends these sessions and puts their folders in Left over" + where + ", uncommitted changes and all; Reopen brings each back.";
+  if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed; their commits stay in the repository either way.";
+  if (risks && risks.length) return moves + " " + riskLine(risks, true);
+  return moves + " Their branches go too; their commits stay in the repository, and Reopen brings each branch back.";
 }
 
 /** Delete: remove the worktree and the branch. Asks first unless `confirmed`

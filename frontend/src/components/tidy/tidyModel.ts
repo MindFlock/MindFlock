@@ -241,9 +241,18 @@ export function dropGroupBody(p: Pick<KeptPin, "only" | "newest" | "count">): st
 
 export interface PutBackResult {
   /** `shown`: the path as every surface says it (the server's, "~/…");
-   * `start`: its session was deleted, so the result offers Start a session
-   * here. Both absent from a server that predates them. */
-  back: { id: string; path: string; note: string; title: string; shown?: string; start?: boolean }[];
+   * `start`: its session was deleted; `reopen`: the Recently closed row that
+   * names the folder (Reopen brings its agent back too), null when there is
+   * none. All absent from a server that predates them. */
+  back: {
+    id: string;
+    path: string;
+    note: string;
+    title: string;
+    shown?: string;
+    start?: boolean;
+    reopen?: { id: string; title: string } | null;
+  }[];
   kept: Record<string, string>;
 }
 
@@ -257,10 +266,19 @@ export function othersText(names: string[]): string {
  * back: a new session in that folder, on its branch. */
 export const START_HERE = "Start a session here";
 
-/** The folder Put back returned whose session was deleted (one folder
- * only: several get no button), or null. */
+/** The Recently closed row a Put back's one folder still has (one folder
+ * only: several get no button), or null. The cleanup story: after Put back,
+ * Reopen when the row exists, Start a session here only when it does not. */
+export function reopenHere(r: PutBackResult): { id: string; title: string } | null {
+  if (r.back.length !== 1) return null;
+  const ro = r.back[0].reopen;
+  return ro && ro.id ? { id: ro.id, title: ro.title } : null;
+}
+
+/** The folder Put back returned whose session was deleted and is no longer
+ * in Recently closed (one folder only: several get no button), or null. */
 export function startHere(r: PutBackResult): { path: string; title: string } | null {
-  if (r.back.length !== 1 || !r.back[0].start || !r.back[0].path) return null;
+  if (r.back.length !== 1 || !r.back[0].start || !r.back[0].path || reopenHere(r)) return null;
   return { path: r.back[0].path, title: r.back[0].title };
 }
 
@@ -359,7 +377,7 @@ export function putBackLine(r: PutBackResult, name: (id: string) => string = (id
   if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].shown || r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
   else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
   for (const b of r.back) if (b.note) parts.push(b.note);
-  if (startHere(r)) parts.push("Its session stays deleted.");
+  if (startHere(r)) parts.push("Its session is no longer in Recently closed.");
   const kept = Object.entries(r.kept);
   if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
   return parts.join(" ");
@@ -415,10 +433,10 @@ export function readyHead(n: number, bytes: number): string {
   return bytes ? `${what}, ${humanSize(bytes)} in all` : what;
 }
 
-/** The one button for every row: "Remove all that are safe · 4.2 GB". Not
+/** The one button for every row: "Put away all that are safe · 4.2 GB". Not
  * "frees": they move to Put away on the same disk. */
 export function removeAllLabel(bytes: number): string {
-  return "Remove all that are safe" + (bytes ? " · " + humanSize(bytes) : "");
+  return "Put away all that are safe" + (bytes ? " · " + humanSize(bytes) : "");
 }
 
 /** What a Remove did, in one line. */

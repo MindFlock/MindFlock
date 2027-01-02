@@ -167,8 +167,8 @@ export async function forgetLost(ids: string[] | "all", seen: Record<string, str
   return { forgot: r?.forgot ?? [], kept: r?.kept ?? {} };
 }
 
-/** Remove closed sessions' folders that can lose nothing: one row, or
- * every row for "Remove all that are safe" (POST /api/leftovers/remove).
+/** Put away closed sessions' folders that can lose nothing: one row, or
+ * every row for "Put away all that are safe" (POST /api/leftovers/remove).
  * The server judges each again now; one no longer safe stays, with why. */
 export async function removeReady(ids: string[]): Promise<RemoveResult> {
   const r = await api<RemoveResult>("/api/leftovers/remove", { json: { ids } });

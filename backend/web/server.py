@@ -432,7 +432,6 @@ from backend.web.core.repo_picker import (
 )
 from backend.web.core.repo_branches import list_branches as _list_branches
 from backend.web.core.workspaces import (
-    STALE_WORKTREE_DAYS,
     _base_clone_references,
     _classify_workspace,
     _dir_size_bytes,
@@ -444,7 +443,6 @@ from backend.web.core.workspaces import (
     _worktree_gitdir,
     _worktree_in_use_by_other,
     _worktree_repo_path,
-    prune_stale_worktrees,
     recent_rows,
     scan_workspaces,
 )
@@ -18075,72 +18073,23 @@ def _realpath_or_empty(inst) -> str:
 
 
 @app.get("/api/recent")
-async def recent_list(
-    sizes: int = 0, days: float = STALE_WORKTREE_DAYS
-) -> JSONResponse:
+async def recent_list(sizes: int = 0) -> JSONResponse:
     """The Recently-closed page: closed sessions AND what is left on disk, in
     one list.
 
     One page rather than two, because "can I have this work back" and "can I
     have this disk back" are the same question asked about the same directory.
     Rows carry both identities — the closed session's title/branch/closed_at and
-    the directory's kind/size/age — plus ``stale``, which marks the rows the
-    unused-worktree sweep would take. Not shown, but counted in ``hidden``:
+    the directory's kind/size/age. Not shown, but counted in ``hidden``:
     protected base clones / cache refreshers, and any workspace a LIVE session
     is using (that one is in the sidebar).
 
     ``?sizes=1`` adds ``size_bytes`` (a ``du`` per row — seconds on a cold
-    cache), which is why the page loads without it first. ``?days=`` previews a
-    different staleness window than the sweep's default, so the marks and the
-    sweep can be lined up on the same number instead of two.
+    cache), which is why the page loads without it first. (Its old "Put away
+    folders unused for a week" sweep went: one age rule, Settings › Disk
+    cleanup's, judges what can go — the cleanup story, T2-2.)
     """
-    if days < 0:
-        return JSONResponse({"error": "days must be >= 0"}, status_code=400)
-    data = await asyncio.to_thread(recent_rows, bool(sizes), days)
-    return JSONResponse(data)
-
-
-@app.post("/api/workspaces/prune-worktrees")
-async def prune_worktrees(payload: Optional[dict] = None) -> JSONResponse:
-    """Delete every unused git WORKTREE — and nothing else.
-
-    "Unused" is: nothing has touched it for ``days`` (default 7), no live
-    session is working in it, and no second session shares it. "Worktree" is
-    load-bearing and checked per directory, twice (at scan time and again
-    immediately before the delete): only a directory whose ``.git`` is a gitdir
-    FILE, i.e. one ``git worktree add`` generated under a managed root, is ever
-    a candidate. A repository, a clone, a ``_base_*`` mirror, a ``pr-*`` review
-    clone and any plain folder are all excluded by that test — this route cannot
-    delete a repo, whatever it is pointed at.
-
-    ``{"dry_run": true}`` (the default) resolves the candidate list and returns
-    it with sizes and a ``dirty`` flag per row, without touching anything: the
-    UI shows that list in its confirmation, because the commits in a worktree
-    live in the base repository and survive, while uncommitted changes, a stash
-    or a detached HEAD do not. ``{"dry_run": false}`` performs the removal — of
-    the clean rows only, unless ``{"include_dirty": true}``, which is the second
-    thing the UI asks about — forgets the closed entries whose worktree just went
-    (their Reopen could only 410 from then on), prunes the stale registration
-    from each worktree's own base repo, and collects the empty branch-slug
-    directories the removals leave behind.
-
-    The candidate set is always recomputed HERE — no path a client sends is ever
-    deleted.
-    """
-    payload = payload or {}
-    raw = payload.get("days", STALE_WORKTREE_DAYS)
-    try:
-        days = float(raw)
-    except (TypeError, ValueError):
-        return JSONResponse({"error": "days must be a number"}, status_code=400)
-    if days < 0:
-        return JSONResponse({"error": "days must be >= 0"}, status_code=400)
-    data = await asyncio.to_thread(
-        prune_stale_worktrees,
-        days,
-        bool(payload.get("dry_run", True)),
-        bool(payload.get("include_dirty", False)),
-    )
+    data = await asyncio.to_thread(recent_rows, bool(sizes))
     return JSONResponse(data)
 
 

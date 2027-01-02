@@ -206,7 +206,7 @@ SECTIONS: Tuple[Section, ...] = (
         "work",
         "Disk cleanup",
         "computer",
-        "When finished copies of your repos are removed.",
+        "When copies of your repos are put away in Left over.",
     ),
     # DEVICES & PEOPLE
     Section(
@@ -2378,6 +2378,9 @@ _PLACED: Dict[str, _Place] = {
         "Cleanup",
         "Unused for",
         "Days before a worktree or temp folder counts as safe · Default: 14",
+        "Put away copies unused for",
+        # Its old words still find it: someone who learned "remove" (the
+        # cleanup story renamed the verb to Put away).
         "Remove copies unused for",
         "days",
         "age",

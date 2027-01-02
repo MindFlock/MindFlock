@@ -6,9 +6,11 @@
  *               away, and why it is here ("Its session was deleted. Its
  *               commits stay in the acme-api repository.").
  *   Put back    returns the folder where it was (POST /api/leftovers/put-back).
- *               The line says where it is now; a deleted session's folder
- *               adds "Its session stays deleted." and one button, Start a
- *               session here: a new session in that folder, on its branch.
+ *               The line says where it is now, with one button: Reopen when
+ *               its session is still in Recently closed (the session, its
+ *               folder and its agent), else "Its session is no longer in
+ *               Recently closed." and Start a session here: a new session in
+ *               that folder, on its branch.
  *   Move to Trash  asks first, in the desktop's words ("Moves it to the
  *               Trash. It leaves your disk when you empty the Trash."),
  *               then POST /api/leftovers/empty; programs MindFlock didn't
@@ -29,7 +31,7 @@ var MindFlockLeftovers = (function () {
 
   var W = typeof window !== "undefined" ? window : null;
   var L = { hooks: {}, mounted: false, els: null, rows: [], loaded: false, seq: 0,
-            busy: "", ask: "", anyway: null, result: "", start: null, error: "" };
+            busy: "", ask: "", anyway: null, result: "", start: null, reopen: null, error: "" };
 
   function T() { return (W && W.MindFlockTidyWords) || null; }
   function hook(name) { return typeof L.hooks[name] === "function" ? L.hooks[name] : function () {}; }
@@ -90,6 +92,7 @@ var MindFlockLeftovers = (function () {
   //   name(title)         a session's name as the page shows it
   //   start(title, path)  start a session working in that folder (in place,
   //                       on its branch); a promise of its title
+  //   reopen(id, title)   Reopen a Recently closed row; a promise of its title
   function mount(hooks) {
     if (L.mounted || !W) return;
     L.mounted = true;
@@ -140,7 +143,7 @@ var MindFlockLeftovers = (function () {
   function isOpen() { return !!(L.els && !L.els.sheet.classList.contains("hidden")); }
   function open() {
     if (!L.els) return;
-    L.ask = ""; L.anyway = null; L.result = ""; L.start = null; L.error = "";
+    L.ask = ""; L.anyway = null; L.result = ""; L.start = null; L.reopen = null; L.error = "";
     L.els.sheet.classList.remove("hidden");
     load();
     // Opened from a Delete's line: its branch goes just behind the answer,
@@ -188,6 +191,12 @@ var MindFlockLeftovers = (function () {
     res.classList.toggle("hidden", !L.result);
     if (L.result) {
       res.appendChild(document.createTextNode(L.result));
+      if (L.reopen && words) {
+        var ro = button("act lo-reopen", L.busy === "reopen" ? "Reopening\u2026" : "Reopen", reopenThere);
+        ro.id = "lo-reopen";
+        ro.disabled = !!L.busy;
+        res.appendChild(ro);
+      }
       if (L.start && words) {
         var go = button("act lo-start", L.busy === "start" ? "Starting\u2026" : words.START_HERE, startThere);
         go.id = "lo-start-here";
@@ -247,13 +256,14 @@ var MindFlockLeftovers = (function () {
   function putBack(h) {
     if (L.busy) return;
     var words = T();
-    L.busy = "back:" + h.id; L.ask = ""; L.anyway = null; L.result = ""; L.start = null; L.error = "";
+    L.busy = "back:" + h.id; L.ask = ""; L.anyway = null; L.result = ""; L.start = null; L.reopen = null; L.error = "";
     paint();
     call("POST", "/api/leftovers/put-back", { ids: [h.id] })
       .then(function (j) {
         var r = { back: (j && j.back) || [], kept: (j && j.kept) || {} };
         L.result = words.putBackLine(r, function () { return rowName(h); });
         L.start = words.startHere(r);
+        L.reopen = words.reopenHere(r);
       })
       .catch(function (e) { L.result = "Couldn't put " + rowName(h) + " back: " + failText(e, "the computer didn't answer"); })
       .then(function () { L.busy = ""; return load(); });
@@ -262,7 +272,7 @@ var MindFlockLeftovers = (function () {
   function trash(h, anyway) {
     if (L.busy) return;
     var words = T();
-    L.busy = "trash:" + h.id; L.result = ""; L.start = null; L.error = "";
+    L.busy = "trash:" + h.id; L.result = ""; L.start = null; L.reopen = null; L.error = "";
     paint();
     var body = { ids: [h.id], seen: words.seenOf([h]) };
     if (anyway) body.anyway = true;
@@ -282,6 +292,20 @@ var MindFlockLeftovers = (function () {
         L.result = "Couldn't move to the Trash: " + failText(e, "the computer didn't answer");
       })
       .then(function () { L.busy = ""; return load(); });
+  }
+
+  function reopenThere() {
+    if (L.busy || !L.reopen) return;
+    var at = L.reopen;
+    L.busy = "reopen";
+    paint();
+    Promise.resolve(hook("reopen")(at.id, at.title))
+      .then(function () { L.busy = ""; L.reopen = null; close(); })
+      .catch(function (e) {
+        L.busy = "";
+        L.result = "Couldn't reopen it: " + failText(e, "the computer didn't answer");
+        paint();
+      });
   }
 
   function startThere() {

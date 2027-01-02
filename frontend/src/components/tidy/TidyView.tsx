@@ -4,8 +4,8 @@
  * finished_tidy_driver.ready, kept_work, session_reap, branch_tidy).
  *
  * Grouped, each group with its count and, for folders, the total it frees:
- *  - Folders: closed sessions' folders that can lose nothing (Remove; one
- *    button for all, "Remove all that are safe · frees …"), folders kept for
+ *  - Folders: closed sessions' folders that can lose nothing (Put away; one
+ *    button for all, "Put away all that are safe · …"), folders kept for
  *    work nobody saved (one main button, the rest under More), and cleanups
  *    that failed (Try again);
  *  - Branches: expired pins kept because they hold the only copy of commits;
@@ -42,6 +42,7 @@ import {
   forgetBody,
   forgetAllBody,
   forgetTitle,
+  reopenHere,
   startHere,
   START_HERE,
   strayBody,
@@ -157,6 +158,9 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
   // After Put back of a deleted session's folder: the one next step, a new
   // session there on its branch (the existing start, working in place).
   const [startAt, setStartAt] = useState<{ path: string; title: string } | null>(null);
+  // ...or, when its Recently closed row is still there, Reopen: the session,
+  // its folder and its agent (the cleanup story, T2-1).
+  const [reopenAt, setReopenAt] = useState<{ id: string; title: string } | null>(null);
   const names = useMemo(() => new Map(readyItems.map((i) => [i.id, displayName(i.title)])), [readyItems]);
 
   // A session picked on the rail (Decisions, lib/decisionsPick): its row is
@@ -176,6 +180,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setBusy(key);
     setResult("");
     setStartAt(null);
+    setReopenAt(null);
     try {
       setResult(removedLine(await removeReady(ids), (id) => names.get(id) || id));
     } catch (e) {
@@ -195,10 +200,12 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setBusy(key);
     setResult("");
     setStartAt(null);
+    setReopenAt(null);
     try {
       const r = await putBackHeld(ids);
       setResult(putBackLine(r, heldName));
       setStartAt(startHere(r));
+      setReopenAt(reopenHere(r));
     } catch (e) {
       setResult("Couldn’t put it back: " + errMsg(e));
     } finally {
@@ -213,6 +220,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setBusy(key);
     setResult("");
     setStartAt(null);
+    setReopenAt(null);
     try {
       setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName));
     } catch (e) {
@@ -231,6 +239,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setBusy(key);
     setResult("");
     setStartAt(null);
+    setReopenAt(null);
     try {
       setResult(resultLine(await closeLeftovers(titles)));
     } catch (err) {
@@ -247,6 +256,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     if (busy) return;
     setForgetAsk("");
     setStartAt(null);
+    setReopenAt(null);
     setBusy(key);
     try {
       const r = await forgetLost(ids, Object.fromEntries(rows.map((f) => [f.id, f.name])));
@@ -268,6 +278,19 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     onLeave();
   };
 
+  const reopenThere = async () => {
+    if (busy || !reopenAt) return;
+    setBusy("reopen");
+    try {
+      const inst = await reopenFromList(reopenAt);
+      if (!inst) return;
+      setReopenAt(null);
+      open(inst.title || reopenAt.title);
+    } finally {
+      setBusy("");
+    }
+  };
+
   const startThere = async () => {
     if (busy || !startAt) return;
     setBusy("start");
@@ -282,10 +305,18 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     }
   };
 
-  // The result line, with Start a session here when it offers one.
+  // The result line, with Reopen or Start a session here when it offers one.
   const resultBox = result ? (
     <p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">
       {result}
+      {reopenAt && (
+        <>
+          {" "}
+          <button type="button" className={btnClass("primary", "sm")} id="tidy-reopen" disabled={!!busy} onClick={reopenThere}>
+            {busy === "reopen" ? "Reopening…" : "Reopen"}
+          </button>
+        </>
+      )}
       {startAt && (
         <>
           {" "}
@@ -349,7 +380,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
                     title={readyHead(readyItems.length, ready?.bytes ?? 0) + ". Each is checked again first; one no longer safe stays, with why"}
                     onClick={() => void remove(readyItems.map((i) => i.id), "*")}
                   >
-                    {busy === "*" ? "Removing…" : removeAllLabel(ready?.bytes ?? 0)}
+                    {busy === "*" ? "Putting away…" : removeAllLabel(ready?.bytes ?? 0)}
                   </button>
                 ) : judging ? (
                   <span className="muted">Measuring closed sessions’ folders…</span>
@@ -587,7 +618,7 @@ function ReadyRow({ it, busy, onRemove }: { it: ReadyFolder; busy: string; onRem
           title={"Move the folder of " + displayName(it.title) + " (" + humanSize(it.bytes) + ") to Put away. Put back or Reopen brings it back"}
           onClick={onRemove}
         >
-          {busy === it.id ? "Removing…" : "Remove"}
+          {busy === it.id ? "Putting away…" : "Put away"}
         </button>
       </div>
     </div>

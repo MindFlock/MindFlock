@@ -141,7 +141,7 @@
       "group": "work",
       "label": "Disk cleanup",
       "norm": "computer",
-      "lede": "When finished copies of your repos are removed."
+      "lede": "When copies of your repos are put away in Left over."
     },
     {
       "id": "computers",
@@ -5404,6 +5404,7 @@
       "default": 14,
       "scope": "computer",
       "aliases": [
+        "Put away copies unused for",
         "Remove copies unused for",
         "days",
         "age",

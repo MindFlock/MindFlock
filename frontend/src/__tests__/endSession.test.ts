@@ -319,8 +319,9 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(STOP_LINES.sleep).toMatch(/free memory\. Wakes on your next message$/);
     expect(STOP_LINES.close).toMatch(/Recently closed/);
     // Delete keeps a branch whose commits are nowhere else (judge 10 daily 5).
-    // Since Left over, its folder moves there whole (Put back returns it).
-    expect(STOP_LINES.delete).toBe("Ends it for good. Its folder and unsaved work go to Left over");
+    // Its folder moves whole to Left over, and Reopen brings it all back
+    // (the cleanup story: never "for good").
+    expect(STOP_LINES.delete).toBe("Ends it and puts its folder away; Reopen brings it all back");
     // A session working in place keeps its folder: Delete never says otherwise.
     expect(danger({ in_place: true })[1].sub).toBe(STOP_LINES.deleteInPlace);
     // Short enough for the menu's width; drawn as the row's second line.
@@ -345,11 +346,12 @@ describe("the row menu ends a session in exactly two ways", () => {
     const del = danger()[1];
     expect(del.label).toBe("Delete…");
     expect(del.danger).toBe(true);
-    // Round 5, since Left over: says the folder moves there with its
-    // uncommitted work, Put back returns it, the branch goes, and only the
-    // session can't come back — Close is the keeping alternative.
-    expect(del.confirm).toContain("Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.");
-    expect(del.confirm).toContain("goes too; its commits stay in the repository, and Put back brings the branch back. The session itself can't be brought back: use Close to keep it.");
+    // The cleanup story: the folder moves whole to Left over with its
+    // uncommitted work, the branch goes, and Reopen brings it all back.
+    expect(del.confirm).toContain("Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back.");
+    expect(del.confirm).toContain("goes too; its commits stay in the repository, and Reopen brings the branch back.");
+    expect(del.confirm).not.toContain("for good");
+    expect(del.confirm).not.toContain("can't be brought back");
     expect(del.confirm).not.toContain("can't be undone");
     // Already asked (the strip): it deletes for real.
     expect(read("lib/sessionMenu.ts")).toContain("run: (how?: DeleteHow) => deleteSession(title, true, how)");

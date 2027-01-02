@@ -91,6 +91,10 @@ def test_the_twin_says_the_desktops_sentences():
         moved: T.emptiedLine({emptied: [{id: "a", bytes: 1258291}], kept: {}, bytes: 1258291}, () => "flaky-ci"),
         back: T.putBackLine({back: [{id: "h", path: "/x/w", shown: "~/w", note: "", title: "w", start: true}], kept: {}}, () => "w"),
         start: T.startHere({back: [{id: "h", path: "/x/w", note: "", title: "w", start: true}], kept: {}}),
+        // Its Recently closed row is still there: Reopen, never Start.
+        rback: T.putBackLine({back: [{id: "h", path: "/x/w", shown: "~/w", note: "", title: "w", start: true, reopen: {id: "c1", title: "w"}}], kept: {}}, () => "w"),
+        rstart: T.startHere({back: [{id: "h", path: "/x/w", note: "", title: "w", start: true, reopen: {id: "c1", title: "w"}}], kept: {}}),
+        reopen: T.reopenHere({back: [{id: "h", path: "/x/w", note: "", title: "w", start: true, reopen: {id: "c1", title: "w"}}], kept: {}}),
         label: T.START_HERE,
         empty: T.HELD_EMPTY,
         others: T.othersText(["vim"]),
@@ -104,8 +108,13 @@ def test_the_twin_says_the_desktops_sentences():
         "Moved flaky-ci to the Trash (1.2 MB). It leaves your disk when you "
         "empty the Trash."
     )
-    assert got["back"] == "w is back in ~/w. Its session stays deleted."
+    assert (
+        got["back"] == "w is back in ~/w. Its session is no longer in Recently closed."
+    )
     assert got["start"] == {"path": "/x/w", "title": "w"}
+    assert got["rback"] == "w is back in ~/w."
+    assert got["rstart"] is None
+    assert got["reopen"] == {"id": "c1", "title": "w"}
     assert got["label"] == "Start a session here"
     assert got["empty"].startswith("Nothing put away.")
     assert got["others"].startswith(
@@ -226,6 +235,7 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
   await page.evaluate((rows) => {
     window.calls = [];
     window.started = [];
+    window.reopened = [];
     window.reply = { "GET /api/leftovers": { status: 200, body: { held: { items: rows } } } };
     window.fetch = (url, opts) => {
       const method = (opts && opts.method) || "GET";
@@ -245,6 +255,7 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
   await page.evaluate(() => MindFlockLeftovers.mount({
     name: (t) => t,
     start: (title, p) => { window.started.push([title, p]); return Promise.resolve(title); },
+    reopen: (id, title) => { window.reopened.push([id, title]); return Promise.resolve(title); },
   }));
   await page.evaluate(() => MindFlockLeftovers.open());
   await settle();
@@ -311,14 +322,36 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
     go: (document.getElementById("lo-start-here") || {}).textContent,
     empty: (document.querySelector(".lo-empty") || {}).textContent,
   }));
-  check("Put back says where, and that the session stays deleted",
-    s.result === "docs-refresh is back in ~/.mindflock/worktrees/a/docs-refresh_2. On its branch a/docs-refresh again. Its session stays deleted.", s);
+  check("Put back says where, and that the session is no longer in Recently closed",
+    s.result === "docs-refresh is back in ~/.mindflock/worktrees/a/docs-refresh_2. On its branch a/docs-refresh again. Its session is no longer in Recently closed.", s);
   check("one button: Start a session here", s.go === "Start a session here", s);
   check("then nothing put away", (s.empty || "").startsWith("Nothing put away."), s);
   await tap("#lo-start-here");
   await settle();
   s = await page.evaluate(() => ({ started: window.started, open: !document.getElementById("lo-sheet").classList.contains("hidden") }));
   check("starts there, in place, and closes", JSON.stringify(s.started) === JSON.stringify([["docs-refresh", "/home/sam/.mindflock/worktrees/a/docs-refresh_2"]]) && !s.open, s);
+
+  // Put back of a folder whose session is still in Recently closed: Reopen
+  // (the session, its folder and its agent), and no Start a session here.
+  await page.evaluate((rows) => {
+    window.reply["GET /api/leftovers"] = { status: 200, body: { held: { items: rows.slice(1) } } };
+    window.reply["POST /api/leftovers/put-back"] = { status: 200, body: { back: [{ id: "h2", path: "/home/sam/.mindflock/worktrees/a/docs-refresh_2",
+      shown: "~/.mindflock/worktrees/a/docs-refresh_2", note: "", title: "docs-refresh", start: true, reopen: { id: "c2", title: "docs-refresh" } }], kept: {} } };
+  }, ROWS);
+  await page.evaluate(() => MindFlockLeftovers.open());
+  await settle();
+  await tap("#lo-list .lo-put-back");
+  await settle();
+  s = await page.evaluate(() => ({
+    result: document.getElementById("lo-result").firstChild.textContent,
+    reopen: (document.getElementById("lo-reopen") || {}).textContent,
+    start: !!document.getElementById("lo-start-here"),
+  }));
+  check("Put back with its row: Reopen, not Start", s.result === "docs-refresh is back in ~/.mindflock/worktrees/a/docs-refresh_2." && s.reopen === "Reopen" && !s.start, s);
+  await tap("#lo-reopen");
+  await settle();
+  s = await page.evaluate(() => ({ reopened: window.reopened, open: !document.getElementById("lo-sheet").classList.contains("hidden") }));
+  check("reopens its row, and closes", JSON.stringify(s.reopened) === JSON.stringify([["c2", "docs-refresh"]]) && !s.open, s);
 
   check("no prompt/alert/confirm", !(await page.evaluate(() => window.blocked)), null);
   await browser.close();

@@ -287,117 +287,6 @@ def wt_world(tmp_path, monkeypatch):
     )
 
 
-def test_stale_linked_worktree_is_swept_and_the_repo_is_pruned(wt_world):
-    leaf = wt_world.add("feature/old", "feature/old_a1")
-    _age(leaf, 30)
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == ["feature/old_a1"]
-    assert not os.path.isdir(leaf)
-    # The registration went with it, so `git worktree add` for this branch can
-    # succeed again (the failure worktree_reclaim exists to clean up).
-    listed = subprocess.run(
-        ["git", "-C", str(wt_world.repo), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-    ).stdout
-    assert leaf not in listed
-    # ...and the empty branch-slug directory it was nested in is collected too.
-    assert not os.path.isdir(str(wt_world.root / "feature"))
-
-
-def test_sweep_never_touches_a_real_repo_under_the_worktrees_root(wt_world):
-    """THE hard rule: a clone parked in the worktrees dir is not a worktree.
-
-    ``_find_worktrees`` cannot tell the two apart (it accepts ``.git`` as a file
-    OR a directory), so this is the case the gitdir test exists for.
-    """
-    parked = wt_world.root / "my-own-repo"
-    parked.mkdir()
-    subprocess.run(["git", "init", "-q", str(parked)], check=True)
-    (parked / "precious.txt").write_text("do not delete")
-    _age(str(parked), 400)
-
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept"]["not_worktree"] == 1
-    assert (parked / "precious.txt").read_text() == "do not delete"
-
-
-def test_sweep_keeps_a_recently_used_worktree(wt_world):
-    fresh = wt_world.add("feature/new", "feature/new_b2")
-    _age(fresh, 2)
-    body = ws.prune_stale_worktrees(days=7, dry_run=True)
-    assert body["candidates"] == []
-    assert body["kept"]["recent"] == 1
-    assert os.path.isdir(fresh)
-
-
-def test_sweep_keeps_a_worktree_a_live_session_owns(wt_world, monkeypatch):
-    live = wt_world.add("feature/live", "feature/live_c3")
-    _age(live, 90)
-    inst = SimpleNamespace(Title="holder", GetWorktreePath=lambda: live)
-    monkeypatch.setattr(server.ENGINE, "instances", {"holder": inst}, raising=False)
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept"]["active"] == ["holder"]
-    assert os.path.isdir(live)
-
-
-def test_sweep_holds_back_uncommitted_work_until_asked(wt_world):
-    dirty = wt_world.add("feature/dirty", "feature/dirty_d4")
-    (open(os.path.join(dirty, "scratch.txt"), "w")).write("unsaved thinking\n")
-    _age(dirty, 60)
-
-    preview = ws.prune_stale_worktrees(days=7, dry_run=True)
-    assert preview["dirty_count"] == 1
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept_dirty"] == ["feature/dirty_d4"]
-    assert os.path.isdir(dirty)
-    # ...and it goes when the second confirmation says so.
-    body = ws.prune_stale_worktrees(days=7, dry_run=False, include_dirty=True)
-    assert body["removed"] == ["feature/dirty_d4"]
-    assert not os.path.isdir(dirty)
-
-
-def test_dry_run_deletes_nothing(wt_world):
-    leaf = wt_world.add("feature/preview", "feature/preview_e5")
-    _age(leaf, 99)
-    body = ws.prune_stale_worktrees(days=7, dry_run=True)
-    assert [c["name"] for c in body["candidates"]] == ["feature/preview_e5"]
-    assert body["candidate_count"] == 1
-    assert "removed" not in body
-    assert os.path.isdir(leaf)
-
-
-def test_sweep_forgets_the_closed_entry_whose_worktree_it_removed(
-    wt_world, monkeypatch
-):
-    leaf = wt_world.add("feature/closed", "feature/closed_f6")
-    _age(leaf, 20)
-    entries = [
-        {
-            "id": "sess-1",
-            "title": "sess",
-            "branch": "feature/closed",
-            "folder": leaf,
-            "closed_at": "2026-01-01T00:00:00+00:00",
-        },
-        {"id": "other", "title": "keep-me", "folder": str(wt_world.root / "nope")},
-    ]
-    saved: list = []
-    monkeypatch.setattr(server, "_load_recently_closed", lambda: list(entries))
-    monkeypatch.setattr(
-        server, "_save_recently_closed", lambda items: saved.append(items)
-    )
-
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == ["feature/closed_f6"]
-    assert body["forgot"] == 1
-    # The entry for the deleted worktree is gone; the unrelated one survives.
-    assert [e["id"] for e in saved[-1]] == ["other"]
-
-
 def test_recent_rows_merges_closed_and_disk_and_hides_protected(wt_world, monkeypatch):
     stale = wt_world.add("feature/stale", "feature/stale_g7")
     _age(stale, 40)
@@ -421,17 +310,15 @@ def test_recent_rows_merges_closed_and_disk_and_hides_protected(wt_world, monkey
             }
         ],
     )
-    data = ws.recent_rows(days=7)
+    data = ws.recent_rows()
     rows = {r["name"]: r for r in data["rows"]}
     # The closed session's worktree is ONE row (not one per surface), carrying
     # both identities; the other worktree shows up as an on-disk row.
     assert rows["feature/stale_g7"]["source"] == "closed"
     assert rows["feature/stale_g7"]["title"] == "sess"
-    assert rows["feature/stale_g7"]["stale"] is True
     assert rows["feature/fresh_h8"]["source"] == "disk"
-    assert rows["feature/fresh_h8"]["stale"] is False
     assert rows["pr-9"]["source"] == "disk"
-    assert rows["pr-9"]["worktree"] is False  # a clone: the sweep can't take it
+    assert rows["pr-9"]["worktree"] is False  # a clone
     assert "_base_repo" not in rows
     assert data["hidden"]["protected"] == 1
     assert data["hidden"]["protected_names"] == ["_base_repo"]
@@ -468,7 +355,7 @@ def test_recent_rows_name_the_project_folder(wt_world, monkeypatch, tmp_path):
             },
         ],
     )
-    rows = {r["id"]: r for r in ws.recent_rows(days=7)["rows"]}
+    rows = {r["id"]: r for r in ws.recent_rows()["rows"]}
     assert rows["c1"]["repo"] == "/somewhere/shop-api"
     # Its own directory IS the folder: nothing to say twice.
     assert rows["c2"]["repo"] == ""
@@ -481,7 +368,7 @@ def test_recent_rows_hides_what_a_live_session_is_using(wt_world, monkeypatch):
     live = wt_world.add("feature/busy", "feature/busy_i9")
     inst = SimpleNamespace(Title="busy", GetWorktreePath=lambda: live)
     monkeypatch.setattr(server.ENGINE, "instances", {"busy": inst}, raising=False)
-    data = ws.recent_rows(days=7)
+    data = ws.recent_rows()
     assert data["rows"] == []
     assert data["hidden"]["active_titles"] == ["busy"]
 
@@ -492,24 +379,9 @@ def test_recent_rows_hides_what_a_live_session_is_using(wt_world, monkeypatch):
 def test_recent_route_shape(wt_world):
     wt_world.add("feature/r", "feature/r_j0")
     body = json.loads(asyncio.run(server.recent_list()).body)
-    assert body["stale_days"] == ws.STALE_WORKTREE_DAYS
+    assert "stale_days" not in body  # the 7-day sweep went (T2-2)
     assert [r["name"] for r in body["rows"]] == ["feature/r_j0"]
     assert body["rows"][0]["size_bytes"] is None  # the no-du fast path
-
-
-def test_prune_route_defaults_to_a_dry_run(wt_world):
-    leaf = wt_world.add("feature/dry", "feature/dry_k1")
-    _age(leaf, 30)
-    body = json.loads(asyncio.run(server.prune_worktrees({})).body)
-    assert body["dry_run"] is True
-    assert body["candidate_count"] == 1
-    assert os.path.isdir(leaf)
-
-
-def test_prune_route_rejects_a_bad_window(wt_world):
-    for payload in ({"days": "soon"}, {"days": -1}):
-        resp = asyncio.run(server.prune_worktrees(payload))
-        assert resp.status_code == 400
 
 
 def test_delete_refuses_a_path_inside_a_workspace(monkeypatch, tmp_path):
@@ -529,34 +401,6 @@ def test_delete_refuses_a_path_inside_a_workspace(monkeypatch, tmp_path):
     assert (inside / "keep.txt").exists()
 
 
-def test_sweep_takes_a_clean_detached_worktree(wt_world):
-    """A detached HEAD is not by itself work at risk.
-
-    MindFlock's own verify worktrees are detached checkouts, and they are the
-    most disposable directories on the machine — if "detached" alone counted as
-    unrecoverable, they would be the ones the sweep could never take.
-    """
-    leaf = wt_world.add_detached("emandel2630/verify-x_a1")
-    _age(leaf, 30)
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["dirty_count"] == 0
-    assert body["removed"] == ["emandel2630/verify-x_a1"]
-
-
-def test_sweep_holds_back_a_detached_commit_no_branch_points_at(wt_world):
-    """...but a commit made on a detached HEAD, which no ref contains, IS at
-    risk: nothing but this directory knows about it."""
-    leaf = wt_world.add_detached("emandel2630/verify-y_b2")
-    (open(os.path.join(leaf, "orphan.txt"), "w")).write("only here\n")
-    _git_q("add", "-A", cwd=leaf)
-    _git_q("commit", "-q", "-m", "detached work", cwd=leaf)
-    _age(leaf, 30)
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["dirty_count"] == 1
-    assert body["removed"] == []
-    assert os.path.isdir(leaf)
-
-
 def test_wipe_refuses_a_worktree_a_live_session_still_shares(wt_world, monkeypatch):
     """A copy and its origin share one worktree, so a closed session's wipe can
     be aimed at a directory a RUNNING session is working in."""
@@ -571,138 +415,6 @@ def test_wipe_refuses_a_worktree_a_live_session_still_shares(wt_world, monkeypat
     resp = asyncio.run(server.forget_recently_closed("c1", {"wipe": True}))
     assert resp.status_code == 409
     assert os.path.isdir(shared)
-
-
-def test_last_used_takes_the_newest_signal_not_the_directory_mtime(wt_world):
-    """A checkout committed in yesterday, whose ROOT has not changed in a month.
-
-    All the edits are two levels down, so the directory's own mtime is a month
-    old while the worktree's git index moved yesterday — the exact gap
-    _last_used takes a max over. Measured on the author's machine as three days.
-    """
-    leaf = wt_world.add("feature/deep", "feature/deep_a1")
-    _age(leaf, 30, only="dir")
-    _age(leaf, 1, only="git")
-    body = ws.prune_stale_worktrees(days=7, dry_run=True)
-    assert body["candidates"] == []
-    assert body["kept"]["recent"] == 1
-
-
-def test_last_used_is_not_fooled_by_a_touched_root_either(wt_world):
-    """The mirror: a root-level write (MindFlock's own scratch files land there)
-    must not make a month-idle checkout look used."""
-    leaf = wt_world.add("feature/shallow", "feature/shallow_b2")
-    _age(leaf, 30)
-    assert ws.prune_stale_worktrees(days=7, dry_run=True)["candidate_count"] == 1
-    _age(leaf, 0, only="dir")  # a scratch file written at the root, just now
-    assert ws.prune_stale_worktrees(days=7, dry_run=True)["candidate_count"] == 0
-
-
-def test_sweep_refuses_a_mount_point(wt_world, monkeypatch):
-    """realpath does not unwind a bind mount, so a repo mounted into the
-    worktrees tree would look like a path inside it."""
-    leaf = wt_world.add("feature/mounted", "feature/mounted_c3")
-    _age(leaf, 30)
-    real = os.path.realpath(leaf)
-    monkeypatch.setattr(ws.os.path, "ismount", lambda p: os.path.realpath(p) == real)
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept"]["not_worktree"] == 1
-    assert os.path.isdir(leaf)
-
-
-def test_sweep_re_verifies_at_the_moment_of_deletion(wt_world, monkeypatch):
-    """The second gate: even handed a resolved target, the deleter re-checks.
-
-    Simulates the case that matters — a directory that is NOT a linked worktree
-    reaching _delete_targets (a refactor, a second caller, or a `.git` that
-    turned into a directory between the scan and the delete).
-    """
-    repo = wt_world.root / "someones-repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / "precious.txt").write_text("do not delete")
-    target = {
-        "name": "someones-repo",
-        "path": str(repo),
-        "branch": "",
-        "last_used": 0,
-        "size_bytes": 0,
-        "dirty": False,
-        "closed_ids": ["c1"],
-        "titles": [],
-        "repo_path": "",
-    }
-    kept = {
-        "active": [],
-        "recent": 0,
-        "not_worktree": 0,
-        "outside_root": 0,
-        "protected": 0,
-    }
-    monkeypatch.setattr(
-        ws, "stale_worktree_targets", lambda days=7: ([target], dict(kept))
-    )
-    # include_dirty, so nothing but the re-verification stands between this
-    # repository and an rmtree.
-    body = ws.prune_stale_worktrees(days=7, dry_run=False, include_dirty=True)
-    assert body["removed"] == []
-    assert body["failed"] == ["someones-repo"]
-    assert (repo / "precious.txt").exists()
-
-
-def test_sweep_ignores_a_worktree_outside_the_worktrees_root(wt_world, monkeypatch):
-    """A worktree the user cut inside their OWN repo is not MindFlock's to take,
-    and the page must not badge it as one either."""
-    outside = wt_world.flat / "hand-made-wt"
-    _git_q(
-        "worktree", "add", "-q", "-b", "hand/made", str(outside), cwd=str(wt_world.repo)
-    )
-    _age(str(outside), 40)
-    monkeypatch.setattr(
-        server,
-        "_load_recently_closed",
-        lambda: [{"id": "c1", "title": "hand", "folder": str(outside)}],
-    )
-    rows = {r["name"]: r for r in ws.recent_rows(days=7)["rows"]}
-    row = rows["hand-made-wt"]
-    assert row["worktree"] is True  # it IS a linked worktree...
-    assert row["stale"] is False  # ...but not one the sweep can reach
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept"]["outside_root"] == 1
-    assert os.path.isdir(outside)
-
-
-def test_a_move_that_fails_is_not_reported_as_removed(wt_world, monkeypatch):
-    """1.0 (after judge 8): the sweep moves a folder whole into the holding
-    folder; a move that fails leaves it, and says so.
-
-    Reporting that as removed would drop the closed entry that is the only
-    handle back to a half-deleted checkout.
-    """
-    leaf = wt_world.add("feature/stuck", "feature/stuck_d4")
-    _age(leaf, 30)
-    saved: list = []
-    monkeypatch.setattr(
-        server,
-        "_load_recently_closed",
-        lambda: [{"id": "c1", "title": "stuck", "folder": leaf}],
-    )
-    monkeypatch.setattr(
-        server, "_save_recently_closed", lambda items: saved.append(items)
-    )
-    from backend.web.core import removals
-
-    monkeypatch.setattr(
-        removals, "move", lambda src, dst, why: "Permission denied"
-    )  # nothing goes
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["failed"] == ["feature/stuck_d4"]
-    assert body["forgot"] == 0
-    assert saved == []  # the Reopen handle is still there
-    assert os.path.isdir(leaf)
 
 
 def test_empty_dir_prune_never_reaches_inside_a_worktree(wt_world):
@@ -726,113 +438,6 @@ def test_empty_dir_prune_never_reaches_inside_a_worktree(wt_world):
     assert wt_world.root.is_dir()  # never the root itself
 
 
-def test_shared_worktree_is_kept_when_either_session_closed_recently(
-    wt_world, monkeypatch
-):
-    """A session and its copy share one worktree — the case the store's
-    folder-AND-title dedupe exists for.
-
-    The origin closed a month ago, the copy an hour ago. Two rows, one
-    directory: the directory's age is the NEWEST of them, or the sweep would
-    take the checkout out from under work closed an hour ago and forget only one
-    of the two entries (leaving the other offering a Reopen that can only 410).
-    """
-    shared = wt_world.add("feature/shared", "feature/shared_a1")
-    _age(shared, 30)
-    monkeypatch.setattr(
-        server,
-        "_load_recently_closed",
-        lambda: [
-            {
-                "id": "origin-1",
-                "title": "origin",
-                "folder": shared,
-                "closed_at": _iso_days_ago(30),
-            },
-            {
-                "id": "copy-1",
-                "title": "copy",
-                "folder": shared,
-                "closed_at": _iso_days_ago(1 / 24.0),
-            },
-        ],
-    )
-    rows = ws.recent_rows(days=7)["rows"]
-    assert [r["stale"] for r in rows] == [False, False]
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert body["kept"]["recent"] == 1
-    assert os.path.isdir(shared)
-
-
-def test_shared_worktree_that_is_stale_forgets_every_entry_on_it(wt_world, monkeypatch):
-    """...and when the directory really is idle, BOTH entries go with it."""
-    shared = wt_world.add("feature/shared", "feature/shared_b2")
-    _age(shared, 30)
-    saved: list = []
-    monkeypatch.setattr(
-        server,
-        "_load_recently_closed",
-        lambda: [
-            {
-                "id": "origin-1",
-                "title": "origin",
-                "folder": shared,
-                "closed_at": _iso_days_ago(30),
-            },
-            {
-                "id": "copy-1",
-                "title": "copy",
-                "folder": shared,
-                "closed_at": _iso_days_ago(28),
-            },
-        ],
-    )
-    monkeypatch.setattr(
-        server, "_save_recently_closed", lambda items: saved.append(items)
-    )
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == ["feature/shared_b2"]
-    assert body["forgot"] == 2
-    assert saved[-1] == []  # neither entry is left pointing at a gone directory
-
-
-def test_kept_only_explains_directories_the_sweep_actually_looks_at(
-    wt_world, monkeypatch
-):
-    """ "Kept: 1 in use by a running session" must not name a clone in the
-    provisioning dir — the sweep never considers anything outside its own root,
-    so counting those would inflate the explanation."""
-    (wt_world.flat / "_base_repo").mkdir()  # protected, outside the sweep's root
-    live = wt_world.flat / "feature-x"  # a clone-strategy workspace, ditto
-    live.mkdir()
-    inst = SimpleNamespace(Title="feature-x", GetWorktreePath=lambda: str(live))
-    monkeypatch.setattr(server.ENGINE, "instances", {"feature-x": inst}, raising=False)
-    _targets, kept = ws.stale_worktree_targets(days=7)
-    assert kept["active"] == []
-    assert kept["protected"] == 0
-    # ...while the PAGE still reports them, because its subject is the disk.
-    hidden = ws.recent_rows(days=7)["hidden"]
-    assert hidden["protected"] == 1
-    assert hidden["active_titles"] == ["feature-x"]
-
-
-# --------------------------------------------------------------------------- #
-# The staleness window itself, and the "0 days" edge the UI can ask for
-# --------------------------------------------------------------------------- #
-def test_days_zero_means_everything_unused_not_nothing(wt_world):
-    """``days=0`` is a legal window ("take anything not in use right now"), so
-    it has to behave as a real zero rather than as an unset value that silently
-    falls back to the seven-day default — and it must not divide by anything."""
-    leaf = wt_world.add("feature/momentary", "feature/momentary_z0")
-    _age(leaf, 0.01)  # ~15 minutes ago: not stale at 7 days, stale at 0
-    assert ws.prune_stale_worktrees(days=7, dry_run=True)["candidates"] == []
-    body = ws.prune_stale_worktrees(days=0, dry_run=True)
-    assert [c["name"] for c in body["candidates"]] == ["feature/momentary_z0"]
-    assert body["days"] == 0.0
-    assert ws.recent_rows(days=0)["stale_days"] == 0.0
-
-
 # --------------------------------------------------------------------------- #
 # recent_rows: sizes are opt-in, and every row carries a stable identity
 # --------------------------------------------------------------------------- #
@@ -853,12 +458,12 @@ def test_recent_rows_only_measures_the_disk_when_asked(wt_world, monkeypatch):
 
     monkeypatch.setattr(server, "_dir_size_bytes", _du)
 
-    quiet = ws.recent_rows(sizes=False, days=7)
+    quiet = ws.recent_rows(sizes=False)
     assert measured == []
     assert all(r["size_bytes"] is None for r in quiet["rows"])
     assert quiet["hidden"]["protected_bytes"] == 0
 
-    loud = ws.recent_rows(sizes=True, days=7)
+    loud = ws.recent_rows(sizes=True)
     assert measured  # the du really ran
     assert [r["size_bytes"] for r in loud["rows"] if r["exists"]] == [4096]
     # The protected clone is not a row, but its bytes are still reported: it is
@@ -893,7 +498,7 @@ def test_recent_row_identity_is_the_store_id_or_the_path(wt_world, monkeypatch):
             },
         ],
     )
-    rows = {r["id"]: r for r in ws.recent_rows(days=7)["rows"]}
+    rows = {r["id"]: r for r in ws.recent_rows()["rows"]}
     assert rows["sess-both"]["source"] == "closed" and rows["sess-both"]["exists"]
     assert rows["disk:" + orphan]["source"] == "disk"
     assert rows["disk:" + orphan]["title"] is None
@@ -929,52 +534,6 @@ def test_scan_skips_a_root_it_cannot_read_and_a_broken_symlink(
     assert str(wt_world.flat / "dangling") not in names
 
 
-def test_kept_counters_partition_every_directory_the_sweep_saw(wt_world, monkeypatch):
-    """The sweep's "removed 1 of 6" has to add up: each directory it looked at
-    lands in exactly one bucket, and the buckets plus the candidates account for
-    all of them. Without that the explanation can double-count (or quietly lose)
-    a directory, which is the one thing a destructive button's preview cannot do.
-    """
-    stale = wt_world.add("feature/stale", "feature/stale_k1")
-    _age(stale, 40)
-    fresh = wt_world.add("feature/fresh", "feature/fresh_k2")
-    _age(fresh, 1)
-    live = wt_world.add("feature/live", "feature/live_k3")
-    _age(live, 90)
-    parked = wt_world.root / "my-own-repo"
-    parked.mkdir()
-    subprocess.run(["git", "init", "-q", str(parked)], check=True)
-    _age(str(parked), 400)
-    protected = wt_world.root / "_base_thing"
-    protected.mkdir()
-    subprocess.run(["git", "init", "-q", str(protected)], check=True)
-    outside = wt_world.flat / "leftover-clone"
-    outside.mkdir()
-
-    inst = SimpleNamespace(Title="holder", GetWorktreePath=lambda: live)
-    monkeypatch.setattr(server.ENGINE, "instances", {"holder": inst}, raising=False)
-
-    targets, kept = ws.stale_worktree_targets(days=7)
-    assert [t["name"] for t in targets] == ["feature/stale_k1"]
-    assert kept["recent"] == 1  # fresh
-    assert kept["not_worktree"] == 1  # the parked repo
-    assert kept["active"] == ["holder"]  # live
-    assert kept["protected"] == 1  # _base_thing
-    assert kept["outside_root"] == 1  # the provisioning-dir clone
-
-    examined = len(ws.scan_workspaces({}, False))
-    assert examined == 6
-    assert (
-        len(targets)
-        + kept["recent"]
-        + kept["not_worktree"]
-        + len(kept["active"])
-        + kept["protected"]
-        + kept["outside_root"]
-    ) == examined
-    assert outside.is_dir() and fresh and stale
-
-
 # --------------------------------------------------------------------------- #
 # _worktree_gitdir: the pointer forms it must resolve, and the ones it refuses
 # --------------------------------------------------------------------------- #
@@ -1002,47 +561,6 @@ def test_gitdir_tolerates_crlf_and_trailing_whitespace(wt_world):
         ("gitdir: %s   \r\n" % gitdir).encode("utf-8")
     )
     assert ws._worktree_gitdir(leaf) == gitdir
-
-
-def test_gitdir_refuses_a_pointer_at_a_path_that_does_not_exist(wt_world, tmp_path):
-    """No back-pointer to read means no proof, and "no proof" has exactly one
-    safe answer. (This is also the shape a pruned-but-not-deleted worktree has.)"""
-    leaf = wt_world.root / "feature" / "ghost_p3"
-    leaf.mkdir(parents=True)
-    (leaf / ".git").write_text(
-        "gitdir: %s\n" % (tmp_path / "nowhere" / ".git" / "worktrees" / "ghost")
-    )
-    assert ws._worktree_gitdir(str(leaf)) == ""
-    _age(str(leaf), 90)
-    assert ws.prune_stale_worktrees(days=7, dry_run=True)["candidates"] == []
-    assert leaf.is_dir()
-
-
-def test_sweep_refuses_a_worktree_whose_realpath_leaves_the_root(wt_world, tmp_path):
-    """A symlink inside the worktrees root pointing at a real worktree somewhere
-    else: the leaf is a genuine worktree by every gitdir test, so the ONLY thing
-    standing between the sweep and a directory outside its root is that the
-    containment check runs on realpaths."""
-    outside = tmp_path / "elsewhere"
-    outside.mkdir()
-    leaf = str(outside / "escaped_p4")
-    _git_q("worktree", "add", "-q", "-b", "escaped", leaf, cwd=str(wt_world.repo))
-    _age(leaf, 90)
-    os.symlink(leaf, str(wt_world.root / "looks-local"))
-
-    body = ws.prune_stale_worktrees(days=7, dry_run=False)
-    assert body["removed"] == []
-    assert [c["name"] for c in body["candidates"]] == []
-    assert os.path.isdir(leaf)
-    # Two independent refusals, and the test pins both. The scan never descends
-    # through a symlink at all (``os.walk`` does not follow them), so the leaf is
-    # not even a row...
-    assert "looks-local" not in {r["name"] for r in ws.recent_rows(days=7)["rows"]}
-    # ...and were it ever enumerated, containment is decided on the REALPATH, so
-    # the sweep's root check would turn it away rather than resolve it in-root.
-    assert not ws._strictly_under(
-        ws._realpath(str(wt_world.root / "looks-local")), ws._worktrees_root()
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1200,3 +718,43 @@ def test_a_forget_in_flight_does_not_resurrect_a_sibling(
     assert resp.status_code == 200
     assert interleaved and interleaved[0].status_code == 200
     assert json.loads(closed_store.read_text()) == []
+
+
+def test_gitdir_refuses_a_pointer_at_a_path_that_does_not_exist(wt_world, tmp_path):
+    """No back-pointer to read means no proof, and "no proof" has exactly one
+    safe answer. (This is also the shape a pruned-but-not-deleted worktree has.)"""
+    leaf = wt_world.root / "feature" / "ghost_p3"
+    leaf.mkdir(parents=True)
+    (leaf / ".git").write_text(
+        "gitdir: %s\n" % (tmp_path / "nowhere" / ".git" / "worktrees" / "ghost")
+    )
+    assert ws._worktree_gitdir(str(leaf)) == ""
+    assert leaf.is_dir()
+
+
+def test_a_deleted_sessions_row_is_held_and_reopens(wt_world, monkeypatch):
+    """The cleanup story, T2-1's other direction: a deleted session's row in
+    Recently closed whose folder waits in Left over is ``held`` and counts as
+    there, so Reopen is its main action."""
+    from backend.web.core import holding
+
+    gone = str(wt_world.root / "feature" / "deleted_q1")
+    monkeypatch.setattr(
+        holding, "find", lambda path: {"id": "h1"} if path == gone else None
+    )
+    monkeypatch.setattr(
+        server,
+        "_load_recently_closed",
+        lambda: [
+            {
+                "id": "d1",
+                "title": "deleted",
+                "branch": "feature/deleted",
+                "folder": gone,
+                "closed_at": "2026-01-01T00:00:00+00:00",
+                "wiped": True,
+            }
+        ],
+    )
+    (row,) = [r for r in ws.recent_rows()["rows"] if r["id"] == "d1"]
+    assert row["wiped"] is True and row["held"] is True and row["exists"] is True
