@@ -703,12 +703,28 @@ class TestAbandonedSignIn:
 class TestHelpLayout:
     """F10: grouped commands, no ==SUPPRESS== row, a start-here epilog."""
 
+    def test_a_command_usage_line_starts_with_its_own_name(self):
+        """C6: `mindflock new --help` opened on "usage: mindflock [-h]
+        [--version] COMMAND ... new [-h] …"; each command's usage now starts
+        "mindflock <command>"."""
+        parser = cli._build_parser()
+        subs = parser._subparsers._group_actions[0].choices
+        assert subs["new"].format_usage().strip() == (
+            "usage: mindflock new [options] [REPO_PATH]"
+        )
+        for name, sub in subs.items():
+            usage = " ".join(sub.format_usage().split())
+            assert usage.startswith("usage: mindflock %s" % name), usage
+            assert "--version" not in usage, usage
+
     def test_groups_in_order_and_the_epilog(self):
         text = cli._build_parser().format_help()
         heads = ["Get started:", "Sessions:", "This computer:", "Advanced:"]
         idx = [text.index(h) for h in heads]
         assert idx == sorted(idx)
         assert text.rstrip().endswith("New here? Run mindflock init")
+        # C5: 0.24.1's allow-pr still runs, but the help doesn't list it.
+        assert "allow-pr" not in text
         # ...and near the top: a stranger reads the first screen, not line 90.
         assert "New here? Run mindflock init: it walks you to your first agent." in (
             "\n".join(text.splitlines()[:6])
@@ -732,8 +748,9 @@ class TestHelpLayout:
         parser = cli._build_parser()
         text = parser.format_help()
         sub = parser._subparsers._group_actions[0]
+        hidden = ("git-credential", "allow-pr")  # kept working, never listed
         for name in sub.choices:
-            if name == "git-credential":
+            if name in hidden:
                 continue
             rows = [ln for ln in text.splitlines() if ln.startswith("  %s " % name)]
             assert len(rows) == 1, name
@@ -1094,7 +1111,7 @@ class TestNewCommand:
         assert "provisioned" not in payload
         out = capsys.readouterr().out
         assert "mindflock attach myrepo" in out
-        assert "ready (status: running)" in out
+        assert "started — idle" in out
 
     def test_auto_title_suffix_on_collision(self, monkeypatch, capsys, tmp_path):
         api = _FakeApi(
@@ -1309,6 +1326,85 @@ class TestNewAsksAboutTheFolder:
         assert [p[1].get("in_place") for p in api.posts] == [True, True]
 
 
+_SIGNED_OUT = {
+    "status": "running",
+    "activity": "idle",
+    "provider": "claude",
+    "agent_block": {"name": "claude", "why": "signed_out", "exited": False},
+}
+
+
+class TestNewSaysWhatLsSays:
+    """C2/C3 (day one, CLI): `new` never says "ready" for a session that can't
+    go on. It says what `ls` says, and when the session needs you, the one
+    thing to do next. `ls` and its count line use one word for one state."""
+
+    def _new(self, monkeypatch, capsys, tmp_path, *rows):
+        api = _FakeApi(
+            monkeypatch,
+            listings=[[]] + [[dict(r, title="myrepo")] for r in rows],
+            post_result={"title": "myrepo", "status": "loading"},
+        )
+        repo = tmp_path / "myrepo"
+        _git_project(repo)
+        assert cli.main(["new", str(repo)]) == 0
+        return api, capsys.readouterr().out
+
+    def test_a_session_waiting_for_its_sign_in_is_not_ready(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        _api, out = self._new(monkeypatch, capsys, tmp_path, _SIGNED_OUT)
+        assert "ready" not in out
+        assert "stopped — Waits for sign-in" in out
+        assert "  next:    sign in: mindflock attach myrepo" in out
+
+    def test_it_waits_past_the_agent_starting_before_it_says(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        # The sign-in shows only once the agent has been read: "starting"
+        # first (made, not read yet), then the row says what it waits for.
+        _api, out = self._new(
+            monkeypatch,
+            capsys,
+            tmp_path,
+            {"status": "running", "activity": "starting"},
+            _SIGNED_OUT,
+        )
+        assert "Waits for sign-in" in out and "starting" not in out
+
+    def test_a_question_says_answer_it(self, monkeypatch, capsys, tmp_path):
+        asks = {
+            "status": "running",
+            "activity": "clarify",
+            "asking": {
+                "kind": "dialog",
+                "dialog": {"command": "uv add redis", "question": "Proceed?"},
+            },
+        }
+        _api, out = self._new(monkeypatch, capsys, tmp_path, asks)
+        assert "asks — Allow uv add redis?" in out
+        assert "next:    answer it: mindflock answer myrepo" in out
+
+    def test_a_working_session_just_says_so(self, monkeypatch, capsys, tmp_path):
+        _api, out = self._new(
+            monkeypatch, capsys, tmp_path, {"status": "running", "activity": "working"}
+        )
+        assert "started — working" in out and "next:" not in out
+
+    def test_ls_column_and_count_line_say_stopped_for_a_sign_in(
+        self, monkeypatch, capsys
+    ):
+        _FakeApi(
+            monkeypatch,
+            listings=[[dict(_SIGNED_OUT, title="myrepo")]],
+            decisions={"counts": {"trouble": 1}},
+        )
+        assert cli.main(["ls"]) == 0
+        out = capsys.readouterr().out.splitlines()
+        assert out[1].split()[:2] == ["myrepo", "stopped"]
+        assert "1 stopped" in out[-1]
+
+
 class TestNewCommandPolling:
     """The post-create readiness poll: a transient GET error is tolerated, and a
     session that never leaves 'loading' by the deadline reports 'still
@@ -1454,8 +1550,20 @@ class TestLsCommand:
         _FakeApi(monkeypatch, listings=[[c["row"] for c in cases]])
         assert cli.main(["ls"]) == 0
         lines = capsys.readouterr().out.splitlines()[1 : 1 + len(cases)]
+        # One exception, by design: a row waiting for its sign-in shows the
+        # Waits icon, but ls says "stopped", the group its card is counted in
+        # on the count line under the table (words.state_cell).
+        signin = words.wait_word("signin")
         assert [ln.split()[:2] for ln in lines] == [
-            [c["row"]["title"], words.state_cli(c["expect"])] for c in cases
+            [
+                c["row"]["title"],
+                (
+                    "stopped"
+                    if c.get("line") == signin
+                    else words.state_cli(c["expect"])
+                ),
+            ]
+            for c in cases
         ]
 
     def test_help_names_every_state(self, capsys):

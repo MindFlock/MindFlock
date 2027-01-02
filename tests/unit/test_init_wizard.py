@@ -858,8 +858,8 @@ class TestInitCommand:
     def test_help_describes_the_guided_setup(self):
         help_text = " ".join(cli._build_parser().format_help().split())
         assert (
-            "guided first run: pick your agent and how much it asks, a project "
-            "and a first task, then start it" in help_text
+            "start here: all a new person needs. It picks your agent and how "
+            "much it asks, a project and a first task, then starts it" in help_text
         )
 
     def test_wizard_exit_code_is_the_command_exit_code(self, monkeypatch):

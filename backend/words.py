@@ -1113,6 +1113,25 @@ def state_of(inst: dict) -> str:
     return row_status(inst)["state"]
 
 
+def is_starting(inst: dict) -> bool:
+    """The row's agent is still starting (made, not yet read): what it waits
+    for, a sign-in say, is not known yet."""
+    return _derive(inst).get("state") == "starting"
+
+
+def state_cell(rs: dict) -> str:
+    """The STATE word ``mindflock ls`` and ``new`` print for a
+    :func:`row_status`: its state's CLI word, except for a row that needs you
+    in a state no Needs you group holds. Only sign-in is such a row: its icon
+    says Waits, which alone reads as going on by itself, while its card is
+    counted in Stopped. It says "stopped", the word of the count line under
+    the table, so one state has one word in both."""
+    st = STATES[rs["state"]]
+    if rs.get("needs_you") and not st.get("group"):
+        return GROUPS["stopped"]["short"]
+    return st["cli"]
+
+
 def since_text(since, now: Optional[float] = None) -> str:
     """How long it has been in its state: "40 s", "12 min", "3 h", "2 d";
     "" when the row does not say."""

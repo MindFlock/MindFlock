@@ -167,8 +167,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     # help=SUPPRESS: argparse's own flat, brace-listed table is replaced by the
     # grouped one _command_groups() writes into the description below.
+    # prog: a command's own usage line starts "mindflock new", not the top
+    # usage line above with the command's name after it.
     sub = parser.add_subparsers(
-        dest="command", metavar="COMMAND", help=argparse.SUPPRESS
+        dest="command", metavar="COMMAND", help=argparse.SUPPRESS, prog="mindflock"
     )
 
     serve = sub.add_parser(
@@ -198,7 +200,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser(
         "init",
-        help="guided first run: pick your agent and how much it asks, a project and a first task, then start it",
+        help="start here: all a new person needs. It picks your agent and how much it asks, a project and a first task, then starts it",
     )
     init_p.add_argument(
         "--yes",
@@ -279,6 +281,7 @@ def _build_parser() -> argparse.ArgumentParser:
     new = sub.add_parser(
         "new",
         parents=[server_opts],
+        usage="mindflock new [options] [REPO_PATH]",
         help="start a session on the running MindFlock (project folder defaults to here)",
     )
     new.add_argument(
@@ -343,7 +346,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "SINCE · NEEDS (the card's short line while it waits on you), then "
         "the one count of what needs you and its groups. STATE is one of: "
         + ", ".join("%s (%s)" % (s["cli"], s["means"]) for s in _words.STATES.values())
-        + ".",
+        + ", stopped (its agent isn't signed in here: it can't start until you "
+        "sign in, with mindflock attach NAME).",
     )
     ls.add_argument(
         "--json",
@@ -546,7 +550,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     allow_ = sub.add_parser(
         "allow-pr",
-        help="not needed any more: says how someone else's pull request opens",
+        # Hidden (help=SUPPRESS): 0.24.1's command, kept working for whoever
+        # still types it, left out of the help a new person reads.
+        help=argparse.SUPPRESS,
         description="0.24.1 opened someone else's pull request only after this "
         "command. 1.0 opens it by itself and holds its code until you say yes "
         "on its card in Needs you, so this allows nothing: it only says so.",
@@ -1447,7 +1453,6 @@ _HELP_GROUPS = (
             "wake",
             "rename",
             "send",
-            "allow-pr",
             "send-files",
             "close",
             "recent",
@@ -2127,8 +2132,11 @@ def _cmd_new(args: argparse.Namespace) -> int:
 
     # The server returns 202 and does the heavy lifting (worktree + tmux +
     # provisioning) in the background; poll briefly so failures are visible.
+    # Past "loading" its agent is still starting for a moment; only then
+    # does the row say what it waits for (a sign-in shows up there).
     deadline = time.monotonic() + _NEW_WAIT_S
     status = "loading"
+    row: dict = {}
     while time.monotonic() < deadline:
         time.sleep(_NEW_POLL_S)
         try:
@@ -2142,14 +2150,35 @@ def _cmd_new(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-        status = str(match[0].get("status", ""))
-        if status != "loading":
+        row = match[0] if isinstance(match[0], dict) else {}
+        status = str(row.get("status", ""))
+        if status != "loading" and not _words.is_starting(row):
             break
     if status == "loading":
         print("still provisioning (status: loading) — watch it with `mindflock ls`")
     else:
-        print("ready (status: %s)" % status)
+        print("\n".join(_new_state_lines(title, row)))
     return 0
+
+
+def _new_state_lines(title: str, row: dict) -> List[str]:
+    """What ``mindflock new`` says once the session is up: the STATE and
+    NEEDS words ``mindflock ls`` prints for it, and when it needs you, the
+    one thing to do next. Never "ready" for a session that can't go on."""
+    if _words.is_starting(row):
+        return ["starting — see when it's ready: mindflock ls"]
+    rs = _words.row_status(row)
+    word = _words.state_cell(rs)
+    if not rs["needs_you"]:
+        return ["started — %s" % word]
+    if rs["line"] == _words.wait_word("signin"):
+        step = "sign in: mindflock attach %s" % title
+    elif rs["state"] in ("asks", "review", "paused"):
+        step = "answer it: mindflock answer %s" % title
+    else:
+        step = "see why: mindflock logs %s" % title
+    head = "%s — %s" % (word, rs["line"]) if rs["line"] else word
+    return [head, "  next:    %s" % step]
 
 
 def _render_table(rows: List[List[str]], headers: List[str]) -> str:
@@ -2224,7 +2253,7 @@ def _cmd_ls(args: argparse.Namespace) -> int:
         rows.append(
             [
                 str(i.get("title", "")),
-                _words.state_cli(rs["state"]),
+                _words.state_cell(rs),
                 _words.since_text(i.get("activity_since"), now),
                 rs["line"] if rs["needs_you"] else "",
             ]
