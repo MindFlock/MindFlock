@@ -994,8 +994,9 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   // Another computer's session (lib/playbooks isRemote): its folder is in
   // that computer's Left over.
   const elsewhere = row && (row.device || row.title.includes("::")) ? row.device_label || row.device || row.title.split("::")[0] : "";
-  // The question was asked and answered; from here it is the same as Close:
-  // the row and its pane go at the click. The server checks the folder is
+  // The question was asked and answered; the row and its pane go at the
+  // click, as for Close, but the "Deleted" toast waits for the server's
+  // answer (it may ask once more first). The server checks the folder is
   // not in use, records the session and answers; the folder and branch are
   // removed behind the answer (a failure there raises its own card). A
   // branch with commits that are nowhere else stays unless the box was
@@ -1010,13 +1011,14 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
     leftoversChanged();
     useUi.getState().openDecisions({ tab: "leftovers" });
   };
-  toast(said, inPlace || elsewhere ? undefined : { action: { label: OPEN_LEFT_OVER, onClick: openLeftOver } });
   let r: EndResult | null = null;
   try {
     const json = { ...(how.deleteBranch ? { delete_branch: true } : {}), ...(how.endShell ? { end_shell: true } : {}), ...(how.anyway ? { anyway: true } : {}) };
     r = await trackEnd(instApi<EndResult>(title, "/cleanup", Object.keys(json).length ? { method: "POST", json } : { method: "POST" }));
   } catch (err) {
-    retractToast(said);
+    // Nothing was said yet: "Deleted" waits for the server to take the
+    // Delete, so a second question (programs still running, a folder in
+    // use) comes before any toast, never after one.
     await endRefused(before);
     const busy = shellBusy(err);
     if (busy) {
@@ -1037,6 +1039,9 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
     errorPop("Delete failed", closeFailedText(err, name));
     return null;
   }
+  // Taken: the row went at the click; now the toast says where the folder
+  // went (the move itself runs behind the answer).
+  toast(said, inPlace || elsewhere ? undefined : { action: { label: OPEN_LEFT_OVER, onClick: openLeftOver } });
   const kept = keptRunningText(r);
   if (kept) toast(kept, { duration: 5000 });
   // The folder is put away behind the answer: Left over reads it now.
@@ -1045,7 +1050,7 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   return "done";
 }
 
-/** The Delete toast's words, said at the click: where the folder went
+/** The Delete toast's words, said once the server took the Delete: where the folder went
  * (Left over, on the computer the session ran on: `elsewhere`, that
  * computer's name, for a session of another computer), and a branch that
  * stays because its commits are nowhere else (`branchKept`, lib/deleteCheck

@@ -38188,10 +38188,6 @@ async function deleteNow(title, how = {}) {
 		leftoversChanged();
 		useUi.getState().openDecisions({ tab: "leftovers" });
 	};
-	toast(said, inPlace || elsewhere ? void 0 : { action: {
-		label: OPEN_LEFT_OVER,
-		onClick: openLeftOver
-	} });
 	let r = null;
 	try {
 		const json = {
@@ -38204,7 +38200,6 @@ async function deleteNow(title, how = {}) {
 			json
 		} : { method: "POST" }));
 	} catch (err) {
-		retractToast(said);
 		await endRefused(before);
 		const busy = shellBusy(err);
 		if (busy) {
@@ -38232,6 +38227,10 @@ async function deleteNow(title, how = {}) {
 		errorPop("Delete failed", closeFailedText(err, name));
 		return null;
 	}
+	toast(said, inPlace || elsewhere ? void 0 : { action: {
+		label: OPEN_LEFT_OVER,
+		onClick: openLeftOver
+	} });
 	const kept = keptRunningText(r);
 	if (kept) toast(kept, { duration: 5e3 });
 	if (!inPlace && !elsewhere) leftoversChanged();

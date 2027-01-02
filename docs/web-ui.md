@@ -3800,7 +3800,9 @@ the session and its agent back too; else it adds *Its session is no longer in
 Recently closed.* and **Start a session here** (`#tidy-start-here`): a new
 session in that folder on its branch, working in place (the existing start,
 `in_place: true`). The phone's Left over does the same (`#lo-reopen`,
-`#lo-start-here`). The toast after it says where the folder went —
+`#lo-start-here`). The row leaves at the click; once the server has
+taken the Delete (after any second question below, never before it) the
+toast says where the folder went —
 *Deleted <name>: its folder is in Left over* (and a branch that stays, when
 one does; a branch that went: *its branch went too, and Put back brings it
 back*) — and its **Open Left over** button opens that tab (a session of
@@ -3825,7 +3827,10 @@ either way (judge 14). Anything still running whose working folder is inside
 the folder Delete moves (from either pane, detached or not) is named on the
 same card — *node is still running in this folder, and would keep writing
 into it in the Trash. Delete ends it only if you say so.* — and End them
-and delete ends it too (judge 15, X5). Programs MindFlock didn't start
+and delete ends it too (judge 15, X5). The session's own agent is never
+named there: the agent CLI the pane started ends with the hangup, even
+while it serves a port (Claude Code, whose process is named by its version,
+*2.1.358*). Programs MindFlock didn't start
 (your own terminal, a dev server started outside MindFlock) are found by
 one look at every process of yours whose working folder is inside it (one
 `lsof` or `/proc` pass, at most a second, one pass for a bulk Delete too).
