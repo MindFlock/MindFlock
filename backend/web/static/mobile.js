@@ -5101,8 +5101,10 @@
   // Woken while Shell shows the asleep line: Shell never waits in
   // awaitingReady (its socket attaches while the agent sleeps), so the poll
   // lets the line go here.
+  // Never throws: it runs in the poll, ahead of the reads it arms.
   function shellAsleepLineSync() {
-    if (statusEl.textContent.indexOf(ASLEEP_SHELL_LINE) === 0 && !asleepLineFor(current)) setStatus("");
+    var t = String((statusEl && statusEl.textContent) || "");
+    if (t.indexOf(ASLEEP_SHELL_LINE) === 0 && !asleepLineFor(current)) setStatus("");
   }
   function attachWhenReady() {
     if (!awaitingReady) return;

@@ -136,7 +136,7 @@ const stubs = `
   function askNotifyAllowed() { return page.notify; }
   function withoutEnding(l) { return l; }
   function noop() {}
-  var voiceDialogRows = noop, renderPicker = noop, claimPending = noop, attachWhenReady = noop,
+  var voiceDialogRows = noop, renderPicker = noop, claimPending = noop, attachWhenReady = noop, shellAsleepLineSync = noop,
       updateDot = noop, restartOnPoll = noop, updateActions = noop, updatePlanCard = noop,
       updateFlightCard = noop, updateVerifyCard = noop, updateSetupCard = noop, voiceOnPoll = noop,
       askOnPoll = noop, computersOnPoll = noop, smartKeysSync = noop, renderApprovals = noop, pollFailed = noop, pollAnswered = noop;
