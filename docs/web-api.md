@@ -67,7 +67,7 @@ Each item:
   "failed_step": "…",         // when stage == "interrupt" (pre-commit ✗)
   "stage_reset": false,       // ↺ "back to idle" pin — show the ladder from the start
   "pr_merged": false,         // stage is "pushed" only because the branch's PR was squash-merged: nothing is ready for a PR
-  "activity": "working|clarify|idle|offline",
+  "activity": "working|clarify|limit|idle|offline|starting",
   "activity_since": 1756200000.0,  // epoch the reported activity last changed; 0 = no live reading
   "urgency": 0,               // its place in the sidebar's fleet order, 0 most urgent (below)
   "since": 1756200000.0,      // when it entered its state (epoch), or null
@@ -201,6 +201,13 @@ process memory (never persisted, and pruned when its session goes) and releases
 itself against the **worktree** — a dirty tree or a moved HEAD drops it on the
 next stage read — never against the stage label, since filing a PR flips
 `pushed` → `pr` a beat after it is set.
+`activity` reads `starting` while it has never been read: a session made a
+moment ago, or every session on a cold start, until the 4 s tick has probed
+it (its `activity_since` is 0 then). It is never called `idle` before its
+agent was read, since every client takes `idle` as free for work: the
+words read it as a session still starting (`waiting`), and the router and
+the move check count it as busy.
+
 `activity` is layered. **Screen evidence comes first**: for a CLI with a
 dialog parser (Claude Code, Codex) every probe captures the visible pane once,
 and a dialog the provider parses there reads `clarify` whatever the hooks last

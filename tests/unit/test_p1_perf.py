@@ -185,7 +185,9 @@ def test_get_instances_is_side_effect_free(polled_session):
         "diff_stat",
     ):
         assert k in row, k
-    assert row["activity"] == "idle" and row["stage"] == "agent"
+    # Not probed on the request path (the tick does that): its activity is
+    # unread, so "starting", never a placeholder "idle".
+    assert row["activity"] == "starting" and row["stage"] == "agent"
     # ...but none of the removed side effects fired on GET.
     assert calls["budget"] == []
     assert calls["emit"] == []
@@ -224,9 +226,51 @@ def test_get_instances_never_probes_on_stale_snapshot(polled_session, monkeypatc
     r = TestClient(server.app).get("/api/instances")
     row = next(d for d in r.json() if d["title"] == title)
     assert probed == []  # no expensive probe ran on the request path
-    # Placeholders the UI already renders (a paused session looks the same).
-    assert row["diff_stat"] is None and row["activity"] == "idle"
+    # Placeholders the UI already renders (a paused session looks the same);
+    # its activity was never read, so it is not called idle.
+    assert row["diff_stat"] is None and row["activity"] == "starting"
     assert row["stage"] == "agent" and row["tokens_cost"] == 0.0
+
+
+def test_a_just_made_session_is_never_idle_before_its_first_probe(
+    polled_session, monkeypatch
+):
+    """The lead, from the two-computer move walk: until the tick has probed a
+    session made a moment ago, GET /api/instances listed it as "idle", a
+    reading nothing took, and every client read that as free for work (a
+    move asked then met its first turn, mid-turn). Unread, it says
+    "starting": the row, the words a person and the CLI read (as a session
+    still starting: ``mindflock wait --for idle`` does not return), and the
+    router (shared words alone do not hand it new work). Once probed, the
+    real reading."""
+    from backend import words
+    from backend.web.core import prompt_router as pr
+
+    title, _ = polled_session
+    monkeypatch.setattr(server, "_SNAPSHOT_AT", 0.0)  # never published
+    monkeypatch.setattr(events_mod, "_SESSIONS_SNAPSHOT", [], raising=False)
+    row = next(
+        d
+        for d in TestClient(server.app).get("/api/instances").json()
+        if d["title"] == title
+    )
+    assert row["status"] != "loading"  # listed as started: loading says Starting anyway
+    assert row["activity"] == server.UNREAD_ACTIVITY == "starting"
+    # Read as a session still starting reads (a loading row): "waiting",
+    # never "idle" (the CLI's ``--for idle`` waits on, ``--for any`` too).
+    loading = dict(row, status="loading", activity="idle")
+    assert words.state_of(row) == words.state_of(loading) == "waiting"
+    assert pr.busy_words(row) == "still starting"
+    # Probed (the tick publishes): the real reading, carried from then on.
+    server._instances_tick()
+    monkeypatch.setattr(server, "_SNAPSHOT_AT", 0.0)  # the fallback path again
+    row = next(
+        d
+        for d in TestClient(server.app).get("/api/instances").json()
+        if d["title"] == title
+    )
+    assert row["activity"] == "idle" and words.state_of(row) == "idle"
+    assert pr.busy_words(row) == ""
 
 
 def test_get_instances_carries_probe_fields_from_last_snapshot(

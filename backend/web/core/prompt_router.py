@@ -728,6 +728,10 @@ def busy_words(row: dict) -> str:
         return "waiting on you"
     if act == "working":
         return "in the middle of a turn"
+    if act == "starting":
+        # Listed before its agent was read (a moment after it was made, on
+        # this computer or another): its first turn may be under way.
+        return "still starting"
     return ""
 
 
