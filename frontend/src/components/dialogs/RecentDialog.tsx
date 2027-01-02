@@ -42,26 +42,20 @@ import { projectPaths, rowInProject, type OftenProject } from "../../lib/oftenUs
 import { SortPicker, useSortPref, type SortOption } from "./SortPicker";
 import {
   dirNote,
-  dirtyChoices,
-  dirtyMessage,
   entryLabel,
   foldLine,
   foldWorkers,
-  nothingMessage,
-  pruneMessage,
-  prunedMessage,
   projectNote,
   rowSearchFields,
   rowSortValue,
-  staleDays,
   sumBytes,
   whenText,
   whenTitle,
-  type PruneResult,
   type RecentData,
   type RecentRow,
   branchStaysLine,
   closedRisks,
+  deletedBadge,
   refreshNote,
   endedBadge,
 } from "./recentRows";
@@ -139,15 +133,6 @@ export function notListedText(active: number, kept: number, keptSize = ""): stri
   return parts.length ? "not listed: " + parts.join(", ") : "";
 }
 
-/** The clean-up button: what it does, by age ("Put away folders unused for
- * a week"; it was "Delete folders unused for a week", but each folder moves
- * whole to Left over: workspaces._remove_worktree_path →
- * holding.put, nothing is deleted). */
-export function pruneLabel(days: number): string {
-  const n = Math.round(days);
-  return "Put away folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
-}
-
 /** The list's empty line while an Often used filter is on: "Nothing closed
  * in acme-api." (with the search, "Nothing in acme-api matches “x”."). */
 export function emptyInProject(name: string, query = ""): string {
@@ -155,7 +140,7 @@ export function emptyInProject(name: string, query = ""): string {
 }
 
 function deletable(e: RecentRow): boolean {
-  return e.exists && !e.tidied && !e.in_place && !!e.path && !e.active_session;
+  return e.exists && !e.tidied && !e.wiped && !e.in_place && !!e.path && !e.active_session;
 }
 
 export function RecentDialog() {
@@ -201,7 +186,6 @@ export function RecentDialog() {
       setError((err as Error).message);
       setData({
         rows: [],
-        stale_days: 7,
         hidden: {
           protected: 0,
           protected_names: [],
@@ -299,14 +283,6 @@ export function RecentDialog() {
   );
 
   const totalBytes = useMemo(() => sumBytes(all), [all]);
-  // Distinct directories, not rows: a worktree a session and its copy both
-  // closed is two rows and one deletion (the sweep keys on the path), so
-  // counting rows would advertise two and then remove one.
-  const staleCount = useMemo(
-    () => new Set(all.filter((e) => e.stale).map((e) => e.path)).size,
-    [all]
-  );
-
   if (!open) return null;
 
   const picked = sel.keys.map((id) => byId.get(id)).filter(Boolean) as RecentRow[];
@@ -314,14 +290,13 @@ export function RecentDialog() {
   const hidden = data?.hidden;
   const hiddenNote = notListedText(hidden?.active || 0, hidden?.protected || 0, hidden?.protected_bytes ? humanSize(hidden.protected_bytes) : "");
 
-  /** Delete one row's directory. A closed session goes through its own entry, so
-   * the row leaves the list in the same call — otherwise it would sit here
-   * offering a Reopen that can only fail. */
+  /** Put one row's folder away in Left over. A closed session's goes through
+   * the person's Put away (core.kept_work.put_away): its row STAYS, and
+   * Reopen brings the folder back (the cleanup story: Put away is never a
+   * delete). A folder no closed session names goes through the disk door. */
   const removeOne = (e: RecentRow) =>
     e.source === "closed"
-      ? api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, {
-          json: { wipe: true },
-        })
+      ? api(`/api/kept-work/${encodeURIComponent(e.id)}/put-away`, { json: {} })
       : api("/api/workspaces/delete", { json: { path: e.path } });
 
   /** Fan an action out over the selection, then reload once. */
@@ -354,7 +329,7 @@ export function RecentDialog() {
     const skipped = picked.length - targets.length;
     if (!targets.length) {
       setAsk({
-        text: "None of the selected rows has a directory this app may delete — an in-place session runs in your own repo, and the others are already gone or still in use by a running session.\n\nUse Forget to drop a closed session from this list.",
+        text: "None of the selected rows has a folder this app may put away — an in-place session runs in your own repo, a deleted session's folder is in Left over already, and the others are gone or still in use by a running session.\n\nUse Remove from the list to drop a closed session from this list.",
         okLabel: "Got it",
       });
       return;
@@ -369,7 +344,7 @@ export function RecentDialog() {
       previewList(targets.map(label)) +
       "\n" +
       (skipped
-        ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete ` +
+        ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no folder this app may put away ` +
           `(an in-place session runs in your own repo, and one may be gone already or still in use by a ` +
           `running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n`
         : "") +
@@ -377,12 +352,11 @@ export function RecentDialog() {
         ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n"
         : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") +
       (risks.length ? "\n" + branchStaysLine(targets, risks) : "") +
-      "\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.";
+      "\nEach folder moves whole to Left over. A closed session stays in this list: Reopen brings it all back. Move to Trash in Left over sends a folder to your Trash.";
     setAsk({
       text: msg,
-      okLabel: `Delete ${targets.length}`,
-      danger: true,
-      run: () => runBulk(targets, "Deleted", removeOne),
+      okLabel: `Put away ${targets.length}`,
+      run: () => runBulk(targets, "Put away", removeOne),
     });
   };
 
@@ -426,73 +400,10 @@ export function RecentDialog() {
     });
   };
 
-  /** Put away every worktree nothing has used for a week. Two round trips on
-   * purpose: the first resolves the candidate list on the SERVER (no path this
-   * page holds is ever what gets moved), and the confirmation shows exactly
-   * that list before the second call does anything. */
-  const pruneUnused = async () => {
-    setError("");
-    setBusy(true);
-    let pre: PruneResult;
-    try {
-      pre = await api<PruneResult>("/api/workspaces/prune-worktrees", {
-        json: { dry_run: true },
-      });
-    } catch (err) {
-      setBusy(false);
-      setError((err as Error).message);
-      return;
-    }
-    setBusy(false);
-    if (!pre.candidates?.length) {
-      setAsk({ text: nothingMessage(pre), okLabel: "Got it" });
-      return;
-    }
-    // Question one: the list. Question two, only when some of it holds
-    // uncommitted work: all of it, or just the clean ones (or neither).
-    setAsk({
-      text: pruneMessage(pre),
-      okLabel: `Put away ${pre.candidates.length}`,
-      danger: true,
-      run: () => {
-        if (!pre.dirty_count) return sweep(false);
-        const choice = dirtyChoices(pre);
-        setAsk({
-          text: dirtyMessage(pre),
-          okLabel: choice.all,
-          danger: true,
-          run: () => sweep(true),
-          alt: choice.clean ? { label: choice.clean, run: () => sweep(false) } : undefined,
-        });
-      },
-    });
-  };
-
-  const sweep = async (includeDirty: boolean) => {
-    setBusy(true);
-    let done: PruneResult;
-    try {
-      done = await api<PruneResult>("/api/workspaces/prune-worktrees", {
-        json: { dry_run: false, include_dirty: includeDirty },
-      });
-    } catch (err) {
-      setBusy(false);
-      setError((err as Error).message);
-      return;
-    }
-    setBusy(false);
-    toast(prunedMessage(done));
-    if (done.failed?.length) setError(`Could not put away: ${done.failed.join(", ")}`);
-    await load(!!done.failed?.length);
-    refreshInstances();
-    refreshRecentlyClosed();
-  };
-
   // One row of the list (a fold opens into these too).
   const renderRow = (e: RecentRow) => {
     const gone = !e.exists;
     const a = aliasOf(e);
-    const days = e.stale ? staleDays(e) : null;
     return (
       <div
         className={"recent-row" + (sel.has(e.id) ? " picked" : "")}
@@ -558,7 +469,13 @@ export function RecentDialog() {
             )}
             {e.in_place && <span className="ws-badge kind">in-place</span>}
             {e.provisioned && <span className="ws-badge kind">provisioned</span>}
-            {gone && <span className="ws-badge gone">copy of the repo gone</span>}
+            {e.wiped ? (
+              <span className="ws-badge kind" title="Deleted: its row stays here, and Reopen brings it all back, agent included">
+                {deletedBadge(e)}
+              </span>
+            ) : (
+              gone && <span className="ws-badge gone">copy of the repo gone</span>
+            )}
             {e.tidied && (
               <span
                 className="ws-badge kind"
@@ -582,17 +499,6 @@ export function RecentDialog() {
                 title="A running session is still working in this directory"
               >
                 in use: {e.active_session}
-              </span>
-            )}
-            {/* The rows the sweep would take, marked — so the button in
-                the header is checkable against the list instead of being
-                a number you have to trust. */}
-            {e.stale && (
-              <span
-                className="ws-badge stale"
-                title={"No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it"}
-              >
-                unused {days}d
               </span>
             )}
             <span className="recent-when muted" title={whenTitle(e)}>
@@ -668,14 +574,13 @@ export function RecentDialog() {
                     (e.size_bytes != null ? ` (${humanSize(e.size_bytes)})` : "") +
                     "?\n" +
                     branchStaysLine([e], risks) +
-                    "It moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.",
-                  okLabel: "Delete",
-                  danger: true,
+                    "It moves whole to Left over; this row stays, and Reopen brings it all back. Move to Trash in Left over sends it to your Trash.",
+                  okLabel: "Put away",
                   run: async () => {
                     try {
                       await removeOne(e);
                     } catch (err) {
-                      errorPop("Delete failed", (err as Error).message);
+                      errorPop("Put away failed", (err as Error).message);
                       return;
                     }
                     load();
@@ -721,7 +626,7 @@ export function RecentDialog() {
       id="recent-dialog"
       panelId="recent-panel"
       title="Recently closed"
-      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over."
+      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or put its folder away: it waits in Left over."
       onCancel={closeDialog}
     >
       <div className="dlg-filter-row">
@@ -846,21 +751,6 @@ export function RecentDialog() {
           {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
           {hiddenNote ? ` · ${hiddenNote}` : ""}
         </span>
-        <button
-          className="btn btn-ghost btn-sm"
-          type="button"
-          id="recent-prune"
-          data-caps="git"
-          title={
-            "Move every copy of a repo no session is using and nothing has touched in " +
-            `${Math.round(data?.stale_days ?? 7)} days to Left over. Repositories and clones are never touched.`
-          }
-          disabled={busy}
-          onClick={pruneUnused}
-        >
-          {pruneLabel(data?.stale_days ?? 7)}
-          {staleCount ? ` (${staleCount})` : ""}
-        </button>
         <span id="recent-note" className="muted" role="status" aria-live="polite">
           {note}
         </span>

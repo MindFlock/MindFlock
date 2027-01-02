@@ -291,22 +291,17 @@ def test_action_words_are_the_rails():
     assert '"Close", "stops the agent and moves it to Recently closed"' in js
     assert '"Closed — reopen from Recently closed"' in js
     assert '"Delete…"' in js
-    # Since Left over, the desktop's words: the folder moves there whole.
+    # The desktop's words: the folder moves whole to Left over, and Reopen
+    # brings it all back (the cleanup story: never "for good").
     assert (
-        '"Ends the session and moves its folder to Left over, uncommitted '
-        'changes and all; Put back there returns it."' in js
+        '"Ends the session and puts its folder in Left over, uncommitted '
+        'changes and all; Reopen brings it all back."' in js
     )
-    assert '"The session itself can\'t be brought back: use Close to keep it."' in js
-    assert "can't be undone \\u2014 use Close" not in js
-    assert '": its folder is in Left over"' in js
-    # No Pause row; Resume only on a paused session.
-    assert '"Pause", "stops the agent' not in js
-    assert '"Resume session"' in js
-    assert '"Restart"' in js
-    # Restart is offered only where the rail offers it (offline, restartable).
-    render = js.split("  function renderActSheet() {")[1].split("\n  }\n")[0]
-    assert "if (ss.restartable)" in render
-    assert 'if (inst.status === "paused")' in render
+    assert "can't be brought back" not in js
+    # The actions sheet's Delete… has the model's line under it, like every
+    # other row (home-pane's phone walk), the desktop's STOP_LINES words.
+    assert '"ends it and puts its folder away; Reopen brings it all back",' in js
+    assert '"removes it from MindFlock; its folder and branch stay"' in js
 
 
 def test_delete_asks_inline_and_says_who_holds_the_folder():

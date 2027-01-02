@@ -113,13 +113,13 @@ export type MenuGroupId = "work" | "ship" | "session" | "danger";
  * (POST /pause; nothing wakes it, a message waits), Sleep frees its memory
  * and wakes with its conversation on your next message (core/sleep.py;
  * opening it to read does not wake it), Close moves it to Recently closed with its
- * folder (Undo, Reopen), Delete ends the session for good and moves its
- * folder to Left over (Put back there returns it). */
+ * folder (Undo, Reopen), Delete ends it and puts its folder in Left over
+ * (Reopen brings it all back: the cleanup story, never "for good"). */
 export const STOP_LINES = {
   pause: "Stops the agent until you press Resume. Messages wait for it",
   sleep: "Stops the agent to free memory. Wakes on your next message",
   close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
-  delete: "Ends it for good. Its folder and unsaved work go to Left over",
+  delete: "Ends it and puts its folder away; Reopen brings it all back",
   deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
   workers: "Helper sessions this one starts, each on its own branch",
   couldntDo: "Puts it on a list of work to try again later",

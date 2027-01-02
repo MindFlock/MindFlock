@@ -1,5 +1,6 @@
 /** The pure half of the Recently-closed page: row identity, the sort/search
- * keys, and the exact words the unused-worktree sweep asks permission with.
+ * keys and the words a row says (its old unused-worktree sweep went: one age
+ * rule, Settings › Disk cleanup's, judges what can go — the cleanup story).
  *
  * Extracted rather than left inline because vitest here runs in a node
  * environment with no DOM — no component is ever rendered — so this module is
@@ -7,8 +8,7 @@
  * a test. See __tests__/recentRows.test.ts. */
 
 import { api } from "../../api/client";
-import { humanSize, pathBasename, relTime } from "../../lib/format";
-import { previewList } from "../../lib/rowSelection";
+import { pathBasename, relTime } from "../../lib/format";
 
 /** One row of the merged page. `source` says which of the two things it is:
  * a closed session (reopenable, has a `closed_at`) or a directory on disk that
@@ -42,8 +42,11 @@ export interface RecentRow {
   last_used?: number | null;
   size_bytes?: number | null;
   active_session?: string | null;
-  /** True when the sweep would take this row right now. */
-  stale?: boolean;
+  /** A deleted session's row (its folder went to Left over; Reopen brings
+   * it all back from there). */
+  wiped?: boolean;
+  /** A deleted session's folder waits in Left over (it counts as there). */
+  held?: boolean;
   /** Its folder was tidied away after it finished (backend
    * core/finished_tidy): everything is in git and Reopen puts it back. */
   tidied?: boolean;
@@ -101,7 +104,6 @@ export function foldLine(parent: string, n: number): string {
 
 export interface RecentData {
   rows: RecentRow[];
-  stale_days: number;
   hidden: {
     protected: number;
     protected_names: string[];
@@ -110,42 +112,6 @@ export interface RecentData {
     active_titles: string[];
   };
   roots: string[];
-}
-
-export interface PruneCandidate {
-  name: string;
-  path: string;
-  branch?: string;
-  size_bytes?: number | null;
-  last_used?: number | null;
-  dirty?: boolean;
-  titles?: string[];
-}
-
-export interface PruneResult {
-  ok: boolean;
-  dry_run: boolean;
-  days: number;
-  candidates: PruneCandidate[];
-  candidate_count: number;
-  total_bytes: number;
-  dirty_count: number;
-  kept: {
-    active: string[];
-    recent: number;
-    not_worktree: number;
-    /** Linked worktrees that live outside MindFlock's own worktrees dir — one
-     * the user cut inside their own repo, say. Never the sweep's to take. */
-    outside_root?: number;
-    protected: number;
-  };
-  removed?: string[];
-  removed_count?: number;
-  failed?: string[];
-  forgot?: number;
-  kept_dirty?: string[];
-  freed_bytes?: number;
-  empty_dirs_removed?: number;
 }
 
 /** What the row's headline says — also what a sort by name has to agree with.
@@ -193,8 +159,7 @@ export function rowSearchFields(e: RecentRow, alias = ""): Array<string | null |
     e.kind,
     e.in_place ? "in-place" : "",
     e.provisioned ? "provisioned" : "",
-    e.exists ? "" : "copy of the repo gone",
-    e.stale ? "unused" : "",
+    e.wiped ? deletedBadge(e) : e.exists ? "" : "copy of the repo gone",
     e.source === "disk" ? "on disk" : "closed",
   ];
 }
@@ -238,12 +203,6 @@ export function sumBytes(rows: RecentRow[]): number {
   return total;
 }
 
-/** Whole days since anything touched this row, or null when nothing is known. */
-export function staleDays(e: RecentRow, nowMs = Date.now()): number | null {
-  if (!e.last_used) return null;
-  return Math.floor(Math.max(0, nowMs / 1000 - e.last_used) / 86400);
-}
-
 function closedMs(e: RecentRow): number | null {
   if (!e.closed_at) return null;
   const t = new Date(e.closed_at).getTime();
@@ -270,114 +229,6 @@ export function whenTitle(e: RecentRow): string {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-const plural = (n: number, one: string, many = one + "s") => (n === 1 ? one : many);
-
-/** "copy of a repo" / "copies of repos": what git calls a worktree, in the
- * words a person reads (judge 6 newcomer: "worktree" was jargon met in
- * Recently closed). */
-const copies = (n: number) => plural(n, "copy of a repo", "copies of repos");
-
-/** Why a sweep found nothing — a bare "nothing to remove" is indistinguishable
- * from a broken button when there are forty directories on screen. */
-export function nothingMessage(r: PruneResult): string {
-  const k = r.kept || { active: [], recent: 0, not_worktree: 0, protected: 0 };
-  const outside = k.outside_root || 0;
-  const days = Math.round(r.days);
-  const parts: string[] = [];
-  if (k.active.length)
-    parts.push(
-      `${k.active.length} in use by a running session (${k.active.join(", ")})`
-    );
-  if (k.recent) parts.push(`${k.recent} used within the last ${days} days`);
-  if (k.not_worktree)
-    parts.push(
-      `${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a copy git made — ` +
-        `a repository or a clone, which this never removes`
-    );
-  if (outside)
-    parts.push(
-      `${outside} outside MindFlock's own folder of copies (one you made yourself — ` +
-        `never taken from here)`
-    );
-  if (k.protected) parts.push(`${k.protected} protected base ${plural(k.protected, "clone")}`);
-  return (
-    `No unused copies of repos to put away.\n\n` +
-    (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`)
-  );
-}
-
-/** The first confirmation: what goes, what can never go, and what it costs. */
-export function pruneMessage(r: PruneResult): string {
-  const n = r.candidates.length;
-  const days = Math.round(r.days);
-  const size = r.total_bytes ? ` (${humanSize(r.total_bytes)})` : "";
-  const dirty = r.dirty_count || 0;
-  return (
-    `Put away ${n} unused ${copies(n)}${size}?\n\n` +
-    previewList(r.candidates.map((c) => c.name)) +
-    `\n\nOnly copies git made from a repo are ever taken — never a repository, a ` +
-    `clone, or a folder git did not make. Left alone: anything a session is ` +
-    `using, and anything touched in the last ${days} days.\n\n` +
-    `Each branch and its commits stay in the repository the copy came ` +
-    `from, so it is the checkout that goes, not the work. Files git ignores ` +
-    `(build output, a local database, the .env copied in at setup) move with it.` +
-    (dirty
-      ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} ` +
-        `uncommitted changes, which move with the folder — asked about separately.`
-      : "") +
-    `\n\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.`
-  );
-}
-
-/** The second confirmation, when some candidates hold uncommitted work. Its
- * answers (see `dirtyChoices`) are "all of them" or "only the clean ones" — so
- * "remove all unused worktrees" can be answered honestly instead of silently
- * doing the destructive half of it. */
-export function dirtyMessage(r: PruneResult): string {
-  const dirty = r.candidates.filter((c) => c.dirty);
-  const clean = r.candidates.length - dirty.length;
-  if (!clean) {
-    return (
-      `All ${dirty.length} unused ${copies(dirty.length)} ` +
-      `${plural(dirty.length, "has", "have")} uncommitted changes. Put ` +
-      `${plural(dirty.length, "it", "them")} away anyway?\n\n` +
-      previewList(dirty.map((c) => c.name)) +
-      `\n\nCommitted work stays on the branch; these changes move with the folder. ` +
-      `Each folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.`
-    );
-  }
-  return (
-    `Include the ${dirty.length} ${copies(dirty.length)} with ` +
-    `uncommitted changes?\n\n` +
-    previewList(dirty.map((c) => c.name)) +
-    `\n\nPut away all ${r.candidates.length} — or only the ${clean} that ` +
-    `${plural(clean, "is", "are")} clean.`
-  );
-}
-
-/** The button labels that answer `dirtyMessage`. `clean` is null when every
- * candidate is dirty: then the only answers are "put away anyway" and "cancel". */
-export function dirtyChoices(r: PruneResult): { all: string; clean: string | null } {
-  const dirty = r.candidates.filter((c) => c.dirty).length;
-  const clean = r.candidates.length - dirty;
-  if (!clean) return { all: "Put away anyway", clean: null };
-  return { all: `Put away all ${r.candidates.length}`, clean: `Only the ${clean} clean` };
-}
-
-/** What actually happened, for the toast. */
-export function prunedMessage(r: PruneResult): string {
-  const n = r.removed_count || 0;
-  const bits = [
-    n ? `Put away ${n} ${copies(n)} in Left over` : "Nothing put away",
-    r.freed_bytes ? humanSize(r.freed_bytes) + " still on this disk until Move to Trash there" : "",
-    r.kept_dirty && r.kept_dirty.length
-      ? `kept ${r.kept_dirty.length} with uncommitted work`
-      : "",
-    r.failed && r.failed.length ? `${r.failed.length} failed` : "",
-  ];
-  return bits.filter(Boolean).join(" · ");
 }
 
 /** What Refresh found, for the line beside it: "Up to date" when the same
@@ -437,4 +288,13 @@ export function branchStaysLine(rows: readonly RecentRow[], risks: readonly Clos
 export function endedBadge(ended: string[]): string {
   const names = [...new Set(ended.map((x) => x.replace(/ \(pid \d+\)$/, "")))];
   return "ended " + names.slice(0, 2).join(", ") + (names.length > 2 ? " +" + (names.length - 2) : "");
+}
+
+/** A deleted session's badge in Recently closed: where its folder is (the
+ * cleanup story: a deleted row stays, and Reopen brings it all back from
+ * Left over). "" for any other row. */
+export function deletedBadge(e: Pick<RecentRow, "wiped" | "held" | "exists">): string {
+  if (!e.wiped) return "";
+  if (e.held) return "deleted · its folder is in Left over";
+  return e.exists ? "deleted · its folder is back" : "deleted · its folder is gone";
 }

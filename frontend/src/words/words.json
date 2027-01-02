@@ -51,7 +51,7 @@
     { "id": "skip", "word": "Skip this stop", "key": null, "consequence": "Moves on; the stop is marked skipped, not done", "cli": "mindflock route NAME --skip", "note": null },
     { "id": "restart", "word": "Restart it", "key": null, "consequence": "Starts the agent again in the same session, with its history", "cli": "mindflock restart NAME", "note": null },
     { "id": "close", "word": "Close", "key": "Ctrl+W", "consequence": "Closes the session. Its branch stays; Recently closed brings it back", "cli": "mindflock close NAME... [--yes]", "note": null },
-    { "id": "delete", "word": "Delete…", "key": null, "consequence": "Removes the session and its copy of the project. The branch stays unless you tick it", "cli": "mindflock delete NAME... [--yes]", "note": null },
+    { "id": "delete", "word": "Delete…", "key": null, "consequence": "Ends it and puts its folder away; Reopen brings it all back", "cli": "mindflock delete NAME... [--yes]", "note": null },
     { "id": "carry", "word": "{word}: commit, push, open PR", "key": "click", "consequence": null, "cli": "mindflock answer NAME yes --far review|commit|push|pr|merge", "note": "the review Yes; its consequence is the project's rule, as a sentence; the CLI asks to confirm when it sends work out, unless --yes" },
     { "id": "undo", "word": "Undo", "key": "Z", "consequence": "Takes back your last answer, while that is still possible", "cli": "mindflock answer --undo", "note": null },
     { "id": "select", "word": "Select ▾", "key": "Ctrl+click", "consequence": null, "cli": "--state asks|working|idle|asleep|review", "note": "names or --state on any verb that takes NAME..." }

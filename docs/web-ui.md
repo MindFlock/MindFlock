@@ -3665,7 +3665,7 @@ differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** (under
 **Sleep** *Stops the agent to free memory. Wakes on your next message* ·
 **Close** *Stops it
 and leaves the sidebar. Reopen it from Recently closed* · **Delete…**
-*Ends it for good. Its folder and unsaved work go to Left over* (a session
+*Ends it and puts its folder away; Reopen brings it all back* (a session
 working in place: *Removes it from MindFlock. Its folder and branch stay*).
 **Workers…** says *Helper sessions this one starts, each on its own branch*
 and **Couldn’t do this…** *Puts it on a list of work to try again later*.
@@ -3779,23 +3779,27 @@ box, a terminal, any field) never opens its tab over your typing: a new tab
 takes the keyboard, and the letters typed next went to it. The toast says
 *… — click to open* instead (`offerUrl`).
 After a ✕ the next row slides up under the pointer, so the row's ✕ ignores a
-second click within 400 ms. **Delete…** ends the session for good and moves its
-worktree whole to [Left over](#tidy-up-left-over-sessions) (Put back there returns it; its
-branch goes too, unless it has commits that are nowhere else; its commits stay
-in the repository either way); the
-first click turns the item into an inline strip — *Ends the session and moves
-its folder to Left over, uncommitted changes and all; Put back there returns
-it. Its branch “<branch>” goes too; its commits stay in the repository, and
-Put back brings the branch back. The session itself can't be brought back:
-use Close to keep it.* Left over's row says the same from its side: *Its
+second click within 400 ms. **Delete…** is Close and Put away in one: it ends
+the session and moves its worktree whole to [Left over](#tidy-up-left-over-sessions)
+(its branch goes too, unless it has commits that are nowhere else; its commits
+stay in the repository either way), and its row stays in Recently closed, where
+Reopen brings it all back (the session, its folder and its agent); the
+first click turns the item into an inline strip — *Ends the session and puts
+its folder in Left over, uncommitted changes and all; Reopen brings it all
+back. Its branch “<branch>” goes too; its commits stay in the repository, and
+Reopen brings the branch back.* Left over's row says the same from its side: *Its
 commits stay in the <repo> repository; Put back puts it on its branch <branch>
 again* (or that the branch is gone and Put back makes it again at the same
 commit, or that it moved on, or is checked out in another folder, so
 Put back leaves it on its commit, and then its result line names a branch to
 make: *git switch -c <branch>-2*). After a deleted session's folder comes
-back, the result line adds *Its session stays deleted.* and one button,
-**Start a session here** (`#tidy-start-here`): a new session in that folder
-on its branch, working in place (the existing start, `in_place: true`). The toast after it says where the folder went —
+back, the result line offers one button: **Reopen** (`#tidy-reopen`) when its
+row is still in Recently closed (Put back returns it as `reopen`), which brings
+the session and its agent back too; else it adds *Its session is no longer in
+Recently closed.* and **Start a session here** (`#tidy-start-here`): a new
+session in that folder on its branch, working in place (the existing start,
+`in_place: true`). The phone's Left over does the same (`#lo-reopen`,
+`#lo-start-here`). The toast after it says where the folder went —
 *Deleted <name>: its folder is in Left over* (and a branch that stays, when
 one does; a branch that went: *its branch went too, and Put back brings it
 back*) — and its **Open Left over** button opens that tab (a session of
@@ -7416,9 +7420,9 @@ why.
 - **Folders** (`#tidy-folders`). Closed sessions' folders that can lose
   nothing (`ReadyRow`; the list's `ready`): the name, its size, one line of
   why ("Nothing to lose: every commit is on its branch u/w1 and nothing is
-  uncommitted. Reopen brings the folder back.") and **Remove** (the folder
+  uncommitted. Reopen brings the folder back.") and **Put away** (the folder
   moves to Put away, below); above them
-  **Remove all that are safe · 4.20 GB** (their size, never "frees": they
+  **Put away all that are safe · 4.20 GB** (their size, never "frees": they
   move to Put away on the same disk; `POST /api/leftovers/remove`,
   owner-only). While the first judgement is made: *Measuring closed
   sessions' folders…*. Then the folders kept for **work nobody saved**
@@ -8497,24 +8501,24 @@ query Verify uses, and refreshes when a session is deleted) or from the
 palette's **Recently closed…**; `Ctrl+Shift+T` / `Ctrl+Z` reopen the last one
 without it. **Reopen** here says *Reopened <name>*, as `Ctrl+Shift+T` does. Rows come from `GET /api/recent`.
 The page leads with the filter and the list, each row's **Reopen** first; the
-count and sizes, the sweep and **Refresh** sit in a quiet bar under the list,
-and no button is red until you press it: only the question it asks has a red
-**Delete**. Forget, Delete, the sweep and its
-follow-up confirm in a bar beside those buttons, and failures show in a
+count and sizes and **Refresh** sit in a quiet bar under the list, and no
+button is red until you press it. Remove from the list and Put away confirm in
+a bar beside those buttons, and failures show in a
 bottom-right card — never a browser `confirm()` or `alert()`, which the desktop
 app does not implement.
 
 Each row carries both identities — the saved name or else the session's name
 first, its branch under it (judge 5 daily 11: the cut-off branch led the row),
 then badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
-`provisioned`, `copy of the repo gone`, `in use: <session>`), when it was last used
+`provisioned`, `copy of the repo gone`, `in use: <session>`; a deleted session's
+row says where its folder is instead: *deleted · its folder is in Left over*,
+*… is back* or *… is gone*), when it was last used
 ("closed 3d ago" for a session, "used 5d ago" for a leftover directory), and its
 size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
 path or project folder (a worktree row shows the folder it was cut from, so
 typing a project's name finds everything closed in it), the sort picker
 orders by last used / name / size, and the checkboxes drive the same bulk bar the
-other list dialogs use (**Reopen** · **Remove from the list** · **Delete from
-disk**). **Reopen** brings back every ticked closed session whose folder is
+other list dialogs use (**Reopen** · **Remove from the list** · **Put away**). **Reopen** brings back every ticked closed session whose folder is
 there in one go (`reopenManyFromList`): the list goes and their rows show at
 the click, as one row's Reopen does, and one toast says how many came back
 and which could not, and why.
@@ -8554,40 +8558,20 @@ closed shared-folder session — `peer-<name>-<id>` — shows **Reopen from
 People** instead, which opens its card there, since the generic reopen is
 refused for it), **Continue in a new session…** (a closed session, not a shared-folder one:
 opens the [Past session](#searching-past-sessions-and-handing-off) dialog on
-the conversation it had when it closed), **Delete**
-(the directory — absent for an in-place session, whose folder is your own repo,
-and for a directory a running session shares) and **Forget** (drop the closed
-session from the list; the directory stays, and comes back as an on-disk row).
+the conversation it had when it closed), **Put away** (the folder moves whole
+to Left over through the person's door, `POST /api/kept-work/{id}/put-away`;
+the row **stays**, and Reopen brings it all back — absent for an in-place
+session, whose folder is your own repo, for a deleted session, whose folder is
+in Left over already, and for a directory a running session shares) and
+**Remove from the list** (drop the closed session from the list; the
+directory stays, and comes back as an on-disk row). A deleted session's row
+stays too (`wiped`; `held` while its folder waits in Left over): Reopen is its
+main action and brings the folder back from there.
 
-**Put away folders unused for a week** (it was "Delete unused worktrees", then
-"Delete folders unused for a week": untrue, nothing is deleted) is the page's
-one bulk action and its only git-gated control (`POST
-/api/workspaces/prune-worktrees`). It moves every worktree no session is using
-and nothing has touched for over a week whole to Left over
-(`holding.put`: Put back brings one back, Move to Trash there sends it to the
-Trash). What it may take is
-decided by the server, twice — once to build the list, again immediately before
-each move — and the rule is structural rather than a matter of naming: the
-directory's `.git` has to be a gitdir **file**, which is what `git worktree add`
-writes. A repository, a clone, a `_base_*` mirror, a `pr-*` review clone and any
-folder git did not make all have a `.git` directory (or none) and are excluded by
-that one test; nothing outside MindFlock's own worktrees root is looked at at
-all.
-
-It asks twice when it has to. The first confirmation ("Put away *N* unused
-copies of repos (*X*)?", **Put away *N***) names every directory it will
-move, states what can never be taken, and says what it costs: a
-worktree's branch and commits live in the repository it came from and survive, so
-only what was never committed moves with the directory. Anything holding
-uncommitted work — or a detached HEAD whose commit no ref contains — is reported
-separately and held back unless a second confirmation says to include it, so
-"put away all unused worktrees" never silently does the risky half of itself.
-The toast says "Put away *N* copies of repos in Left over · *X* still on this
-disk until Move to Trash there", never "freed".
-Rows the sweep would take are badged **unused Nd**, and the button carries the
-count, so the number is checkable against what is on screen. When it finds
-nothing it says why: how many are in use, how many were used this week, how many
-are repositories it will never touch.
+The page has no age sweep of its own (its old **Put away folders unused for a
+week** went, with `POST /api/workspaces/prune-worktrees`): one age rule,
+Settings › Disk cleanup's, judges what can be put away, and
+Left over's "can go" is the same judgement (`finished_tidy.may_put_away`).
 
 <a id="flights-flyways-and-the-sky"></a>
 
@@ -11362,9 +11346,8 @@ these used to be silent:
   a real agent in it.
 - **An open verify session whose workspace was cleared.** The record outlives the
   worktree, so "re-check one step" answered *workspace no longer exists* for ever;
-  the husk is closed and a fresh session takes its place. (Clearing worktrees is
-  [Recently closed](#recently-closed)'s **Put away folders unused for a week**, which is why
-  a checklist has to survive one.)
+  the husk is closed and a fresh session takes its place. (Settings › Disk
+  cleanup puts worktrees away, which is why a checklist has to survive one.)
 - **A run that never comes back.** The agent's window dying (a usage limit, a
   killed pane) is noticed within a couple of minutes instead of waiting out the
   two-hour deadline, and either way the plan is released **with the reason on
@@ -11818,8 +11801,13 @@ A few screens got quieter:
   bell entry, `system.cleanup_available`, the first time a lot can go to
   Left over, with **Review** opening this screen) or
   **Off** (the default: never chosen is Off); **Unused for *N* days** is `cleanup.after_days` (14). The palette
-  finds it under "disk space", "cleanup", "old worktrees", "reclaim". The
-  older **Recently closed → Put away folders unused for a week** sweep is unchanged.
+  finds it under "disk space", "cleanup", "old worktrees", "reclaim". Under
+  **Unused for**, one plain line says the closed rule: *A closed session's
+  folder waits a day instead (an agent's, 10 minutes); Reopen brings it back.*
+  This is the one age rule: Recently closed's old week sweep went, and Left
+  over's "can go" is the same judgement (`finished_tidy.may_put_away`), so the
+  two never disagree about a folder. A row's button is **Put away** (**Put
+  away anyway…** for a folder that can't be checked).
   **Agent leftovers** (`LedgerPanel`, `#cleanup-ledger`, above the list;
   the disk ledger, `core/disk_ledger.py`) shows what sessions' agents leave
   behind and what happens to it: a **Clean now** button
@@ -14237,8 +14225,9 @@ session left, with its name, size, when it was put away and why
 **Move to Trash** (asks first, in the desktop's words; programs MindFlock
 didn't start working in it are named, **Move anyway**) and **Put back**. Put
 back's line says where the folder is now (*~/…*) and, for a deleted session's
-folder, *Its session stays deleted.* with **Start a session here**: a new
-session in that folder on its branch, working in place. Every sentence is
+folder, **Reopen** when its row is still in Recently closed (`#lo-reopen`),
+else *Its session is no longer in Recently closed.* with **Start a session
+here**: a new session in that folder on its branch, working in place. Every sentence is
 the desktop's (`mobile-tidy-words.js`, generated from
 `frontend/src/components/tidy/tidyPhone.ts` with `node
 scripts/build-tidy-words.mjs` in `frontend/`; `tests/unit/test_mobile_leftovers.py`

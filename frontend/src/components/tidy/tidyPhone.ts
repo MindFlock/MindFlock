@@ -16,6 +16,7 @@ export {
   emptiedLine,
   putBackLine,
   othersText,
+  reopenHere,
   startHere,
   START_HERE,
   HELD_EMPTY,

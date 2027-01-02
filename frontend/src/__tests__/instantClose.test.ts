@@ -114,18 +114,18 @@ describe("Delete keeps a branch whose commits are nowhere else (judge 10 daily 5
     const { deleteConfirmText, deleteManyConfirmText } = await import("../lib/sessionActions");
     const { boxLabel, keptBranchText } = await import("../lib/deleteCheck");
     expect(deleteConfirmText({ branch: "me/a" }, check.sessions[0])).toBe(
-      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” has 2 commits that are not merged or pushed, so it stays unless you tick the box. The session itself can't be brought back: use Close to keep it."
+      "Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back. Its branch “me/a” has 2 commits that are not merged or pushed, so it stays unless you tick the box."
     );
     expect(boxLabel(check.sessions)).toBe("Also delete its branch (2 commits are nowhere else)");
     expect(keptBranchText(check.sessions, false)).toBe("its branch stays (2 commits are nowhere else)");
     expect(keptBranchText(check.sessions, true)).toBe("");
     // Not known yet: it never promises the branch goes.
     expect(deleteConfirmText({ branch: "me/a" }, "checking")).toBe(
-      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. The session itself can't be brought back: use Close to keep it."
+      "Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back. Its branch “me/a” goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way."
     );
     const two = [check.sessions[0], { title: "b", branch: "me/b", commits: 3 }];
     expect(deleteManyConfirmText([{}, {}], two)).toBe(
-      "Ends these sessions and moves their folders to Left over, uncommitted changes and all; Put back there returns them. 2 of their branches have 5 commits that are not merged or pushed, so they stay unless you tick the box. The sessions themselves can't be brought back: use Close to keep them."
+      "Ends these sessions and puts their folders in Left over, uncommitted changes and all; Reopen brings each back. 2 of their branches have 5 commits that are not merged or pushed, so they stay unless you tick the box."
     );
     expect(boxLabel(two, true)).toBe("Also delete those 2 branches (5 commits are nowhere else)");
     expect(boxLabel([{ title: "a", branch: "me/a", commits: 1 }])).toBe("Also delete its branch (1 commit is nowhere else)");

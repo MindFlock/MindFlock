@@ -373,12 +373,6 @@ def words(res: Dict[str, Any]) -> str:
         stayed = [str(x) for x in res.get("stayed") or []]
         if stayed:
             s += " Still only in %s: %s." % (old, "; ".join(stayed))
-        if res.get("ignored_only"):
-            s += (
-                " The tidy keeps that folder for them, but Put away folders unused "
-                "for a week, in Recently closed, does not look at files git "
-                "ignores and would move them with it to Left over."
-            )
         return s + _there_words(res, away) + earlier
     copy = str(res.get("copy") or "")
     s = "%s came back as a separate copy%s, not into its own project, because %s." % (
@@ -712,7 +706,7 @@ def _now_here(res: Dict[str, Any]) -> Dict[str, Any]:
     the person should know about it and its branch. Read-only: nothing in
     that folder is written (temporary indexes, no locks)."""
     old, new = str(res.get("own") or ""), str(res.get("folder") or "")
-    out: Dict[str, Any] = {"changed": False, "stayed": [], "ignored_only": False}
+    out: Dict[str, Any] = {"changed": False, "stayed": []}
     if res.get("tidied") or not old or not os.path.isdir(old):
         return out
     try:
@@ -743,9 +737,6 @@ def _now_here(res: Dict[str, Any]) -> Dict[str, Any]:
             stayed.append("files git ignores (%s)" % _names(files))
         elif not risk["complete"]:
             stayed.append("perhaps files git ignores (they could not all be read)")
-        # Only a folder MindFlock made is one that Put away folders unused for
-        # a week may take.
-        out["ignored_only"] = bool(stayed) and _made_here(old)
     except Exception:  # noqa: BLE001
         pass
     from backend.web.core import finished_tidy as _ft
@@ -1357,16 +1348,6 @@ def _stop(
         fb.left = _still_there(made)
     fb.earlier = earlier
     return fb if isinstance(err, Exception) else err
-
-
-def _made_here(folder: str) -> bool:
-    """Whether MindFlock made the worktree ``folder`` (its list of them)."""
-    try:
-        from backend.session.git import created as _created
-
-        return _created._norm(folder) in _created.load_records()
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def _pinned(repo: str, folder: str) -> bool:

@@ -69,9 +69,9 @@ describe("screens and panels declare what they need, and say how to get it", () 
     const fold = src("components/dialogs/newSession/WorkspaceFold.tsx");
     expect(fold).toContain('<div id={scope + "-works-in"} className="rt-row rt-row-top nf-works-in" data-caps="git">');
     expect(fold).toContain('scope="new"');
-    // The disk manager's git-only action: the unused-worktree sweep.
-    const prune = tagsWithId(src("components/dialogs/RecentDialog.tsx"), "recent-prune");
-    expect(prune.map((t) => attr(t, "data-caps"))).toEqual(["git"]);
+    // The disk manager's old git-only action, the unused-worktree sweep,
+    // went (the cleanup story: one age rule, Disk cleanup's).
+    expect(tagsWithId(src("components/dialogs/RecentDialog.tsx"), "recent-prune")).toEqual([]);
   });
 });
 

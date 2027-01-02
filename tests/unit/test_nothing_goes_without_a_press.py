@@ -248,7 +248,7 @@ BEHIND = {
     "backend/web/core/finished_tidy.py::_tidy_locked": (
         PRESS,
         _TIDY_DOORS,
-        "Remove, Remove all that are safe, Clear it, Put it away "
+        "Put away, Put away all that are safe, Clear it, Put it away "
         "(and the pass under auto)",
     ),
     "backend/web/core/finished_tidy.py::_write_back_missing": (
@@ -309,16 +309,13 @@ BEHIND = {
     "backend/web/core/work_pin.py::snapshot": (OWN, (), "its own scratch index"),
     "backend/web/core/workspaces.py::_prune_empty_worktree_dirs": (
         PRESS,
-        ("POST /api/workspaces/delete", "POST /api/workspaces/prune-worktrees"),
+        ("POST /api/workspaces/delete",),
         "empty folders above one a press just removed",
     ),
     "backend/web/core/workspaces.py::_remove_worktree_path": (
         PRESS,
-        (
-            "POST /api/workspaces/prune-worktrees",
-            "POST /api/recently-closed/{entry_id}/forget",
-        ),
-        "the person's prune or delete",
+        ("POST /api/recently-closed/{entry_id}/forget",),
+        "the person's delete",
     ),
     "backend/web/core/worktree_gc.py::_delete_branch": (
         PRESS,
@@ -339,7 +336,7 @@ BEHIND = {
     "backend/web/core/worktree_gc.py::collect": (
         PRESS,
         ("POST /api/cleanup/collect", "mindflock clean"),
-        "Remove all that are safe in Disk cleanup (and its pass under auto)",
+        "Clean now in Disk cleanup (and its pass under auto)",
     ),
     "backend/web/core/worktree_reclaim.py::reclaim_for_branch": (
         ASKED,

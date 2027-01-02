@@ -494,8 +494,9 @@ class TestItComesHome:
         # one button that would take it anyway.
         # (build/ is rebuilt output, as for the tidy: not named.)
         assert "Still only in %s: files git ignores (my.secret)." % w.wt in words
-        assert "Put away folders unused for a week" in words
-        assert "would move them with it to Left over" in words
+        # Recently closed's old week sweep went (the cleanup story), and Disk
+        # cleanup keeps a folder for files git ignores: no warning about it.
+        assert "unused for a week" not in words
 
     def test_changes_made_in_the_old_folder_since_it_left_are_said(self, w):
         w.dirty()
@@ -1406,9 +1407,11 @@ class TestJudge17:
         write(os.path.join(w.repo, "my.secret"), "only here\n")
         write(os.path.join(w.wt, "my.secret"), "only here too\n")
         mine = CH._now_here({"own": w.repo, "folder": w.wt})
-        assert mine["stayed"] and not mine["ignored_only"], mine
         made = CH._now_here({"own": w.wt, "folder": w.repo + "-none"})
-        assert made["stayed"] and made["ignored_only"], made
+        # Both say what stayed; neither carries the old week-sweep warning
+        # (it went with the sweep: the cleanup story).
+        assert mine["stayed"] and "ignored_only" not in mine, mine
+        assert made["stayed"] and "ignored_only" not in made, made
 
     def test_judge17_a_session_in_a_sub_folder_comes_back_beside_the_top(self, w):
         write(os.path.join(w.wt, "pkg", "a.py"), "x = 1\n")

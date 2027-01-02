@@ -1,6 +1,6 @@
 /** The Left over list on its own ("List, one click", 2026-12-30): closed
  * sessions' folders that can go, each with its size and why, the total you
- * would free, one Remove per row and "Remove all that are safe". */
+ * would free, one Put away per row and "Put away all that are safe". */
 
 import { describe, expect, it } from "vitest";
 import {
@@ -26,6 +26,7 @@ import {
   strayBody,
   forgetTitle,
   repoWords,
+  reopenHere,
   startHere,
   START_HERE,
   TIDY_INTRO,
@@ -46,8 +47,8 @@ describe("closed sessions' folders that can go", () => {
   it("says how many, the total, and the one button's total", () => {
     expect(readyHead(1, 0)).toBe("1 closed session's folder can go");
     expect(readyHead(3, 4.2 * GB)).toBe("3 closed sessions' folders can go, 4.20 GB in all");
-    expect(removeAllLabel(4.2 * GB)).toBe("Remove all that are safe · 4.20 GB");
-    expect(removeAllLabel(0)).toBe("Remove all that are safe");
+    expect(removeAllLabel(4.2 * GB)).toBe("Put away all that are safe · 4.20 GB");
+    expect(removeAllLabel(0)).toBe("Put away all that are safe");
   });
 
   it("says what a Remove did, and why one stayed", () => {
@@ -403,13 +404,28 @@ describe("judge pass F3-F7: Forget's words, one path, the next step, the branch 
   it("F4: after a deleted session's folder came back, one button starts a session there", () => {
     const one = { back: [{ id: "h", path: "/home/sam/.mindflock/worktrees/a/w_1", note: "On its branch a/w again.", title: "w", start: true }], kept: {} };
     expect(startHere(one)).toEqual({ path: "/home/sam/.mindflock/worktrees/a/w_1", title: "w" });
-    expect(putBackLine(one, () => "w")).toBe("w is back in ~/.mindflock/worktrees/a/w_1. On its branch a/w again. Its session stays deleted.");
+    expect(putBackLine(one, () => "w")).toBe("w is back in ~/.mindflock/worktrees/a/w_1. On its branch a/w again. Its session is no longer in Recently closed.");
     expect(startHere({ back: [{ ...one.back[0], start: false }], kept: {} })).toBeNull();
     expect(startHere({ back: [one.back[0], { ...one.back[0], id: "h2" }], kept: {} })).toBeNull();
     expect(START_HERE).toBe("Start a session here");
     // The existing start, working in that folder on the branch it has out.
     expect(VIEW).toContain("postInstance({ title: startAt.title, repo_path: startAt.path, in_place: true }, \"\")");
     expect(VIEW).toContain('id="tidy-start-here"');
+  });
+
+  it("the cleanup story: after Put back, Reopen when its Recently closed row is still there", () => {
+    const one = {
+      back: [{ id: "h", path: "/home/sam/.mindflock/worktrees/a/w_1", note: "", title: "w", start: true, reopen: { id: "c1", title: "w" } }],
+      kept: {},
+    };
+    expect(reopenHere(one)).toEqual({ id: "c1", title: "w" });
+    // Start a session here only when there is no row to Reopen.
+    expect(startHere(one)).toBeNull();
+    expect(putBackLine(one, () => "w")).toBe("w is back in ~/.mindflock/worktrees/a/w_1.");
+    expect(reopenHere({ back: [{ ...one.back[0], reopen: null }], kept: {} })).toBeNull();
+    expect(reopenHere({ back: [one.back[0], { ...one.back[0], id: "h2" }], kept: {} })).toBeNull();
+    expect(VIEW).toContain('id="tidy-reopen"');
+    expect(VIEW).toContain("await reopenFromList(reopenAt)");
   });
 
   it("F6: the Delete toast says a branch went and that Put back brings it back", () => {

@@ -84,7 +84,7 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
       "Deleted a — its folder and branch were kept · 1 worker session kept running"
     );
     expect(SA.deleteMenuTitle({ in_place: true })).toBe("Removes it from MindFlock; its folder and branch stay (asks first)");
-    expect(SA.deleteMenuTitle({})).toBe("Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)");
+    expect(SA.deleteMenuTitle({})).toBe("Puts its folder in Left over, uncommitted changes included, and Reopen brings it all back; a branch with unmerged commits stays unless you tick it (asks first)");
     // Another computer's session: its folder is in that computer's Left over.
     expect(SA.deletedToastText("b", false, null, "", "mac-mini")).toBe("Deleted b: its folder is in Left over on mac-mini");
     expect(code("lib/sessionMenu.ts")).toContain("title: deleteMenuTitle(inst),");

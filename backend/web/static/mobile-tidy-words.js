@@ -40,10 +40,21 @@ var MindFlockTidyWords = (function(exports) {
 	/** The result line's one button after a deleted session's folder came
 	* back: a new session in that folder, on its branch. */
 	const START_HERE = "Start a session here";
-	/** The folder Put back returned whose session was deleted (one folder
-	* only: several get no button), or null. */
+	/** The Recently closed row a Put back's one folder still has (one folder
+	* only: several get no button), or null. The cleanup story: after Put back,
+	* Reopen when the row exists, Start a session here only when it does not. */
+	function reopenHere(r) {
+		if (r.back.length !== 1) return null;
+		const ro = r.back[0].reopen;
+		return ro && ro.id ? {
+			id: ro.id,
+			title: ro.title
+		} : null;
+	}
+	/** The folder Put back returned whose session was deleted and is no longer
+	* in Recently closed (one folder only: several get no button), or null. */
 	function startHere(r) {
-		if (r.back.length !== 1 || !r.back[0].start || !r.back[0].path) return null;
+		if (r.back.length !== 1 || !r.back[0].start || !r.back[0].path || reopenHere(r)) return null;
 		return {
 			path: r.back[0].path,
 			title: r.back[0].title
@@ -88,7 +99,7 @@ var MindFlockTidyWords = (function(exports) {
 		if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].shown || r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
 		else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
 		for (const b of r.back) if (b.note) parts.push(b.note);
-		if (startHere(r)) parts.push("Its session stays deleted.");
+		if (startHere(r)) parts.push("Its session is no longer in Recently closed.");
 		const kept = Object.entries(r.kept);
 		if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
 		return parts.join(" ");
@@ -113,6 +124,7 @@ var MindFlockTidyWords = (function(exports) {
 	exports.othersText = othersText;
 	exports.putBackLine = putBackLine;
 	exports.relTime = relTime;
+	exports.reopenHere = reopenHere;
 	exports.seenOf = seenOf;
 	exports.startHere = startHere;
 	return exports;

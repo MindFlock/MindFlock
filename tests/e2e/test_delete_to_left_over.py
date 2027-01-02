@@ -51,17 +51,15 @@ def test_delete_moves_the_folder_to_left_over_and_put_back_returns_it(
     row.get_by_role("button", name="Session menu for " + TITLE).click()
     page.get_by_role("menuitem", name="Delete").first.click()
 
-    # The question: the folder moves, Put back returns it; only the session
-    # itself can't come back.
+    # The question: the folder moves to Left over, and Reopen brings it all
+    # back (the cleanup story: never "for good").
     ask = page.locator(".ui-confirm").last
     expect(ask).to_contain_text(
-        "Ends the session and moves its folder to Left over, uncommitted "
-        "changes and all; Put back there returns it.",
+        "Ends the session and puts its folder in Left over, uncommitted "
+        "changes and all; Reopen brings it all back.",
         timeout=10_000,
     )
-    expect(ask).to_contain_text(
-        "The session itself can't be brought back: use Close to keep it."
-    )
+    expect(ask).not_to_contain_text("can't be brought back")
     expect(ask).not_to_contain_text("This can't be undone")
     expect(ask).not_to_contain_text("Deletes the folder")
     ask.get_by_role("button", name="Delete session").click()

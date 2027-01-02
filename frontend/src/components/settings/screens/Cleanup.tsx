@@ -84,6 +84,9 @@ import { btnClass } from "../../ui/Button";
 import { OPEN_LEFT_OVER } from "../../../lib/sessionActions";
 import { useUi } from "../../../state/store";
 
+/** Disk cleanup's one line about a closed session's folder, under Unused for. */
+export const CLOSED_WAIT = "A closed session's folder waits a day instead (an agent's, 10 minutes); Reopen brings it back.";
+
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
   const [busy, setBusy] = useState("");
@@ -148,7 +151,7 @@ export function Cleanup({ active }: ScreenProps) {
       const r = await api<RemoveResult>("/api/cleanup/remove", { json: { id: it.id, confirm: confirmed } });
       toast(removedText(it, r), { duration: r.saved?.patch || r.saved?.bundle ? 15000 : undefined });
     } catch (err) {
-      toast(failSentence("Couldn't remove " + it.name, err));
+      toast(failSentence("Couldn't put " + it.name + " away", err));
     } finally {
       setBusy("");
       void load();
@@ -194,7 +197,7 @@ export function Cleanup({ active }: ScreenProps) {
       toast(removedText(it, r));
       setLooks(({ [it.id]: _gone, ...rest }) => rest);
     } catch (err) {
-      toast(failSentence("Couldn't remove " + it.name, err));
+      toast(failSentence("Couldn't put " + it.name + " away", err));
     } finally {
       setBusy("");
       void load();
@@ -272,14 +275,13 @@ export function CleanupView(p: {
             <>
               Clean up{" "}
               <InfoTip label="What counts as safe">
-                A worktree goes (moved whole to Left over, never deleted) only when no session, route or run uses it, nothing in it is
+                A worktree is put away (moved whole to Left over, never deleted) only when no session, route or run uses it, nothing in it is
                 uncommitted, every commit is in the base branch or on a remote (squash merges count), and
                 nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
-                when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
-                folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted
+                when it is merged. An agent's own worktree is put away only once its branch is merged. An agent's temp
+                folder, preview or clone is put away when no process uses it, no checkout inside it holds uncommitted
                 files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour).
-                Everything else stays, with the reason. The folder of a session you closed goes sooner: a day later
-                (10 minutes for an agent's), once its work is safe on a branch. Reopen puts it back.
+                Everything else stays, with the reason.
               </InfoTip>
             </>
           }
@@ -313,6 +315,12 @@ export function CleanupView(p: {
             onBlur={p.onSaveDays}
           />
         </Row>
+        {/* The one closed rule, in one plain line next to the age it
+            differs from (the cleanup story: one age, and a closed session's
+            folder sooner, said here rather than only in the tip). */}
+        <p className="set-hint" id="cleanup-closed-wait">
+          {CLOSED_WAIT}
+        </p>
       </Card>
 
       {rep?.ledger && (
@@ -387,7 +395,7 @@ export function CleanupView(p: {
                       onClick={() => p.onInspect?.(it)}
                     >
                       {p.busy === it.id
-                        ? "Removing…"
+                        ? "Putting away…"
                         : p.looks?.[it.id] === "loading"
                           ? "Looking…"
                           : p.looks?.[it.id]
@@ -417,7 +425,7 @@ export function CleanupView(p: {
                       disabled={!!p.busy}
                       onClick={() => p.onRemove(it, false)}
                     >
-                      {p.busy === it.id ? "Removing…" : "Remove"}
+                      {p.busy === it.id ? "Putting away…" : "Put away"}
                     </button>
                   )}
                 </div>
@@ -438,9 +446,9 @@ export function CleanupView(p: {
                 {p.asking?.id === it.id && (
                   <Confirm
                     id="cleanup-confirm"
-                    title={"Remove " + it.name + "?"}
+                    title={"Put " + it.name + " away?"}
                     body={confirmText(it, p.rep?.kept_dir) + (atRiskLine(it) ? " " + atRiskLine(it) : "")}
-                    verb="Remove anyway"
+                    verb="Put away anyway"
                     onConfirm={() => p.onRemove(it, true)}
                     onCancel={p.onCancel}
                     destructive
@@ -571,8 +579,8 @@ function LedgerTable(p: {
 
 /** A look inside a folder that can't be checked: the server's sentences,
  * the top-level entries, the files that look like work, how it compares
- * with its branch, and the way out — Remove when nothing could be lost,
- * else "Remove anyway…" and two in-page confirm steps. */
+ * with its branch, and the way out — Put away when nothing could be lost,
+ * else "Put away anyway…" and two in-page confirm steps. */
 function UncheckedLook(p: {
   it: CleanupItem;
   f: InspectFacts;
@@ -632,11 +640,11 @@ function UncheckedLook(p: {
         <span className="test-row">
           {f.safe ? (
             <button type="button" className="btn btn-secondary cleanup-remove" disabled={p.busy} onClick={() => p.onRemove(false)}>
-              Remove
+              Put away
             </button>
           ) : f.mounts.length ? null : (
             <button type="button" className="btn btn-secondary cleanup-remove-anyway" disabled={p.busy} onClick={() => p.onStep(1)}>
-              Remove anyway…
+              Put away anyway…
             </button>
           )}
         </span>

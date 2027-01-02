@@ -6,10 +6,10 @@ deletable workspaces (:func:`_workspace_roots`), finding worktree leaves and
 sizing them, classifying entries (base clone / refresher / pr / worktree / plain
 workspace), the K4 delete guard (:func:`_base_clone_references`), the guarded
 removal of a worktree directory into the holding folder
-(:func:`_remove_worktree_path` — only ever under a managed root), the merged page's row list (:func:`recent_rows`) and
-the unused-worktree sweep behind it (:func:`prune_stale_worktrees`, gated on
-:func:`_worktree_gitdir` so it can only ever remove worktrees git generated —
-never a repository, a clone, or a folder git did not make).
+(:func:`_remove_worktree_path` — only ever under a managed root) and the
+merged page's row list (:func:`recent_rows`). Its old unused-worktree sweep
+went (the cleanup story, T2-2): Settings › Disk cleanup's one age rule judges
+what can go.
 
 Split out of ``backend.web.server`` (which re-imports these names — the
 workspace routes and tests reference them through the server namespace).
@@ -22,8 +22,6 @@ import datetime as _datetime
 import os
 import stat
 import subprocess
-import threading
-import time
 
 from backend import compat, config, gitutil
 from backend.providers.claude import remove_trust_entry as _remove_trust_entry
@@ -261,16 +259,15 @@ def _worktree_in_use_by_other(path: str, exclude_title: str) -> bool:
 # whose only ever action is "protected" is noise on a page about reclaiming
 # work. It is still COUNTED, so the page can say what it is not showing.
 
-# How long a worktree has to sit unused before the sweep offers to take it:
-# "not opened, not in the side menu, for over a week".
-STALE_WORKTREE_DAYS = 7.0
 
-#: Serializes the sweep's destructive phase. Two clients — or a co-running
-#: MindFlock server — can both ask at once, and every individual delete is
-#: already re-verified and idempotent, but running two sweeps together would
-#: have each report the other's work as its own failures. The second waits, then
-#: finds nothing left to do.
-_SWEEP_LOCK = threading.Lock()
+def _held(folder: str) -> bool:
+    """Whether Left over holds ``folder`` (a deleted session's)."""
+    try:
+        from backend.web.core import holding
+
+        return bool(folder) and holding.find(folder) is not None
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _realpath(path: str) -> str:
@@ -397,56 +394,6 @@ def _last_used(path: str, gitdir: str = "") -> float | None:
         for name in ("index", "HEAD", os.path.join("logs", "HEAD")):
             stamps.append(_stat_mtime(os.path.join(gitdir, name)))
     return _newest(*stamps)
-
-
-def _worktree_local_work(path: str) -> bool:
-    """True when deleting ``path`` would destroy something unrecoverable.
-
-    Worth being exact about, because it is what the sweep's confirmation says
-    out loud: a worktree's COMMITS live in the base repository's object store,
-    reachable from the branch ref, and survive the directory being removed. So
-    this is only ever about what the base repo has never seen — uncommitted or
-    untracked changes, or a detached HEAD whose commit no ref contains. Any
-    doubt (a git call that fails or times out) answers True: the cost of a wrong
-    False is somebody's work.
-
-    What it deliberately does NOT see is git-IGNORED content, because every
-    worktree has some (``node_modules``, ``.venv``, build output) and treating
-    that as work would mean the sweep could never take anything. The two ignored
-    files that would actually matter are the ones worktree setup COPIES IN from
-    the repo (``.env``, ``.env.local`` — see core.worktree_setup), so they come
-    back with the next setup. The confirmation says out loud that ignored files
-    go with the directory rather than pretending this check covers them.
-    """
-    # --no-optional-locks: `git status` normally REWRITES the index while it
-    # refreshes stat data, and that index is one of the stamps _last_used reads —
-    # so without this, previewing the sweep would make every candidate look as
-    # though it had just been used, and the second click would find nothing.
-    rc, out = _wt_git(path, "--no-optional-locks", "status", "--porcelain=v1")
-    if rc != 0 or out.strip():
-        return True
-    # Deliberately NOT `git stash list`: refs/stash lives in the owning repo's
-    # common dir, shared by every worktree of that repo, so it is neither
-    # evidence about THIS directory nor something removing it can lose.
-    rc, _ = _wt_git(path, "symbolic-ref", "-q", "HEAD")
-    if rc == 0:
-        return False  # on a branch: the branch keeps every commit made here
-    # Detached HEAD — which MindFlock's own verify worktrees run in, so this
-    # cannot simply answer "at risk", or the most disposable worktrees on the
-    # machine would be the ones the sweep never takes. What matters is whether
-    # anything still points at the commit: if a branch, a remote branch or a tag
-    # contains it, removing the directory loses nothing.
-    rc, out = _wt_git(
-        path,
-        "for-each-ref",
-        "--count=1",
-        "--contains",
-        "HEAD",
-        "refs/heads",
-        "refs/remotes",
-        "refs/tags",
-    )
-    return rc != 0 or not out.strip()
 
 
 def _prune_empty_worktree_dirs() -> int:
@@ -583,7 +530,7 @@ def _row_repo(folder: str, gitdir: str, data: "dict | None" = None) -> str:
     return repo
 
 
-def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
+def recent_rows(sizes: bool = False) -> dict:
     """The merged Recently-closed page: closed sessions plus leftover disk.
 
     Rows are:
@@ -602,8 +549,8 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
     ``hidden`` so the page reports what it is not showing rather than quietly
     under-stating the disk.
 
-    ``stale`` marks the rows :func:`prune_stale_worktrees` would take, computed
-    from the same predicate, so the button's count and the sweep agree.
+    A deleted session's row (``wiped``) whose folder waits in Left over is
+    ``held``: Reopen brings it back from there, so it counts as there.
     """
     srv = _server()
     active = srv._active_worktree_titles()
@@ -628,6 +575,8 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
         # A finished session's folder tidied away (core.finished_tidy): Reopen
         # puts it back, so the row reopens like one whose folder is there.
         tidied = bool(_finished_tidy.tidied(e)) and not exists
+        # A deleted session's folder waits in Left over: Reopen brings it back.
+        held = bool(e.get("wiped")) and not exists and _held(folder)
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         rows.append(
             {
@@ -651,8 +600,9 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
                 "provisioned": bool(e.get("provisioned")),
                 # A closed peer-share session reopens from People, never here.
                 "peer_share": bool((e.get("data") or {}).get("peer_share")),
-                "exists": exists or (tidied and _finished_tidy.restorable(e)),
+                "exists": exists or (tidied and _finished_tidy.restorable(e)) or held,
                 "tidied": tidied,
+                "held": held,
                 # Who started it: a finished worker folds under its parent.
                 "parent": str(data.get("parent") or ""),
                 "spawned": bool(data.get("spawned")),
@@ -745,21 +695,6 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
         if key in newest:
             r["last_used"] = newest[key]
 
-    cutoff = time.time() - max(0.0, float(days)) * 86400.0
-    for r in rows:
-        lu = r.get("last_used")
-        # Every term the sweep uses, including its root scope — a badge that
-        # says "Remove unused worktrees would take it" about a worktree the
-        # sweep cannot reach (one the user made inside their own repo, say) is a
-        # lie about a destructive button.
-        r["stale"] = bool(
-            r.get("worktree")
-            and r.get("exists")
-            and not r.get("active_session")
-            and _in_sweep_scope(r.get("path") or "")
-            and lu is not None
-            and lu < cutoff
-        )
     if sizes:
         _fill_sizes([r for r in rows if r.get("exists")] + hidden_protected)
     # Newest first: the thing you just closed is the thing you are most likely
@@ -767,7 +702,6 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
     rows.sort(key=lambda r: r.get("last_used") or 0.0, reverse=True)
     return {
         "rows": rows,
-        "stale_days": float(days),
         "hidden": {
             # Counted and NAMED though they are not rows: these are exactly the
             # directories that fill a disk, and the page that used to explain
@@ -784,200 +718,3 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
         },
         "roots": srv._workspace_roots(),
     }
-
-
-def stale_worktree_targets(days: float = STALE_WORKTREE_DAYS) -> tuple:
-    """``(targets, kept)`` — the unused worktrees a sweep would remove, resolved
-    HERE from a fresh scan rather than from anything a client sends.
-
-    A target has to pass every one of these, in order:
-
-    1. it sits strictly under a managed workspace root, so no path outside
-       MindFlock's own directories is reachable even by traversal;
-    2. its ``.git`` is a gitdir FILE — a linked worktree git generated
-       (:func:`_worktree_gitdir`). A repository, a clone, a ``_base_*`` mirror
-       and any plain folder are all excluded by this one test, which is what the
-       feature's "never a repo, never a workspace git did not make" rests on;
-    3. no live session is working in it, and no second session shares it;
-    4. nothing has touched it for ``days`` (:func:`_last_used`).
-
-    ``kept`` counts what each rule turned away — a sweep that removes three of
-    forty should be able to say why, not just report a number.
-    """
-    srv = _server()
-    data = recent_rows(sizes=False, days=days)
-    # ONLY MindFlock's own worktrees dir — deliberately not `_workspace_roots()`,
-    # which also covers the provisioning workspace dir, and that one holds real
-    # clones (`_base_*` mirrors, `pr-*` review clones, clone-strategy
-    # workspaces) and on some machines sits inside the user's own repo. Two
-    # independent guards, either of which alone would be enough: this root, and
-    # the gitdir-file test below.
-    root = _worktrees_root()
-    targets: dict = {}
-    kept = {
-        # Seeded from what recent_rows already withheld: a workspace a live
-        # session owns is not a row at all, so iterating rows alone would report
-        # "kept 0" for the very thing the sweep most needs to say it skipped.
-        "active": list(data["hidden"]["active_worktree_titles"]),
-        "recent": 0,
-        "not_worktree": 0,
-        "outside_root": 0,
-        "protected": data["hidden"]["protected_in_root"],
-    }
-    seen, vetoed = set(), set()
-    for r in data["rows"]:
-        real = _realpath(r.get("path") or "")
-        if not real or not os.path.isdir(real):
-            continue
-        # Only ever a proper child of the worktrees root (realpath has already
-        # collapsed any `..`, so this cannot be walked around).
-        if not root or not srv._strictly_under(real, root):
-            if real not in seen:
-                seen.add(real)
-                kept["outside_root"] += 1
-            continue
-        first = real not in seen
-        seen.add(real)
-        if not _worktree_gitdir(real) or os.path.ismount(real):
-            # A repo, a clone or a plain folder: never ours to delete in bulk.
-            # A mount point is refused whatever it holds — realpath does not
-            # unwind a bind mount, so a repo mounted into the worktrees tree
-            # would otherwise look like a path inside it.
-            kept["not_worktree"] += 1 if first else 0
-            continue
-        if r.get("active_session") or srv._worktree_in_use_by_other(real, ""):
-            if first:
-                kept["active"].append(r.get("active_session") or "")
-            continue
-        if not r.get("stale"):
-            kept["recent"] += 1 if first else 0
-            # A veto, not just a skip: two rows can name one directory, and one
-            # of them saying "used recently" has to beat the other saying
-            # "stale" (recent_rows already harmonizes their age — this is the
-            # structural guarantee that nothing can drift past it).
-            vetoed.add(real)
-            continue
-        t = targets.setdefault(
-            real,
-            {
-                "name": r.get("name") or os.path.basename(real),
-                "path": real,
-                "branch": r.get("branch") or "",
-                "last_used": r.get("last_used"),
-                "size_bytes": None,
-                "dirty": False,
-                # Several closed entries can share one worktree (a copy and its
-                # origin), and removing the directory has to forget them all —
-                # otherwise the page keeps rows offering a Reopen that 410s.
-                "closed_ids": [],
-                "titles": [],
-                "repo_path": _worktree_repo_path(_worktree_gitdir(real)),
-            },
-        )
-        if r.get("source") == "closed" and r.get("id"):
-            t["closed_ids"].append(r["id"])
-            if r.get("title"):
-                t["titles"].append(r["title"])
-    for real in vetoed:
-        targets.pop(real, None)
-    kept["active"] = sorted({t for t in kept["active"] if t})
-    return sorted(targets.values(), key=lambda t: t["name"]), kept
-
-
-def _delete_targets(doomed: list, kept: dict) -> tuple:
-    """Remove the resolved targets, re-verifying every one as it goes.
-
-    Split out so the sweep's lock wraps exactly the deletes, and so the two
-    re-checks below are impossible to lose in a refactor of the reporting around
-    them.
-    """
-    srv = _server()
-    removed, failed, forgot = [], [], []
-    for t in doomed:
-        # Re-verified at the moment of deletion, not only at scan time: this is
-        # the single guard between a generated worktree and somebody's
-        # repository, and it costs one stat.
-        if not _worktree_gitdir(t["path"]) or os.path.ismount(t["path"]):
-            failed.append(t["name"])
-            continue
-        # And re-check ownership: the active map was read before this sweep
-        # started, and a session (or a co-running MindFlock server's session)
-        # can have claimed the directory since.
-        if srv._worktree_in_use_by_other(t["path"], ""):
-            kept["active"].append("(claimed mid-sweep)")
-            continue
-        if srv._remove_worktree_path(t["path"], t.get("repo_path") or ""):
-            removed.append(t["name"])
-            forgot.extend(t.get("closed_ids") or [])
-        else:
-            failed.append(t["name"])
-    return removed, failed, forgot
-
-
-def prune_stale_worktrees(
-    days: float = STALE_WORKTREE_DAYS,
-    dry_run: bool = True,
-    include_dirty: bool = False,
-) -> dict:
-    """Remove every unused worktree (or, with ``dry_run``, just describe them).
-
-    What a removal costs is worth being precise about, because the UI repeats it
-    in the confirmation: a worktree's branch and commits live in the BASE
-    repository and survive the directory going, so the only thing at risk is
-    what the base repo has never seen — uncommitted changes, a stash, a detached
-    HEAD (:func:`_worktree_local_work`). Those rows are reported as ``dirty`` and
-    are held back unless ``include_dirty``, so "remove all unused worktrees" can
-    be answered honestly in two clicks instead of silently doing the destructive
-    half of it.
-
-    Empty branch-slug directories left behind by the removals are collected too
-    (:func:`_prune_empty_worktree_dirs`) — they are what a year of nested
-    worktree paths leaves under the root.
-    """
-    srv = _server()
-    targets, kept = stale_worktree_targets(days)
-    if targets:
-        # A `du` and two git calls each — the slow part, so run it concurrently.
-        _fill_sizes(targets)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            flags = pool.map(_worktree_local_work, [t["path"] for t in targets])
-            for t, dirty in zip(targets, flags):
-                t["dirty"] = bool(dirty)
-    doomed = [t for t in targets if include_dirty or not t["dirty"]]
-    out = {
-        "ok": True,
-        "dry_run": bool(dry_run),
-        "days": float(days),
-        "include_dirty": bool(include_dirty),
-        "candidates": targets,
-        "candidate_count": len(targets),
-        "total_bytes": sum(t.get("size_bytes") or 0 for t in targets),
-        "dirty_count": sum(1 for t in targets if t.get("dirty")),
-        "kept": kept,
-    }
-    if dry_run:
-        return out
-
-    with _SWEEP_LOCK:
-        removed, failed, forgot = _delete_targets(doomed, kept)
-    if forgot:
-        # A removed worktree leaves its closed entry offering a Reopen that can
-        # only 410 — the per-row wipe drops the entry for the same reason.
-        from backend.web.core import recently_closed as _rc
-
-        _rc.remove(forgot)
-    taken = set(removed)
-    out.update(
-        {
-            "removed": removed,
-            "removed_count": len(removed),
-            "failed": failed,
-            "forgot": len(forgot),
-            "kept_dirty": [t["name"] for t in targets if t not in doomed],
-            "freed_bytes": sum(
-                t.get("size_bytes") or 0 for t in targets if t["name"] in taken
-            ),
-            "empty_dirs_removed": _prune_empty_worktree_dirs() if removed else 0,
-        }
-    )
-    return out

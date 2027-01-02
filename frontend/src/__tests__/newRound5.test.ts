@@ -144,7 +144,7 @@ describe("after Start (findings 8, 10, 12, 20)", () => {
     expect(closedToastText("fix-typo")).toBe("Closed “fix-typo”");
     expect(closedToastText("fix-typo", "2 still running")).toBe("Closed “fix-typo” · 2 still running");
     expect(deleteConfirmText({ branch: "me/fix-typo" })).toBe(
-      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/fix-typo” goes too; its commits stay in the repository, and Put back brings the branch back. The session itself can't be brought back: use Close to keep it."
+      "Ends the session and puts its folder in Left over, uncommitted changes and all; Reopen brings it all back. Its branch “me/fix-typo” goes too; its commits stay in the repository, and Reopen brings the branch back."
     );
     expect(deleteConfirmText({ in_place: true })).toContain("Its folder and branch stay");
   });

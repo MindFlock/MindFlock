@@ -136,12 +136,10 @@ def test_recently_closed_asks_in_one_inline_bar():
         in dlg
     )
     assert 'id="recent-ask"' in dlg
-    # The sweep keeps its id (capability gating) and its two-step question,
-    # the second answered by buttons rather than OK / Cancel.
-    assert 'id="recent-prune"' in dlg
-    assert "dirtyChoices(pre)" in dlg
-    assert "run: () => sweep(true)," in dlg
-    assert "run: () => sweep(false)" in dlg
+    # Its old week sweep went (the cleanup story: one age rule, Disk
+    # cleanup's), and with it the sweep's two-step question.
+    assert 'id="recent-prune"' not in dlg
+    assert "sweep(" not in dlg
     assert "OK — delete all" not in _src("components/dialogs/recentRows.ts")
 
 
@@ -473,19 +471,12 @@ def test_closed_sessions_are_sent_to_recently_closed_by_its_one_name():
     assert "from Recently closed to finish or discard that work" in server
 
 
-def test_the_sweep_never_runs_before_it_is_answered():
+def test_the_page_has_no_sweep_of_its_own():
+    """Recently closed's old week sweep went (the cleanup story): one age
+    rule, Disk cleanup's, judges what can be put away."""
     dlg = _code("components/dialogs/RecentDialog.tsx")
-    ask = dlg.index("text: pruneMessage(pre),")
-    # Every sweep( call sits inside an answer, after the first question.
-    assert all(m.start() > ask for m in re.finditer(r"\bsweep\((?:true|false)\)", dlg))
-    assert "if (!pre.dirty_count) return sweep(false);" in dlg
-    # All-dirty: no third answer, so "Delete anyway" or Cancel.
-    assert (
-        "alt: choice.clean ? { label: choice.clean, run: () => sweep(false) } : undefined,"
-        in dlg
-    )
-    # Nothing to remove is a notice: no run, one button (never "OK").
-    assert 'setAsk({ text: nothingMessage(pre), okLabel: "Got it" });' in dlg
+    assert not re.search(r"\bsweep\(", dlg)
+    assert "pruneMessage" not in dlg and "nothingMessage" not in dlg
     assert 'okLabel: "OK"' not in dlg
 
 
@@ -504,7 +495,7 @@ def test_a_follow_up_question_refocuses_its_harmless_answer():
 
 def test_row_failures_raise_a_titled_card():
     dlg = _code("components/dialogs/RecentDialog.tsx")
-    for title in ("Delete failed", "Forget failed"):
+    for title in ("Put away failed", "Forget failed"):
         assert f'errorPop("{title}", (err as Error).message);' in dlg, title
     # Reopen is one action for the dialog, the sidebar and the Undo of a
     # close (lib/sessionActions.ts): its failure raises the card there.

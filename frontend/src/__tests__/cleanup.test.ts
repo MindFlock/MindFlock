@@ -252,7 +252,7 @@ describe("folders that can't be checked", () => {
 
   it("confirms in two steps naming the folder, its size and its work files", () => {
     const one = lib.uncheckedConfirm(gone, facts(), 1);
-    expect(one.title).toBe("Remove u/gone_1 (6.0 MB)?");
+    expect(one.title).toBe("Put u/gone_1 (6.0 MB) away?");
     expect(one.body).toContain("120 files (5.0 MB), 3 of them look like work");
     expect(one.body).toContain("Move to Trash there sends it to your Trash");
     const two = lib.uncheckedConfirm(gone, facts(), 2);
@@ -309,12 +309,12 @@ describe("the screen", () => {
     const wip = item({ id: "b", name: "u/wip", state: "holds_work", safe: false, kept: ["1 untracked file"], untracked_files: 1 });
     const html = render({ asking: wip });
     expect(html).toContain('role="alertdialog"');
-    expect(html).toContain("Remove u/wip?");
-    expect(html).toContain("Remove anyway");
+    expect(html).toContain("Put u/wip away?");
+    expect(html).toContain("Put away anyway");
     expect(html).toContain("Left over");
   });
 
-  it("offers Look inside for a folder that can't be checked, and no Remove", () => {
+  it("offers Look inside for a folder that can't be checked, and no Put away", () => {
     const html = render({
       rep: {
         items: [gone],
@@ -325,10 +325,10 @@ describe("the screen", () => {
     });
     expect(html).toContain("Can&#x27;t be checked (never moved by itself)");
     expect(html).toContain("Look inside");
-    expect(html).not.toContain(">Remove<");
+    expect(html).not.toContain(">Put away<");
   });
 
-  it("shows what is inside and Remove anyway…, then each confirm step in the page", () => {
+  it("shows what is inside and Put away anyway…, then each confirm step in the page", () => {
     const rep = {
       items: [gone],
       summary: { count: 1, bytes: 1, safe_count: 0, safe_bytes: 0 },
@@ -340,18 +340,18 @@ describe("the screen", () => {
     expect(html).toContain("node_modules/");
     expect(html).toContain("notes.md");
     expect(html).toContain("Changed: a.py");
-    expect(html).toContain("Remove anyway…");
+    expect(html).toContain("Put away anyway…");
     expect(html).not.toContain('role="alertdialog"');
     html = render({ rep, looks: { g: facts() }, deleting: { id: "g", step: 1 } });
     expect(html).toContain('role="alertdialog"');
-    expect(html).toContain("Remove u/gone_1 (6.0 MB)?");
+    expect(html).toContain("Put u/gone_1 (6.0 MB) away?");
     expect(html).toContain("Continue…");
     html = render({ rep, looks: { g: facts() }, deleting: { id: "g", step: 2 } });
     expect(html).toContain("Move it");
     expect(html).toContain("Keep it");
   });
 
-  it("offers a plain Remove when the look found nothing that could be lost", () => {
+  it("offers a plain Put away when the look found nothing that could be lost", () => {
     const rep = {
       items: [gone],
       summary: { count: 1, bytes: 1, safe_count: 0, safe_bytes: 0 },
@@ -359,8 +359,19 @@ describe("the screen", () => {
       settings: { mode: "ask" as const, after_days: 14 },
     };
     const html = render({ rep, looks: { g: facts({ safe: true, verdict: "matches" }) } });
-    expect(html).toContain(">Remove<");
-    expect(html).not.toContain("Remove anyway…");
+    expect(html).toContain(">Put away<");
+    expect(html).not.toContain("Put away anyway…");
+  });
+
+  it("says the closed rule in one plain line next to Unused for (the cleanup story)", () => {
+    const html = render({});
+    const days = html.indexOf('id="cleanup.after_days"');
+    const line = html.indexOf('id="cleanup-closed-wait"');
+    expect(days).toBeGreaterThan(-1);
+    expect(line).toBeGreaterThan(days);
+    expect(html).toContain("A closed session&#x27;s folder waits a day instead (an agent&#x27;s, 10 minutes); Reopen brings it back.");
+    // The tip no longer carries a second copy of the rule.
+    expect(html).not.toContain("goes sooner");
   });
 
   it("before the first scan says it is looking", () => {
