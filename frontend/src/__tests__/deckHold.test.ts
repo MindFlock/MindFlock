@@ -91,7 +91,10 @@ describe("the top card is held", () => {
 
   it("the deck applies both rules", () => {
     const view = squash(code("components/decisions/DecisionsView.tsx"));
-    expect(view).toContain("const d = staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey);");
+    // A stale card comes first; else the card just answered stays on top
+    // while it flies off (u10: no flash of the next card under it); else the
+    // held top.
+    expect(view).toContain("const d = staleNow ? [staleNow, ...natural] : flying ? [flying, ...natural.filter((c) => c.key !== flying.key)] : holdTop(natural, holdKey);");
     // Then the top card's group comes next (queuePlace.test.ts).
     expect(view).toContain("return groupNext(d, cards, g, new Set(later));");
     expect(view).toContain('if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);');

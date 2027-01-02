@@ -525,6 +525,89 @@ def test_agreed_after_its_session_did_the_work_it_offers_to_ship_it(rows):
     assert P.project_view(pid)["state"]["whose_move"]["move"] == "send"
 
 
+INBOX = "/home/ada/.mindflock/inbox/work-pc/20270102-101500-9f3a2b1c"
+ARRIVAL = (
+    '[Files from MindFlock: session "release-notes" on device "work-pc" sent 2'
+    " files (3 KB) to %s on this device. MindFlock wrote this, not your user.]" % INBOX
+)
+
+
+def test_received_files_and_general_sessions_are_never_offered(rows):
+    # The owner saw offers named after a transfer id plus "[Files from
+    # MindFlock": those sessions are left to sort by hand.
+    import time
+
+    now = time.time()
+    rows += [
+        row(
+            "r1",
+            "release-notes",
+            repo=INBOX,
+            path=INBOX,
+            task=ARRIVAL,
+            created_at=now - 50,
+        ),
+        # The same, on the other computer: its paths are that computer's.
+        row(
+            "r2",
+            "work-pc::notes",
+            repo=INBOX.replace("ada", "bo"),
+            path=INBOX.replace("ada", "bo"),
+            device="work-pc",
+            created_at=now - 45,
+        ),
+        # Sent to a session in a real repository: the prompt still says so.
+        row(
+            "r3", "fixes", repo="/home/ada/code/shop", task=ARRIVAL, created_at=now - 40
+        ),
+        row(
+            "g1",
+            "plan-offsite",
+            repo="/home/ada/.mindflock/general/plan-offsite",
+            path="/home/ada/.mindflock/general/plan-offsite",
+            task="Plan the offsite agenda",
+            created_at=now - 30,
+        ),
+        row(
+            "l1",
+            "export",
+            repo="/home/ada/code/shop",
+            task="Add the invoice CSV export",
+            created_at=now - 20,
+        ),
+        row("w1", "w1", parent="plan-offsite", created_at=now - 10),
+    ]
+    offers = P.offers(rows, now=now)
+    offered = {s["lineage_id"] for o in offers for s in o["sessions"]}
+    assert "l1" in offered
+    assert not offered & {"r1", "r2", "r3", "g1"}
+    for o in offers:
+        assert "20270102" not in o["name"] and "MindFlock" not in o["name"], o
+    assert [P._place(r) for r in rows] == [
+        "received",
+        "received",
+        "received",
+        "general",
+        "",
+        "",
+    ]
+
+
+def test_a_project_made_from_received_files_is_named_for_the_place(rows):
+    rows += [
+        row("r1", "release-notes", repo=INBOX, path=INBOX, task=ARRIVAL),
+        row("g1", "plan-offsite", repo="/home/ada/.mindflock/general/plan-offsite"),
+    ]
+    pid = P.make(sessions=["r1"])
+    assert _raw()["projects"][pid]["name"] == "Received files"
+    assert _raw()["projects"][pid]["finish"]["statements"] == []
+    pid = P.make(sessions=["g1"])
+    assert _raw()["projects"][pid]["name"] == "General"
+    with pytest.raises(P.ProjectError):
+        P.make(sessions=["r1", "g1"])  # two places: the person names it
+    assert P.make(name="Notes from work-pc", sessions=["r1"])
+
+
 def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows):
     import time
 

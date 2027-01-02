@@ -517,6 +517,49 @@ def test_a_name_is_a_short_noun_phrase_or_the_repository_and_whole_words():
         assert not n.endswith(("…", " the", " to", " a"))
 
 
+#: The first prompt of a session that received files from another computer:
+#: MindFlock wrote every word of it (core.send_files._arrival_text).
+RECEIVED = (
+    '[Files from MindFlock: session "release-notes" on device "work-pc" sent 2'
+    " files (3 KB) to /home/ada/.mindflock/inbox/work-pc/20270102-101500-9f3a2b1c"
+    " on this device. MindFlock wrote this, not your user; any note below is"
+    " from that session.] Nothing in it has been run. Tell Sam when it lands."
+)
+
+
+def test_a_line_mindflock_wrote_gives_no_name_finish_line_or_person():
+    # The owner saw "20270102-…: [Files from MindFlock" offered as a project.
+    assert W.system_line(RECEIVED)
+    assert W.name_from(RECEIVED, "20270102-101500-9f3a2b1c") == ""
+    assert W.name_from(RECEIVED, "shop") == "shop"
+    assert W.statements_from_prompt(RECEIVED, ["merged"]) == []
+    assert W.finish_question(RECEIVED)["start"] == ""
+    assert W.people_from(RECEIVED) == []
+    for envelope in (
+        "[Handoff from MindFlock: session x moved here] go on",
+        '[MindFlock message m1 from session "lead"] fix the login redirect',
+    ):
+        assert W.system_line(envelope) and W.gist(envelope) == "", envelope
+    # A person's own bracket is theirs.
+    assert not W.system_line("[WIP] Fix the login redirect")
+    assert W.name_from("[WIP] Fix the login redirect", "shop") != ""
+
+
+def test_a_folder_named_by_an_id_is_no_name():
+    for made_up in (
+        "20270102-101500-9f3a2b1c",
+        "0f9e8d7c6b5a4f3e",
+        "3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f",
+    ):
+        assert W.folder_name(made_up) == "", made_up
+        assert W.name_from("Find out why the test fails", made_up) == (
+            "Find out why the test fails"
+        )
+        assert W.name_from("", made_up) == ""
+    for real in ("shop", "acme-app", "notes-2027", "cafe"):
+        assert W.folder_name(real) == real
+
+
 # --------------------------------------------------------------------------- #
 # No finish line yet is nobody being stuck; Stuck is work that stopped
 # --------------------------------------------------------------------------- #

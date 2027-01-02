@@ -1116,7 +1116,9 @@ def offers(
         for lid, m in ms.items()
         if m.get("how") == "person"
     }
-    free = [r for r in rows if _lid(r) and _lid(r) not in placed]
+    # Received files and General sessions are left to sort by hand: no
+    # offer is named after a transfer id or a line MindFlock wrote.
+    free = [r for r in rows if _lid(r) and _lid(r) not in placed and not _place(r)]
     if not free:
         return []
     parent_of: Dict[str, str] = {}
@@ -1844,10 +1846,44 @@ def _project_view(pid: str) -> dict:
     }
 
 
+#: Sessions that run in a folder MindFlock made, with no project of their
+#: own: files another computer sent (``…/inbox/<computer>/<transfer id>``)
+#: and General (``…/general/<name>``, a chat with no repository). Their
+#: folder names nothing a person knows, so no project is offered from them
+#: or named after them.
+_RECEIVED_RX = re.compile(
+    r"[/\\]inbox[/\\][^/\\]+[/\\]\d{8}-\d{6}-[0-9a-f]{8}(?:[/\\]|$)", re.I
+)
+_GENERAL_RX = re.compile(r"[/\\]\.mindflock[^/\\]*[/\\]general[/\\][^/\\]+[/\\]?$")
+PLACE_NAMES = {"received": "Received files", "general": "General"}
+
+
+def _place(row: dict) -> str:
+    """``"received"``, ``"general"`` or "" (:data:`PLACE_NAMES`)."""
+    row = row or {}
+    where = [str(row.get(k) or "") for k in ("path", "repo")]
+    task = str(row.get("task") or "")
+    if any(_RECEIVED_RX.search(w) for w in where) or (
+        W.system_line(task) and "Files from MindFlock" in task[:60]
+    ):
+        return "received"
+    if any(_GENERAL_RX.search(w) for w in where):
+        return "general"
+    if not row.get("device"):
+        from backend.session import general as _general
+
+        if any(w and _general.IsGeneralFolder(w) for w in where):
+            return "general"
+    return ""
+
+
 def _repo_name(row: dict) -> str:
-    """The repository's short name for a project name ("shop"), or ""."""
+    """The repository's short name for a project name ("shop"), or "": none
+    for a folder MindFlock made (:func:`_place`) or one named by an id."""
     repo = str((row or {}).get("repo") or "").rstrip("/\\")
-    return repo.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if repo else ""
+    if not repo or _place(row):
+        return ""
+    return W.folder_name(repo.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
 
 
 #: What the facts can tell yet. ``waiting_on_people``: "Waiting on <name>"
@@ -2196,6 +2232,11 @@ def make(
         "",
     )
     name = W.clean(name, W.NAME_CHARS) or W.name_from(prompt, repo)
+    if not name:
+        # Made from received files or General sessions only: that place's
+        # name, never the transfer's id.
+        places = {_place(by_lid[l]) for l in lids if l in by_lid}
+        name = PLACE_NAMES.get(places.pop(), "") if len(places) == 1 else ""
     if not name:
         raise ProjectError("Give the project a name.", 400, "no_name")
     kinds = _default_kinds([by_lid[l] for l in lids if l in by_lid])

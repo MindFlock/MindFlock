@@ -1788,7 +1788,14 @@ the project it joined, or null. A person's move is stored and never undone by au
 joining. Offers group sessions outside any project by worker tree, team run,
 pull request and branch name, then single sessions started from a prompt
 (at most 8, of them at most 3 single sessions); they are asked on Projects
-only, never on a decision card.
+only, never on a decision card. Sessions in a folder MindFlock made are never
+offered: received files (`…/inbox/<computer>/<transfer id>`, or a first
+prompt that starts `[Files from MindFlock`) and General (`…/general/<name>`).
+A person sorts them by hand; a project made from only one of those places
+with no name given is called "Received files" or "General". No name, finish
+line or person is ever read from a first prompt MindFlock wrote (a line
+that opens with `[… MindFlock …]`), and a folder named by an id (a transfer
+id, a hex id, a UUID) never names a project.
 
 **The finish line** is proposed from the first prompt (proven by merged,
 plus deployed and checked live where the project runs somewhere) only when
