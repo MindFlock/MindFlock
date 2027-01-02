@@ -1893,12 +1893,13 @@ def summarize(run: dict, now: float) -> dict:
     lines = [
         "## %s" % run["name"],
         "",
-        "%d of %d %s · %d failed · $%.2f · %s"
+        "%d of %d %s · %d failed%s · $%.2f · %s"
         % (
             c["shipped"],
             c["total"],
             "merged back" if together else "shipped",
             c["failed"],
+            "".join(" · " + w for w in left_out(run)),
             cost,
             _duration(duration),
         ),
@@ -3157,6 +3158,19 @@ def _finish_phrase_sf(rel: dict, n: int) -> str:
     if rel.get("state") == "done":
         return "its branch was pushed (%s, one commit each)" % pieces
     return "%s committed on one branch, nothing pushed" % pieces
+
+
+def left_out(run: dict) -> List[str]:
+    """The tasks a finished run did not do, counted by how: ``["1 skipped",
+    "2 cancelled"]`` ([] when none). Said wherever the run's finish is, so a
+    run with a task left out never reads as if every one was done (day-two
+    audit)."""
+    out: List[str] = []
+    for st in ("skipped", "cancelled"):
+        n = sum(1 for t in run.get("tasks") or [] if t.get("state") == st)
+        if n:
+            out.append("%d %s" % (n, st))
+    return out
 
 
 def finish_phrase(run: dict, shipped: int) -> str:

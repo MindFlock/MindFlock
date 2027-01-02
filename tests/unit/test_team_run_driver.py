@@ -399,6 +399,22 @@ class TestRestart:
         assert len(_run_events(env, "run.finished")) == 1
         assert tr.load(rid)["summary"]["announced"] is True
 
+    def test_a_finish_names_the_tasks_it_skipped(self, env):
+        """Day-two audit: a run with a skipped task finished as if every
+        task was done: its notification and summary now count it."""
+        rid = _make(env, n=2, concurrency=1, lane="leave")
+        run = _step(rid)
+        assert drv.skip(rid, "t2")["state"] == "skipped"
+        events_mod.BUS.emit("session.turn_ended", session=run["tasks"][0]["title"])
+        _step(rid)
+        _step(rid)
+        fin = _run_events(env, "run.finished")
+        assert len(fin) == 1
+        assert fin[0]["data"]["detail"].endswith(", 1 skipped")
+        summ = tr.load(rid)["summary"]
+        assert " · 1 skipped · " in summ["text_md"]
+        assert tr.left_out(tr.load(rid)) == ["1 skipped"]
+
     def test_a_finish_inside_boot_quiet_is_announced_after_it(self, env, monkeypatch):
         rid = _make(env, n=1, lane="leave")
         run = _step(rid)

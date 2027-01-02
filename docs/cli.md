@@ -826,7 +826,9 @@ slots for the pool, so those jobs take turns.
   forwarding it again would interrupt CMD twice). A CMD still alive 30 s after
   a forwarded SIGTERM/SIGHUP gets SIGKILL (`timeout -k`, built in: a process
   stalled in memory reclaim ignores SIGTERM; `MINDFLOCK_SLOT_KILL_GRACE`
-  changes the 30). It then exits 137.
+  changes the 30). It then exits 137. A signal is forwarded within 50 ms however it
+  lands: the wrapper never sits in a blocking wait, where a signal arriving just
+  before it would wait for CMD to end on its own, with the slot held.
 - **No server needed**, and cheap when nobody else holds the slot (~50 ms,
   Python startup included). It is a counting semaphore over flock'd files in
   `~/.mindflock/run/slots/<pool>/` (`$MINDFLOCK_RUN_DIR` overrides the run

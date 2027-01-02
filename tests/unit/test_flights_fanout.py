@@ -402,8 +402,21 @@ def test_join_of_spawned_names_the_splits_workers():
     assert F.row_dto("s") is not None
     kids[1] = kid("s-w2", present=False)
     a = go(f, {"session": sess(), "children": kids}, NOW + 30)
-    assert a["action"] == "done" and a["note"] == "all 2 workers finished"
+    # A closed worker is counted and named, never among "all finished"
+    # (day-two audit).
+    assert a["action"] == "done" and a["note"] == "1 of 2 finished, 1 closed"
+    assert f["step_states"]["s2"]["detail"]["receipt"] == "1 of 2 finished, 1 closed"
     assert f["cursor"] == 2
+
+
+def test_join_words_say_all_finished_only_when_each_did():
+    done, gone, bad = {"state": "done"}, {"state": "gone"}, {"state": "failed"}
+    assert F.join_words([done]) == "all 1 worker finished"
+    assert F.join_words([done, done, done]) == "all 3 workers finished"
+    assert F.join_words([done, done, done, gone, bad]) == (
+        "3 of 5 finished, 1 closed, 1 failed"
+    )
+    assert F.join_words([gone, gone]) == "0 of 2 finished, 2 closed"
 
 
 def test_join_halts_on_a_failed_worker_or_carries_on():
@@ -417,7 +430,7 @@ def test_join_halts_on_a_failed_worker_or_carries_on():
     assert f["step_states"]["s2"]["detail"]["children"][0]["state"] == "failed"
     g = split_then_join(session="t", on_failed="continue")
     a = F.next_action(g, {"session": sess(), "children": kids}, NOW + 20)
-    assert a["action"] == "done"
+    assert a["action"] == "done" and a["note"] == "0 of 1 finished, 1 failed"
 
 
 def test_join_with_no_workers_or_unread_workers():

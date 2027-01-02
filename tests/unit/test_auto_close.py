@@ -940,7 +940,26 @@ def test_a_pass_closes_finished_workers_and_announces_once_per_parent(monkeypatc
         {"title": "w2", "id": "w2-1"},
     ]
     assert data["detail"] == "Closed 2 finished workers of lead: w1, w2."
+    assert data["failed"] == []
     assert ac._VERDICTS["w3"]["why"] == ac.R_BUSY
+
+
+def test_a_worker_whose_last_report_failed_is_closed_not_finished(monkeypatch):
+    """Day-two audit: a worker that reported FAILED closed as one of the
+    "finished workers". The notice counts it apart and names it."""
+    bad = {"id": "m2", "status": "failed", "summary": "no", "ts": NOW - 2 * GRACE}
+    rows = [_row("w1"), _row("w2"), _row("w3", last_report=bad)]
+    srv = _tick_world(monkeypatch, _Inst("w1"), _Inst("w2"), _Inst("w3"), rows=rows)
+    assert ac.tick(srv, NOW) == ["w1", "w2", "w3"]
+    notices = [kw for kind, kw in srv.emitted if kind == ac.EVENT]
+    assert len(notices) == 1
+    data = notices[0]["data"]
+    assert data["failed"] == ["w3"]
+    assert data["detail"] == (
+        "Closed 3 workers of lead: 2 finished (w1, w2), 1 failed (w3)."
+    )
+    assert ac.notice_text("", ["w3"], ["w3"]) == "Closed 1 worker: 1 failed (w3)."
+    assert ac.notice_text("lead", ["w1"]) == "Closed 1 finished worker of lead: w1."
 
 
 def test_a_waiting_worker_shows_when_it_closes_on_its_row(monkeypatch):
