@@ -342,7 +342,9 @@ def _file_sig(path: str) -> Optional[tuple]:
 def _stat_key(path: str) -> Optional[tuple]:
     try:
         st = os.stat(path)
-        return (st.st_mtime_ns, st.st_size, st.st_ino)
+        from backend.fsutil import stat_sig
+
+        return stat_sig(st, path)
     except OSError:
         return None
 

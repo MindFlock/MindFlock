@@ -38,6 +38,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from backend.fsutil import settled
 from backend.web.core import code_map as cm
 
 _LOCK = threading.RLock()
@@ -1523,6 +1524,8 @@ def _file_info(abs_path: str, rel: str, over: bool, reads: List[int]) -> Optiona
             info["loc"] = loc
             if ext in LANG:
                 info["syms"] = quick_outline(data.decode("utf-8", "replace"), rel)
+    if not settled(st):
+        return info  # a rewrite now would keep its stat: read again next time
     with _LOCK:
         if len(_INFO_MEMO) >= _INFO_MEMO_MAX:
             _INFO_MEMO.clear()
@@ -1554,6 +1557,8 @@ def _full_for(abs_path: str, rel: str) -> Tuple[str, List[dict]]:
     if memo is not None and memo[0] == st.st_mtime_ns and memo[1] == st.st_size:
         return text, memo[2]
     syms = full_outline(text, rel) if _ext(rel) in LANG else []
+    if not settled(st):
+        return text, syms
     with _LOCK:
         if len(_FULL_MEMO) >= _FULL_MEMO_MAX:
             _FULL_MEMO.pop(next(iter(_FULL_MEMO)))

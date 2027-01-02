@@ -46,6 +46,7 @@ import time
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from backend import gitutil
+from backend.fsutil import stat_sig
 
 __all__ = [
     "store_path",
@@ -892,7 +893,7 @@ def worktree_blobs(root: str, rels: Iterable[str]) -> Dict[str, str]:
             continue
         if not _stat.S_ISREG(st.st_mode):
             continue
-        k = (st.st_mtime_ns, st.st_size, st.st_ino)
+        k = stat_sig(st)
         keys[rel] = k
         hit = _BLOB_MEMO.get((root, rel))
         # Racy-git rule: a stat key younger than the timestamp granularity

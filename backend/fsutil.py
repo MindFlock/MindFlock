@@ -7,13 +7,18 @@ session, providers, web, ticket_ingestion) can use it without an import cycle.
 Writes go to a temp file in the target's directory, are fsynced, then
 ``os.replace``d over the target: a reader (or a crash) sees the old file or
 the new one, never a truncated one. The temp file is removed on any error.
+
+:func:`stat_sig` is the one signature a read cache keys a file on: it never
+matches while the file could still be rewritten without its stat changing.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import tempfile
+import time
 from typing import Any, Optional, Tuple, Union
 
 PathLike = Union[str, "os.PathLike[str]"]
@@ -191,3 +196,97 @@ def read_json(
     if expect is not None and not isinstance(data, expect):
         return default
     return data
+
+
+#: How long after its mtime a file can still be rewritten with the same
+#: mtime: the filesystem's timestamp grain, with room to spare. Linux stamps
+#: files from a coarse clock (a tick of 1 to 10 ms) and APFS or NTFS far
+#: finer; a filesystem that keeps whole seconds (HFS+, FAT's two) needs
+#: seconds. An mtime on a whole second is read as the coarse kind.
+SETTLE_FINE_S = 0.1
+SETTLE_WHOLE_S = 3.0
+#: The largest file :func:`stat_sig` reads to tell an unsettled file's bytes.
+SIG_HASH_MAX_BYTES = 4 << 20
+
+_UNSETTLED = itertools.count(1)
+#: ``(path, mtime_ns, size, inode) -> [digest, checked]``: the hash each file
+#: had while it was new, so it keeps that signature once it settles (checked
+#: once more then) instead of changing it with nothing changed.
+_SEEN_NEW: dict = {}
+_SEEN_NEW_MAX = 2048
+
+
+def stat_sig(
+    st: os.stat_result, path: Optional[PathLike] = None
+) -> Tuple[int, int, int, Union[int, str]]:
+    """``(mtime_ns, size, inode, unsettled)``: what a read cache compares to
+    tell whether a file changed since it read it.
+
+    Two writes inside one timestamp tick that keep the size (a store
+    rewritten, a file edited in place) leave mtime, size and, for an edit in
+    place, the inode the same, so a cache keyed on them alone keeps the
+    older contents until the next write, for good if there is none. git has
+    the same gap and its "racy git" rule closes it: an entry too new to tell
+    apart is read again. Here, while the file is that new (see
+    :data:`SETTLE_FINE_S`), ``unsettled`` is a hash of its bytes when
+    ``path`` is given (a regular file up to :data:`SIG_HASH_MAX_BYTES`), so
+    only the same bytes match and a hot cache is not rebuilt on every call
+    for a file that did not change; else a number no other call returns, so
+    nothing matches. After that it is 0, or, for a file hashed while new, the
+    same hash once its bytes are checked one last time (a read cache then
+    keeps what it read instead of reading it again as it settles). An mtime
+    in the future counts as new.
+
+    Take it BEFORE reading the file: a signature taken after the read can
+    pair an older read with a newer file. And give no ``path`` for one taken
+    after this process wrote the file: the bytes then may be another
+    writer's, not the ones it keeps."""
+    ino = getattr(st, "st_ino", 0) or 0
+    key = None if path is None else (os.fspath(path), st.st_mtime_ns, st.st_size, ino)
+    unsettled: Union[int, str] = 0
+    if settled(st):
+        seen = _SEEN_NEW.get(key) if key is not None else None
+        if seen is not None:
+            if not seen[1]:
+                if _digest(st, path) != seen[0]:
+                    _SEEN_NEW.pop(key, None)
+                    return (st.st_mtime_ns, st.st_size, ino, 0)
+                seen[1] = True  # settled: no rewrite can keep this stat now
+            unsettled = seen[0]
+    else:
+        unsettled = _digest(st, path)
+        if unsettled:
+            if len(_SEEN_NEW) >= _SEEN_NEW_MAX:
+                _SEEN_NEW.clear()
+            _SEEN_NEW[key] = [unsettled, False]
+        else:
+            unsettled = next(_UNSETTLED)
+    return (st.st_mtime_ns, st.st_size, ino, unsettled)
+
+
+def _digest(st: os.stat_result, path: Optional[PathLike]) -> str:
+    """A hash of the file's bytes, "" when it isn't to be read."""
+    import hashlib
+    import stat as _stat
+
+    if path is None or st.st_size > SIG_HASH_MAX_BYTES:
+        return ""
+    if not _stat.S_ISREG(getattr(st, "st_mode", _stat.S_IFREG)):
+        return ""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(SIG_HASH_MAX_BYTES + 1)
+    except OSError:
+        return ""
+    if len(data) > SIG_HASH_MAX_BYTES:
+        return ""
+    return "b" + hashlib.blake2b(data, digest_size=16).hexdigest()
+
+
+def settled(st: os.stat_result) -> bool:
+    """Whether the file's mtime is old enough that a rewrite now would show
+    in its stat (see :func:`stat_sig`). A memo kept in its own shape (one
+    saved to disk, say) stores nothing read from a file that is not."""
+    mtime = st.st_mtime_ns
+    grain = SETTLE_WHOLE_S if mtime % 1_000_000_000 == 0 else SETTLE_FINE_S
+    return time.time_ns() - mtime >= grain * 1e9

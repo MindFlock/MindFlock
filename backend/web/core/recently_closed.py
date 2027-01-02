@@ -31,6 +31,7 @@ import threading
 import time
 
 from backend import config, gitutil, log, session
+from backend.fsutil import stat_sig
 
 
 def _server():
@@ -64,10 +65,12 @@ def _recently_closed_path() -> str:
 _GOOD_SIG: "tuple | None" = None
 
 
-def _sig(path: str) -> "tuple | None":
+def _sig(path: str, wrote: bool = False) -> "tuple | None":
+    """The file's signature; ``wrote``: taken just after our own write, so
+    an unsettled file's bytes are not vouched for (fsutil.stat_sig)."""
     try:
         st = os.stat(path)
-        return (path, st.st_mtime_ns, st.st_size)
+        return (path,) + stat_sig(st, None if wrote else path)
     except OSError:
         return None
 
@@ -95,9 +98,10 @@ def _load_recently_closed() -> list:
         path = _path_fn()()
     except (OSError, ValueError):  # no store to name: nothing is recorded
         return []
+    sig = _sig(path)  # before the read: a later write must not pass for it
     items, ok = _read(path)
     if ok:
-        _GOOD_SIG = _sig(path)
+        _GOOD_SIG = sig
         return items
     kept, bak_ok = _read(path + ".bak")
     if log.ErrorLog is not None:
@@ -166,7 +170,7 @@ def _save_recently_closed(items: list) -> None:
         _keep_what_is_there(path)
         os.replace(tmp, path)
         tmp = ""
-        _GOOD_SIG = _sig(path)
+        _GOOD_SIG = _sig(path, wrote=True)
         from backend import fsutil
 
         fsutil.sweep_stale_temps(

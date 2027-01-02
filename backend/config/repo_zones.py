@@ -193,7 +193,9 @@ def _stamp(path: str) -> Optional[tuple]:
         st = os.stat(path)
     except OSError:
         return None
-    return (st.st_mtime_ns, st.st_size, st.st_ino)
+    from backend.fsutil import stat_sig
+
+    return stat_sig(st, path)
 
 
 def load_doc(wt: str) -> Tuple[List[dict], str]:

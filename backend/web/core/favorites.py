@@ -23,7 +23,7 @@ from typing import Dict, List, Optional
 
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, stat_sig
 from backend.web.core import title_store
 
 __all__ = [
@@ -58,7 +58,7 @@ def _signature(p: str):
         st = os.stat(p)
     except OSError:
         return (p, None, None)
-    return (p, st.st_mtime_ns, st.st_size)
+    return (p,) + stat_sig(st, p)
 
 
 def _read(p: str) -> Dict[str, dict]:

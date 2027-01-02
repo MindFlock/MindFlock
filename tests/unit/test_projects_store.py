@@ -593,6 +593,63 @@ def test_received_files_and_general_sessions_are_never_offered(rows):
     ]
 
 
+def test_real_repository_sessions_are_still_offered_under_the_repository_name(
+    rows, monkeypatch
+):
+    """The laptop saw one offer on a fleet of nine: the place rule must never
+    leave out a session in a real checkout or in a MindFlock worktree of one.
+    A row's ``repo`` is the repository's bare name (core.snapshot), and it
+    is never read against the server's own folder: here that folder IS the
+    General root, the worst case."""
+    import time
+
+    from backend.session import general as G
+
+    now = time.time()
+    root = os.path.join(os.path.dirname(P.store_path()), "general")
+    os.makedirs(os.path.join(root, "shop"), exist_ok=True)
+    monkeypatch.setattr(G, "GeneralRoot", lambda: root)
+    monkeypatch.chdir(root)
+    wt = "/home/ada/.mindflock/worktrees/ada/export_18f5ccbea7e2d330"
+    rows += [
+        # A worktree MindFlock cut from the checkout: only its words name it.
+        row("a1", "export", repo="shop", path=wt, task="", created_at=now - 50),
+        row("a2", "export-2", repo="shop", path=wt + "2", created_at=now - 40),
+        # The checkout itself, a prompt of its own.
+        row(
+            "c1",
+            "fix",
+            repo="shop",
+            path="/home/ada/code/shop",
+            task="fix",
+            created_at=now - 30,
+        ),
+        # A lead and its two workers: one worker tree, one offer of three.
+        row(
+            "l1",
+            "lead",
+            repo="shop",
+            path="/home/ada/code/shop",
+            task="Ship the invoices page",
+            created_at=now - 20,
+        ),
+        row("w1", "w1", repo="shop", parent="lead", created_at=now - 10),
+        row("w2", "w2", repo="shop", parent="lead", created_at=now - 5),
+    ]
+    assert [P._place(r) for r in rows] == [""] * 6
+    offers = P.offers(rows, now=now)
+    offered = {s["lineage_id"] for o in offers for s in o["sessions"]}
+    assert {"c1", "l1", "w1", "w2"} <= offered
+    tree = next(o for o in offers if len(o["sessions"]) == 3)
+    assert tree["name"] and "worker tree" in tree["why"]
+    assert (
+        next(o for o in offers if o["sessions"][0]["lineage_id"] == "c1")["name"]
+        == "shop"
+    )
+    # Sessions with no prompt of their own are offered only when linked.
+    assert not offered & {"a1", "a2"}
+
+
 def test_a_project_made_from_received_files_is_named_for_the_place(rows):
     rows += [
         row("r1", "release-notes", repo=INBOX, path=INBOX, task=ARRIVAL),

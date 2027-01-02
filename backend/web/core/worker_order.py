@@ -55,7 +55,7 @@ import time
 from contextlib import contextmanager
 from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
 
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, stat_sig
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 
@@ -136,7 +136,7 @@ def load() -> dict:
         path = store_path()
         try:
             st = os.stat(path)
-            key = (path, st.st_mtime_ns, st.st_size)
+            key = (path,) + stat_sig(st, path)
         except OSError:
             return _blank_doc()
         if _CACHE["key"] != key:

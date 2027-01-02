@@ -97,8 +97,9 @@ FastAPI app `backend.web.server:app`. Key pieces:
   clobbers sessions created by another process (the pipeline). A 4s reload loop
   adopts externally-created sessions with `attach=False` (no server-side PTY until
   a browser connects); the loop re-reads/parses `state.json` only when its
-  `(mtime_ns, size)` signature changes, while deletion tombstones are still
-  applied to in-memory instances every tick.
+  `fsutil.stat_sig` changes (mtime, size, inode, and while the file is too
+  new to tell a same-tick rewrite apart, a hash of its bytes), while deletion
+  tombstones are still applied to in-memory instances every tick.
 - **`core/terminal.py`** — the one PTY↔WebSocket bridge (`pump_pty`), tmux attach
   spawning, exit-marker bookkeeping (distinguishes clean quit from crash so a
   restart can `--continue`), and the tmux scroll-speed binding.
