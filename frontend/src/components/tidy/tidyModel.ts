@@ -120,6 +120,8 @@ export interface LostFolder {
   /** The repository its commits and what was staged stay in (Forget's
    * dialog names it: judge 15, X2); "" when it names none. */
   repo?: string;
+  /** What this computer calls its Trash ("Trash", "Recycle Bin"). */
+  bin?: string;
 }
 
 /** A folder in the holding folder with no record (backend holding.strays,
@@ -196,16 +198,30 @@ export const FORGET_TITLE =
 /** Forget it's dialog: what it costs, in plain words, before the press
  * (judge 15, X2). git's note is left to git: the folder stops being a git
  * checkout at git's own next clean-up of its worktrees. */
-export function forgetBody(f: Pick<LostFolder, "repo">): string {
-  const repo = f.repo || "its repository";
-  return `If this folder still exists (in the Recycle Bin, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in ${repo}, under Commits kept.`;
+export function forgetBody(f: Pick<LostFolder, "repo"> & Partial<Pick<LostFolder, "bin">>): string {
+  return `If this folder still exists (in the ${f.bin || "Trash"}, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in ${repoWords(f.repo)}, under Commits kept.`;
+}
+
+/** A repository as a line names it: "the acme-api repository", by its
+ * folder's name (a bare one's ".git" left off), never its full path. */
+export function repoWords(repo?: string): string {
+  const parts = (repo || "").replace(/[\\/]+$/, "").split(/[\\/]/);
+  let name = parts.pop() || "";
+  if (name === ".git") name = parts.pop() || "";
+  return name ? `the ${name} repository` : "its repository";
+}
+
+/** Forget it's question: the session's name, not the folder's. */
+export function forgetTitle(f: Pick<LostFolder, "name"> & Partial<Pick<LostFolder, "title">>): string {
+  return "Forget " + (f.title || f.name) + "?";
 }
 
 /** Forget all's dialog: the same, for every row. */
-export function forgetAllBody(rows: Pick<LostFolder, "repo">[]): string {
+export function forgetAllBody(rows: (Pick<LostFolder, "repo"> & Partial<Pick<LostFolder, "bin">>)[]): string {
   const repos = Array.from(new Set(rows.map((r) => r.repo || "").filter(Boolean)));
-  const where = repos.length === 1 ? repos[0] : "their repositories";
-  return `If these ${rows.length} folders still exist (in the Recycle Bin, or moved somewhere), they stop being git checkouts when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Their files stay as they are. Their commits and what was staged stay in ${where}, under Commits kept.`;
+  const where = repos.length === 1 ? repoWords(repos[0]) : "their repositories";
+  const bin = rows.find((r) => r.bin)?.bin || "Trash";
+  return `If these ${rows.length} folders still exist (in the ${bin}, or moved somewhere), they stop being git checkouts when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Their files stay as they are. Their commits and what was staged stay in ${where}, under Commits kept.`;
 }
 
 /** A stray folder's Move to Trash dialog. */
@@ -224,8 +240,28 @@ export function dropGroupBody(p: Pick<KeptPin, "only" | "newest" | "count">): st
 }
 
 export interface PutBackResult {
-  back: { id: string; path: string; note: string; title: string }[];
+  /** `shown`: the path as every surface says it (the server's, "~/…");
+   * `start`: its session was deleted, so the result offers Start a session
+   * here. Both absent from a server that predates them. */
+  back: { id: string; path: string; note: string; title: string; shown?: string; start?: boolean }[];
   kept: Record<string, string>;
+}
+
+/** The sentence about programs MindFlock didn't start in a folder that is
+ * about to move (judge 17, Z2): they are named, never ended. */
+export function othersText(names: string[]): string {
+  return "Also in use by programs MindFlock didn't start: " + names.join(", ") + ". They keep running; the folder moves under them.";
+}
+
+/** The result line's one button after a deleted session's folder came
+ * back: a new session in that folder, on its branch. */
+export const START_HERE = "Start a session here";
+
+/** The folder Put back returned whose session was deleted (one folder
+ * only: several get no button), or null. */
+export function startHere(r: PutBackResult): { path: string; title: string } | null {
+  if (r.back.length !== 1 || !r.back[0].start || !r.back[0].path) return null;
+  return { path: r.back[0].path, title: r.back[0].title };
 }
 
 export interface EmptyResult {
@@ -320,9 +356,10 @@ export function shownPath(path: string, max = 56): string {
  * session may be gone, so "where it was" names no place to look). */
 export function putBackLine(r: PutBackResult, name: (id: string) => string = (id) => id): string {
   const parts: string[] = [];
-  if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
+  if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].shown || r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
   else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
   for (const b of r.back) if (b.note) parts.push(b.note);
+  if (startHere(r)) parts.push("Its session stays deleted.");
   const kept = Object.entries(r.kept);
   if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
   return parts.join(" ");
@@ -530,11 +567,15 @@ export const TIDY_TODO_TARGET = "leftovers";
  * page is, that nothing goes by itself, what the two buttons do, and the
  * one thing MindFlock can't see. */
 export const TIDY_INTRO =
-  "What closed sessions left behind: their folders, and programs they left running. Nothing here goes by itself, and MindFlock deletes nothing. " +
+  "What closed and deleted sessions left behind: their folders, and programs they left running. Nothing here goes by itself, and MindFlock deletes nothing. " +
   "Put back returns a folder to where it was; Move to Trash sends it to your Trash, where you can still get it back. " +
   "MindFlock can't see programs another user runs, so close those yourself first.";
 
 /** Left over with nothing in it. */
+/** The phone's Left over (folders put away only: no Disk cleanup there)
+ * when none is. */
+export const HELD_EMPTY = "Nothing put away. When you delete a session, its folder waits here until you put it back or move it to the Trash.";
+
 export const TIDY_EMPTY =
   "Nothing left over. When a session closes, what it leaves behind shows up here: its folder, a program still running, a finished session still open. Each says why it is here.";
 

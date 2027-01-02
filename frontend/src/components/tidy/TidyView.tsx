@@ -41,6 +41,9 @@ import {
   dropGroupBody,
   forgetBody,
   forgetAllBody,
+  forgetTitle,
+  startHere,
+  START_HERE,
   strayBody,
   type StrayFolder,
   type HeldFolder,
@@ -84,6 +87,7 @@ import {
   useLeftovers,
 } from "./useLeftovers";
 import { inUseOthers, othersText, reopenFromList } from "../../lib/sessionActions";
+import { postInstance } from "../../lib/newBlock";
 import { Confirm } from "../ui/Confirm";
 import { btnClass } from "../ui/Button";
 import { stateChipClass } from "../ui/StateChip";
@@ -150,6 +154,9 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
   const [forgetAsk, setForgetAsk] = useState<string>("");
   const [busy, setBusy] = useState("");
   const [result, setResult] = useState("");
+  // After Put back of a deleted session's folder: the one next step, a new
+  // session there on its branch (the existing start, working in place).
+  const [startAt, setStartAt] = useState<{ path: string; title: string } | null>(null);
   const names = useMemo(() => new Map(readyItems.map((i) => [i.id, displayName(i.title)])), [readyItems]);
 
   // A session picked on the rail (Decisions, lib/decisionsPick): its row is
@@ -168,6 +175,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     if (busy || !ids.length) return;
     setBusy(key);
     setResult("");
+    setStartAt(null);
     try {
       setResult(removedLine(await removeReady(ids), (id) => names.get(id) || id));
     } catch (e) {
@@ -186,8 +194,11 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     if (busy || !ids.length) return;
     setBusy(key);
     setResult("");
+    setStartAt(null);
     try {
-      setResult(putBackLine(await putBackHeld(ids), heldName));
+      const r = await putBackHeld(ids);
+      setResult(putBackLine(r, heldName));
+      setStartAt(startHere(r));
     } catch (e) {
       setResult("Couldn’t put it back: " + errMsg(e));
     } finally {
@@ -201,6 +212,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     setTrashAnyway(null);
     setBusy(key);
     setResult("");
+    setStartAt(null);
     try {
       setResult(emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName));
     } catch (e) {
@@ -218,6 +230,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     if (busy || !titles.length) return;
     setBusy(key);
     setResult("");
+    setStartAt(null);
     try {
       setResult(resultLine(await closeLeftovers(titles)));
     } catch (err) {
@@ -233,6 +246,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
   const forget = async (ids: string[] | "all", rows: LostFolder[], key: string) => {
     if (busy) return;
     setForgetAsk("");
+    setStartAt(null);
     setBusy(key);
     try {
       const r = await forgetLost(ids, Object.fromEntries(rows.map((f) => [f.id, f.name])));
@@ -253,6 +267,35 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
     openSession(title);
     onLeave();
   };
+
+  const startThere = async () => {
+    if (busy || !startAt) return;
+    setBusy("start");
+    try {
+      const title = await postInstance({ title: startAt.title, repo_path: startAt.path, in_place: true }, "");
+      setStartAt(null);
+      open(title);
+    } catch (e) {
+      setResult("Couldn’t start a session there: " + errMsg(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  // The result line, with Start a session here when it offers one.
+  const resultBox = result ? (
+    <p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">
+      {result}
+      {startAt && (
+        <>
+          {" "}
+          <button type="button" className={btnClass("quiet", "sm")} id="tidy-start-here" disabled={!!busy} onClick={startThere}>
+            {busy === "start" ? "Starting…" : START_HERE}
+          </button>
+        </>
+      )}
+    </p>
+  ) : null;
 
   const folders = readyItems.length + kept.length + teardowns.length;
   const safeSessions = toClose(items, selectAllSafe(items, false));
@@ -278,11 +321,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
         <>
           {/* The last folder put back or moved to the Trash empties the list:
               what was done stays said above the empty line. */}
-          {result && (
-            <p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">
-              {result}
-            </p>
-          )}
+          {resultBox}
           <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
             {TIDY_EMPTY}
           </p>
@@ -292,11 +331,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
           <div className="tidy-head">
             <p className="tidy-intro muted">{TIDY_INTRO}</p>
           </div>
-          {result && (
-            <p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">
-              {result}
-            </p>
-          )}
+          {resultBox}
           {(folders > 0 || judging) && (
             <Group
               id="tidy-folders"
@@ -664,7 +699,7 @@ function LostRow({
       <div className="tidy-main">
         <div className="tidy-reason">{f.words}.</div>
         {asking && (
-          <Confirm inline title={"Forget " + f.name + "?"} body={forgetBody(f)} verb="Forget it" onConfirm={onForget} onCancel={onCancel} />
+          <Confirm inline title={forgetTitle(f)} body={forgetBody(f)} verb="Forget it" onConfirm={onForget} onCancel={onCancel} />
         )}
       </div>
       <div className="tidy-acts">

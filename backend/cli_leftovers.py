@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 import textwrap
 import time
@@ -386,11 +387,24 @@ def cmd_leftovers(args: argparse.Namespace) -> int:
     if action == "put-back":
         res = client.post(base, "/api/leftovers/put-back", {"ids": ids})
         for b in res.get("back") or []:
-            line = "%s is back in %s." % (
-                names.get(b.get("id"), b.get("id")),
-                home_short(str(b.get("path") or "")),
-            )
+            where = str(b.get("shown") or "") or home_short(str(b.get("path") or ""))
+            line = "%s is back in %s." % (names.get(b.get("id"), b.get("id")), where)
             print(line + (" " + b["note"] if b.get("note") else ""))
+            if b.get("start"):
+                # Its session was deleted: the one next step, as the app's
+                # Start a session here.
+                print(
+                    "Its session stays deleted. To carry on there: "
+                    "mindflock new --in-place -t %s %s"
+                    % (
+                        shlex.quote(str(b.get("title") or names.get(b.get("id"), ""))),
+                        (
+                            shlex.quote(where)
+                            if not where.startswith("~/")
+                            else "~/" + shlex.quote(where[2:])
+                        ),
+                    )
+                )
         for hid, why in (res.get("kept") or {}).items():
             print(
                 "%s stays put away: %s." % (names.get(hid, hid), why), file=sys.stderr

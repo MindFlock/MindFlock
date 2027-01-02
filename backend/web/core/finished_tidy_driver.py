@@ -467,7 +467,10 @@ def put_back(srv, ids: List[str]) -> dict:
     """The person's Put back: each held folder moves back to its own path
     (one rename, git told, HEAD back on its branch when it can be) and its
     closed session's entry says it is back → ``{"back": [{id, path,
-    note}], "kept": {id: why}}``."""
+    shown, note, title, start}], "kept": {id: why}}``: ``shown`` is the
+    path as every surface says it (``~``), ``start`` that its session was
+    deleted, so the one next step is a new session there (the result line's
+    Start a session here)."""
     from backend.web.core import holding
 
     back, kept = [], {}
@@ -485,8 +488,10 @@ def put_back(srv, ids: List[str]) -> dict:
             {
                 "id": hid,
                 "path": path,
+                "shown": holding.shown(path),
                 "note": note,
                 "title": str((rec or {}).get("title") or ""),
+                "start": (rec or {}).get("kind") == "deleted",
             }
         )
     if back:

@@ -64,8 +64,8 @@ export function confirmDelete(item: SessionItem, name: string | undefined, onYes
   if (typeof document === "undefined") return;
   const verb = item.label.replace(/…$/, "");
   if (item.key === "delete" && row) {
-    askDelete([row.title], [row], name ? verb + " " + name + "?" : verb + " this session?", verb === "Delete" ? "Delete session" : verb, (deleteBranch, risks) =>
-      onYes({ deleteBranch, risks })
+    askDelete([row.title], [row], name ? verb + " " + name + "?" : verb + " this session?", verb === "Delete" ? "Delete session" : verb, (deleteBranch, risks, checked) =>
+      onYes({ deleteBranch, risks, checked })
     );
     return;
   }

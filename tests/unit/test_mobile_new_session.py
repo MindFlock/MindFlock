@@ -291,9 +291,17 @@ def test_mobile_start_is_guarded_by_the_confirm_tick():
     # The memory confirm's Start anyway is a second startSession call, so it
     # passes the same guard rather than POSTing around it.
     assert "memoryConfirm(err, function () { startSession(true); })" in start_fn
-    # And there is exactly one place that creates a session.
+    # And there is exactly one place that creates a session in a folder the
+    # person named. The one other create is Left over's Start a session here
+    # (startInFolder): in place, in the folder Put back just returned, and it
+    # never asks for a folder to be made, so a missing one is refused ("No
+    # folder at …") and the tick above has nothing to guard there.
     assert js.count('fetch(devicePath(p.device, "/api/instances"), {') == 1
-    assert 'fetch("/api/instances", {' not in js
+    assert js.count('fetch("/api/instances", {') == 1
+    start_in = js[js.index("function startInFolder(") :]
+    start_in = start_in[: start_in.index("\n  }\n")]
+    assert 'fetch("/api/instances", {' in start_in
+    assert "in_place: true" in start_in and "create_folder" not in start_in
 
 
 def test_mobile_confirm_tick_defaults_off_and_names_the_folder():

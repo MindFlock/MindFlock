@@ -59,6 +59,7 @@ import { confirmPop, errorPop } from "./errorPop";
 import { windowName } from "./windowName";
 import { keptBranchText, riskLine, type BranchRisk } from "./deleteCheck";
 import { leftoversChanged } from "../components/tidy/useLeftovers";
+import { othersText } from "../components/tidy/tidyModel";
 
 function caps() {
   return queryClient.getQueryData<Config>(["config"])?.caps ?? {
@@ -516,11 +517,9 @@ export function inUseOthers(err: unknown): string[] | null {
   return body.others.map(String);
 }
 
-/** The sentence about programs MindFlock didn't start in a folder that is
- * about to move (judge 17, Z2): they are named, never ended. */
-export function othersText(names: string[]): string {
-  return "Also in use by programs MindFlock didn't start: " + names.join(", ") + ". They keep running; the folder moves under them.";
-}
+// The sentence about programs MindFlock didn't start in a folder that is
+// about to move: components/tidy/tidyModel (the phone's Left over says it too).
+export { othersText };
 
 /** Only programs MindFlock didn't start: the card's button is "Delete
  * anyway" (nothing of the session's to end). */
@@ -933,6 +932,10 @@ export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in
 export interface DeleteHow {
   deleteBranch?: boolean;
   risks?: BranchRisk[];
+  /** The question's check had answered when Delete was pressed: `risks`
+   * then says for sure which branches stay, so the toast may say the
+   * branch went. */
+  checked?: boolean;
   /** The person pressed "End them and delete" on the card that named what
    * the Shell tab still runs (a 409 "shell busy"). */
   endShell?: boolean;
@@ -949,7 +952,7 @@ export type AskDelete = (
   rows: ReadonlyArray<{ title?: string; branch?: string; in_place?: boolean }>,
   heading: string,
   verb: string,
-  onYes: (deleteBranch: boolean, risks: BranchRisk[]) => void
+  onYes: (deleteBranch: boolean, risks: BranchRisk[], checked?: boolean) => void
 ) => void;
 let askDeleteNow: AskDelete | null = null;
 export function setAskDelete(ask: AskDelete | null): void {
@@ -970,8 +973,8 @@ export async function deleteSession(
     // The question with the branch's number and its box (judge 10 daily 5).
     const row = instances().find((i) => i.title === title);
     if (askDeleteNow)
-      askDeleteNow([title], [row || { title }], "Delete " + displayName(title) + "?", "Delete session", (deleteBranch, risks) =>
-        void deleteSession(title, true, { deleteBranch, risks }).then(done)
+      askDeleteNow([title], [row || { title }], "Delete " + displayName(title) + "?", "Delete session", (deleteBranch, risks, checked) =>
+        void deleteSession(title, true, { deleteBranch, risks, checked }).then(done)
       );
     else
       // Not loaded (a test, a page without the sidebar): the plain question,
@@ -999,7 +1002,11 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   // branch with commits that are nowhere else stays unless the box was
   // ticked (the server keeps it without the word too).
   const before = beginEnd([title]);
-  const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch), elsewhere);
+  // The branch: one that stays says why; one the check said goes (or the
+  // box deleted) says it went and that Put back brings it back.
+  const stays = keptBranchText(how.risks || [], !!how.deleteBranch);
+  const went = !inPlace && !!row?.branch && !stays && !!how.checked && (!!how.deleteBranch || !(how.risks || []).length);
+  const said = deletedToastText(name, inPlace, null, stays || (went ? BRANCH_WENT : ""), elsewhere);
   const openLeftOver = () => {
     leftoversChanged();
     useUi.getState().openDecisions({ tab: "leftovers" });
@@ -1053,6 +1060,9 @@ export function deletedToastText(name: string, inPlace: boolean, kept?: string |
     (kept ? " · " + kept : "")
   );
 }
+
+/** The Delete toast's words for a branch that went with the session. */
+export const BRANCH_WENT = "its branch went too, and Put back brings it back";
 
 /** The Delete toast's button: Left over, where Put back is (this
  * computer's; another computer's Left over is opened there). */

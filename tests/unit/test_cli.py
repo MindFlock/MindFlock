@@ -1097,6 +1097,22 @@ class TestNewCommand:
         assert cli.main(["new", str(repo)]) == 0
         assert api.posts[0][1]["title"] == "myrepo-3"
 
+    def test_in_place_works_in_the_folder_itself(self, monkeypatch, capsys, tmp_path):
+        # The next step Put back names for a deleted session's folder: the
+        # app's "This folder directly", on the branch the folder has out.
+        api = _FakeApi(
+            monkeypatch,
+            listings=[[], [{"title": "w", "status": "running"}]],
+            post_result={"title": "w"},
+        )
+        repo = tmp_path / "w"
+        repo.mkdir()
+        assert cli.main(["new", "--in-place", "-t", "w", str(repo)]) == 0
+        payload = api.posts[0][1]
+        assert payload["in_place"] is True and payload["repo_path"] == str(repo)
+        assert cli.main(["new", "-t", "w", str(repo)]) == 0
+        assert "in_place" not in api.posts[1][1]
+
     def test_provision_flags_forwarded(self, monkeypatch, capsys, tmp_path):
         api = _FakeApi(
             monkeypatch,

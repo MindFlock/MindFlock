@@ -975,3 +975,39 @@ def test_reopen_during_a_running_delete_waits_or_refuses(env, monkeypatch):
     finally:
         timer.cancel()
     assert open(os.path.join(path, "notes.txt")).read() == "half a thought\n"
+
+
+def test_put_back_of_a_deleted_sessions_folder_offers_a_start_there(env, monkeypatch):
+    # The result line's one next step (Start a session here) and the path as
+    # every surface says it: the server's "~" spelling.
+    from backend.web.core import finished_tidy_driver as ftd
+
+    monkeypatch.setattr(ftd, "_entries", lambda srv: [])
+    monkeypatch.setattr(ftd, "_log", lambda *a, **kw: None)
+    entry, path = closed(env, "w1")
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="deleted")
+    assert rec and not err, err
+    monkeypatch.setenv("HOME", os.path.dirname(os.path.dirname(path)))
+    (b,) = ftd.put_back(None, [rec["id"]])["back"]
+    assert b["start"] is True and b["title"] == "w1"
+    assert b["shown"] == "~/" + os.path.join(
+        os.path.basename(os.path.dirname(path)), os.path.basename(path)
+    )
+    # A folder put away any other way: no start offered.
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="put_away")
+    assert rec and not err, err
+    (b,) = ftd.put_back(None, [rec["id"]])["back"]
+    assert b["start"] is False
+
+
+def test_shown_spells_the_home_folder_as_tilde_through_links(tmp_path, monkeypatch):
+    real = tmp_path / "real-home"
+    (real / "w").mkdir(parents=True)
+    link = tmp_path / "home-link"
+    link.symlink_to(real)
+    monkeypatch.setenv("HOME", str(link))
+    assert holding.shown(str(link / "w")) == "~/w"
+    assert holding.shown(str(real / "w")) == "~/w"  # /private/var vs /var
+    assert holding.shown(str(link)) == "~"
+    assert holding.shown(str(tmp_path / "elsewhere")) == str(tmp_path / "elsewhere")
+    assert holding.shown("") == ""

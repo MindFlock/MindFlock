@@ -300,6 +300,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="run repo setup / warm test caches (provisioned mode)",
     )
     new.add_argument(
+        "--in-place",
+        action="store_true",
+        dest="in_place",
+        help="work directly in REPO_PATH, on the branch it has out, with no "
+        'new worktree or branch (the app\'s "This folder directly"; a folder Put '
+        "back returned)",
+    )
+    new.add_argument(
         "--strategy",
         choices=("worktree", "clone"),
         default="worktree",
@@ -2001,6 +2009,8 @@ def _cmd_new(args: argparse.Namespace) -> int:
     if args.provision:
         payload["provisioned"] = True
         payload["workspace_strategy"] = args.strategy
+    if getattr(args, "in_place", False):
+        payload["in_place"] = True
     payload.update(_start_body(args) or {})
     created = client.post(base, "/api/instances", payload)
     title = str((created or {}).get("title") or title)  # server may re-derive it

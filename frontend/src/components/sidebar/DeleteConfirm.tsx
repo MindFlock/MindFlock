@@ -33,7 +33,7 @@ export interface DeleteConfirmProps {
   onCancel(): void;
   /** `deleteBranch`: the box was ticked (only offered when a branch holds
    * commits that are nowhere else). `risks`: those branches. */
-  onConfirm(deleteBranch: boolean, risks: BranchRisk[]): void;
+  onConfirm(deleteBranch: boolean, risks: BranchRisk[], known?: boolean): void;
 }
 
 export function DeleteConfirm({ titles, rows, title, verb, extra, initialFocus, onCancel, onConfirm }: DeleteConfirmProps) {
@@ -65,7 +65,7 @@ export function DeleteConfirm({ titles, rows, title, verb, extra, initialFocus, 
       destructive
       initialFocus={initialFocus}
       onCancel={onCancel}
-      onConfirm={() => onConfirm(drop && risks.length > 0, risks)}
+      onConfirm={() => onConfirm(drop && risks.length > 0, risks, known)}
     >
       {risks.length > 0 && (
         <label className="check mf-delete-branch">
@@ -190,7 +190,7 @@ const KEEP_FOCUS = {
 
 /** Ask the Delete question in a root of its own (it stays up after the menu
  * that opened it has closed), for callers outside React. */
-export function askDelete(titles: readonly string[], rows: readonly Row[], heading: string, verb: string, onYes: (deleteBranch: boolean, risks: BranchRisk[]) => void) {
+export function askDelete(titles: readonly string[], rows: readonly Row[], heading: string, verb: string, onYes: (deleteBranch: boolean, risks: BranchRisk[], checked?: boolean) => void) {
   if (typeof document === "undefined") return;
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -207,9 +207,9 @@ export function askDelete(titles: readonly string[], rows: readonly Row[], headi
       verb={verb}
       initialFocus={KEEP_FOCUS}
       onCancel={done}
-      onConfirm={(drop, risks) => {
+      onConfirm={(drop, risks, known) => {
         done();
-        onYes(drop, risks);
+        onYes(drop, risks, known);
       }}
     />
   );
