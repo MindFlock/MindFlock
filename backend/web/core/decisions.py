@@ -60,6 +60,7 @@ from urllib.parse import quote
 
 from backend.words import state_word as _state_word
 from backend.web.core import answer_block as _ab
+from backend.web.core import card_rules as _card_rules
 from backend.web.core import carry as _carry
 from backend.web.core import prompt_truth as _truth
 from backend.web.core import remote_gap as _gap
@@ -2152,6 +2153,31 @@ def _latest_routes(titles) -> Dict[str, dict]:
     return routes
 
 
+def _passed_work(ctx: _Ctx, c: dict) -> Optional[dict]:
+    """The check card ``c`` as a deliverable (core.deliverables ``record``)
+    when its work passed (core.card_rules ``review_passed``), else None:
+    then it is a card."""
+    checks = _review_checks(c, ctx)
+    changed = ((ctx.carry or {}).get("files") or {}).get(str(c.get("session") or ""))
+    paths = [str(f.get("path") or "") for f in changed or () if isinstance(f, dict)]
+    ok, _why = _card_rules.review_passed(c, checks, paths)
+    if not ok:
+        return None
+    title = str(c.get("session") or "")
+    what = _one_line(c.get("title") or title, 120)
+    pr = c.get("pr") if isinstance(c.get("pr"), dict) else {}
+    return {
+        "key": _carry.card_key(str(c.get("id") or ""), c.get("finished_at")),
+        "lineage_id": _lineage(title, ctx.by_title),
+        "session": title,
+        "words": (
+            "%s: %s" % (what, checks_head(checks)) if what else checks_head(checks)
+        ),
+        "at": _num(c.get("finished_at")) or _num(c.get("updated_at")),
+        "link": str(pr.get("url") or ""),
+    }
+
+
 def _review_card(ctx: _Ctx, c: dict) -> dict:
     """A "Ready to check" card: the whole review (SPEC §6.1.1)."""
     title = str(c.get("session") or "")
@@ -2747,6 +2773,8 @@ def build(
     annotate: Optional[Callable[[List[dict]], None]] = None,
     order: Optional[Callable[[dict], tuple]] = None,
     answers: "Iterable[dict] | Callable[[], Iterable[dict]]" = (),
+    delivered: Optional[List[dict]] = None,
+    rules: bool = False,
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -2759,6 +2787,10 @@ def build(
     check cards. ``followups``: the follow-ups in ``needs_you``.
     ``autopilot``: the Fast-track records (how far a Yes carries the work).
     ``dismissed``: card ids the person left ("Leave it closed").
+    ``rules``: what becomes a card (core.card_rules) — housekeeping kinds
+    left out, and a check card whose work passed left out and appended to
+    ``delivered`` as a deliverable; the live list (:func:`decisions`) sets
+    it, a builder's own tests read every card it can make.
     ``cards_in``: cards built elsewhere in this contract (core.placement's
     "Can <device> take sessions…?", core.memory_episode's Ask-me move,
     providers.profile_home's "Share conversation history…?",
@@ -2878,6 +2910,13 @@ def build(
     for c in reviews or ():
         if isinstance(c, dict) and _review_open(c) and not _past_review(ctx, c):
             try:
+                # Finished work that passed is not a card: it is a
+                # deliverable of its project (core.card_rules, w200).
+                done = _passed_work(ctx, c) if rules else None
+                if done is not None:
+                    if delivered is not None:
+                        delivered.append(done)
+                    continue
                 add(_review_card(ctx, c))
             except Exception:  # noqa: BLE001
                 gap("reviews")
@@ -2967,6 +3006,9 @@ def build(
     held = set()
     for c in cards:
         if c["id"] in gone or c["id"] in seen_ids:
+            continue
+        if rules and c.get("kind") in _card_rules.HOUSEKEEPING:
+            # About MindFlock itself: never a card (core.card_rules).
             continue
         title = (c.get("session") or {}).get("title") or ""
         if title:
@@ -3564,6 +3606,7 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
 
         return _needs_you.answers(limit=50)
 
+    delivered: List[dict] = []
     out = build(
         rows,
         waiting,
@@ -3584,8 +3627,17 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         # One card: a live check's checklist speaks through live_check.
         narrow=narrow,
         answers=answered,
+        delivered=delivered,
+        rules=True,
         **hooks,  # type: ignore[arg-type]
     )
+    if delivered:
+        try:
+            from backend.web.core import deliverables as _deliverables
+
+            _deliverables.record(delivered, rows)
+        except Exception:  # noqa: BLE001 — the next read records it
+            pass
     if overlaps:
         try:
             from backend.web.core import overlap as _overlap

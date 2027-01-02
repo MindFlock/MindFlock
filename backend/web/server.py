@@ -501,6 +501,7 @@ from backend.web.core import sleep as _sleep
 from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
 from backend.web.core import self_watch as _self_watch
+from backend.web.core import auto_answer as _auto_answer
 from backend.web.core import long_commands as _long_commands
 from backend.web.core import agent_cgroups as _agent_cgroups
 from backend.web.core import fair_share as _fair_share
@@ -807,6 +808,7 @@ from backend.web.routes import overlap as _overlap_routes
 from backend.web.core import team_ops as _team_ops
 from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import self_watch as _self_watch_routes
+from backend.web.routes import danger_list as _danger_list_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
@@ -3526,6 +3528,16 @@ def _new_dialog_watch():
     )
 
 
+def _auto_answer_enabled() -> bool:
+    """Whether the dialog watch answers permissions that are not on the
+    danger list (core.auto_answer). Off under pytest and with
+    ``MINDFLOCK_AUTO_YES=0``; the list's own ``auto_yes`` is read per
+    prompt."""
+    if os.environ.get("MINDFLOCK_AUTO_YES", "").strip() == "0":
+        return False
+    return "PYTEST_CURRENT_TEST" not in os.environ
+
+
 async def _dialog_watch_loop() -> None:
     """Republish a session the moment a dialog appears on (or leaves) its
     screen (core.state_events.DialogWatch; started by the lifespan)."""
@@ -3540,6 +3552,13 @@ async def _dialog_watch_loop() -> None:
                 watch.poll(())  # forget every session's state
             for title, screen, stable in acts:
                 try:
+                    if stable and screen is not None and _auto_answer_enabled():
+                        # A permission not on the danger list is answered
+                        # Yes at once (core.auto_answer): no card, a line.
+                        got = await asyncio.to_thread(_auto_answer.maybe_answer, title)
+                        if got and got.get("answered"):
+                            _note_dialog_input(title)
+                            continue
                     await asyncio.to_thread(_republish_dialog, title, screen, stable)
                 except Exception:  # noqa: BLE001 — one session can't drop the rest
                     pass
@@ -14818,6 +14837,7 @@ app.include_router(_fair_share_routes.router)
 
 # --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------
 app.include_router(_self_watch_routes.router)
+app.include_router(_danger_list_routes.router)
 
 # --- The hub (shared files, images and snippets): routes/hub.py -------------
 app.include_router(_hub_routes.router)
