@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -204,6 +205,44 @@ def test_snapshot_holds_every_change_and_leaves_the_source_alone(repo):
     assert _status(repo.wt) == before
     assert _git(repo.wt, "diff", "--cached", "--name-status") == staged_before
     assert _git(repo.wt, "rev-parse", "HEAD") == repo.tip
+
+
+def test_snapshot_sees_an_edit_only_the_racy_git_rule_catches(repo):
+    """An edit that keeps a file's size, inode and mtime matches its index
+    entry on stat: on Linux a second is all the clock tells and ext4 hands a
+    rewritten file its old inode. git still reads such an entry again when
+    it is no older than the index file itself (the racy-git rule), so the
+    snapshot's COPY of the index must keep the index's mtime. A fresh mtime
+    made the entry look settled and the edit was left out of the snapshot,
+    so a move could leave it behind and come_home's tree_of changed its
+    answer a second later (test_come_home's judge 15, on GitHub)."""
+    wt = repo.wt
+    # ctime is whatever second the test runs in: only mtime is under test.
+    _git(wt, "config", "core.trustctime", "false")
+    past = time.time_ns() - 3600 * 10**9
+    f = os.path.join(wt, "same.txt")
+    _write(wt, "same.txt", "mine\n")
+    os.utime(f, ns=(past, past))
+    _git(wt, "add", "same.txt")
+    _git(wt, "commit", "-q", "-m", "same")
+    with open(f, "r+") as fh:  # in place: the same inode, the same size
+        fh.write("away\n")
+    os.utime(f, ns=(past, past))
+    index = _git(wt, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    os.utime(index, ns=(past, past))  # the entry is as new as its index
+    seen = subprocess.run(
+        ["git", "--no-optional-locks", "status", "--porcelain"],
+        cwd=wt,
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout.decode()
+    assert seen == " M same.txt\n"  # git itself sees the edit
+    snap = sgit.snapshot_changes(wt)
+    assert snap and _git(wt, "show", snap + ":same.txt") == "away"
+    from backend.web.core import placement_handoff
+
+    assert placement_handoff.tree_of(wt) == _git(wt, "rev-parse", snap + "^{tree}")
+    assert os.stat(index).st_mtime_ns == past  # the real index only read
 
 
 def test_apply_snapshot_reproduces_the_tree_unstaged(repo, tmp_path):

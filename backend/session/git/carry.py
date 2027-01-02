@@ -75,9 +75,14 @@ def snapshot_changes(worktree_path: str) -> str:
         env = {"GIT_INDEX_FILE": index}
         # Starting from a copy of the real index keeps its stat cache, so only
         # the files that changed are hashed again; a missing index (nothing
-        # ever staged) starts from HEAD.
+        # ever staged) starts from HEAD. ``copy2``, not ``copyfile``: the copy
+        # keeps the index's mtime. git reads an entry again when it is no
+        # older than the index file (racy git): an edit that kept the file's
+        # size, inode and mtime second (ext4 reuses a rewritten file's inode)
+        # matches the entry on stat, and a fresh mtime on the copy made it
+        # look settled: the edit was left out of the snapshot.
         try:
-            shutil.copyfile(real_index, index)
+            shutil.copy2(real_index, index)
         except OSError:
             _out(worktree_path, "read-tree", "HEAD", env=env)
         _out(worktree_path, "add", "-A", "--", ":/", env=env)
