@@ -1253,7 +1253,7 @@ def test_mobile_banner_log_copy_redacts_token_and_qr(monkeypatch):
     logged = server._mobile_banner(for_log=True)
     assert "sekret-token-xyz" in full
     assert "sekret-token-xyz" not in logged
-    assert "redacted" in logged
+    assert "`mindflock token`" in logged  # says where the token is instead
     assert "Scan from a phone" not in logged  # the QR block-art encodes ?token=…
 
 

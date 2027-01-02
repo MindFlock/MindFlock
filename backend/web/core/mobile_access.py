@@ -241,13 +241,45 @@ def _serve_mode_setting() -> str:
         return ""
 
 
+#: What the banner says in place of the access token, and of the sign-in QR
+#: (which *encodes* ``?token=…``), wherever it is not a person's terminal.
+TOKEN_ELSEWHERE = (
+    "  Access token: not shown here — run `mindflock token`,"
+    " or see Settings → Security"
+)
+QR_ELSEWHERE = "  Sign-in QR: not shown here — see Settings → Your phone"
+
+
+def console_is_terminal(stream=None) -> bool:
+    """Whether ``stream`` (default: stdout) is a person's terminal. False for
+    a pipe, a file, the desktop app's server log, a service's journal, and a
+    closed stdout. Never raises."""
+    stream = sys.stdout if stream is None else stream
+    try:
+        return bool(stream is not None and stream.isatty())
+    except Exception:  # noqa: BLE001 — a stream without a tty answers no
+        return False
+
+
+def console_banner() -> str:
+    """The startup banner for stdout: the full one (token + QR) only on a
+    person's terminal; the copy without them anywhere else stdout goes (the
+    login service's journal, the desktop app's server log, a pipe, a
+    file)."""
+    srv = _server()
+    return srv._mobile_banner(
+        for_log=srv._under_login_service() or not console_is_terminal()
+    )
+
+
 def _mobile_banner(*, for_log: bool = False) -> str:
-    """The startup banner. ``for_log=True`` builds the copy written to the log
-    file: the access token is redacted and the QR is dropped entirely — the QR
-    *encodes* ``?token=…``, so block-art in a log file would still be a
-    scannable copy of the secret. Secrets belong on the operator's console
-    (stdout) and in Settings → Security, never in ``mindflock.log`` (which
-    ``GET /api/logs`` serves back out)."""
+    """The startup banner. ``for_log=True`` builds the copy for anywhere
+    but a person's terminal (the log file, a service's journal, a pipe):
+    no access token and no QR — the QR *encodes* ``?token=…``, so block-art
+    there would still be a scannable copy of the secret. That copy says
+    where to get each instead (``mindflock token``, Settings → Security,
+    Settings → Your phone). ``mindflock.log`` is served back out by
+    ``GET /api/logs``."""
     srv = _server()
     port = srv._server_port()
     shared = _shared_link.advertised_url()
@@ -310,16 +342,14 @@ def _banner_signin(srv, qr_url, for_log: bool, *, shared: bool) -> list:
     if token:
         lines.append("")
         if for_log:
-            lines.append(
-                "  Access token: <redacted — see the startup console"
-                " or Settings → Security>"
-            )
+            lines.append(TOKEN_ELSEWHERE)
         else:
             lines.append("  Access token (enter it on the sign-in page): %s" % token)
     qr_target = qr_url
     if qr_url and token:
         if for_log:
             qr_target = None  # the QR encodes ?token=… — never log it
+            lines.append(QR_ELSEWHERE)
         else:
             qr_target = _with_tokens(qr_url, tokens)
 

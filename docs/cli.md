@@ -62,8 +62,11 @@ Tailscale on the Windows side). `MINDFLOCK_BIND_ALL=1` asks for every interface
 on purpose (a phone on your LAN without Tailscale). It auto-enables the
 access-token gate:
 unauthenticated clients get 401, and the token + QR code are printed in the
-startup banner. `mindflock token` prints the same token later (it reads the
-settings store directly, so it works with no server running). The default `serve` (local) binds 127.0.0.1 only.
+startup banner when it is a terminal. Anywhere else (a service's journal, the
+desktop app's server log, a pipe or a file) the banner says where to get them
+instead: `mindflock token` prints the token (it reads the settings store
+directly, so it works with no server running), and Settings → Your phone shows
+the QR. The default `serve` (local) binds 127.0.0.1 only.
 
 ### The three steps (every terminal door)
 
