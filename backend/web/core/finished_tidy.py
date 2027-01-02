@@ -199,6 +199,8 @@ RESTORED_HOLD_S = 30 * 60.0
 #: Plain-words reasons the pass itself adds.
 K_REOPENED = "it was reopened"
 K_JUST_BACK = "it was just reopened"
+#: Why a closed session's folder is not offered yet (:func:`may_put_away`).
+K_WAITING = "closed %s: a closed session's folder waits %s before it can be put away"
 
 
 # ------------------------------------------------------------------ entries
@@ -249,6 +251,40 @@ def due(entry: dict, now: Optional[float] = None) -> bool:
         return False
     wait = WAIT_S if started_by_agent(entry) else PERSON_WAIT_S
     return now - ts >= wait
+
+
+def wait_words(entry: dict) -> str:
+    """How long ``entry``'s folder waits after the close, in words."""
+    return "10 minutes" if started_by_agent(entry) else "a day"
+
+
+def may_put_away(
+    entry: dict, usage: Optional[gc.Usage] = None, *, now: Optional[float] = None
+) -> dict:
+    """May a closed session's folder be put away now, losing nothing? →
+    :func:`check`'s answer once its wait is over (:func:`due`), else one that
+    says the wait (``wait``: True). The ONE judgement of a folder a Recently
+    closed entry names: Left over's Folders list (finished_tidy_driver.judge)
+    and Settings › Disk cleanup (worktree_gc_driver.scan) both show it, so
+    the two never disagree about one folder. Read-only."""
+    now = time.time() if now is None else now
+    if not tidied(entry) and not entry.get("wiped") and not due(entry, now):
+        ts = closed_ts(entry)
+        return {
+            "ok": False,
+            "why": K_WAITING
+            % (
+                gc._ago(now - ts) if ts else "at a time not recorded",
+                wait_words(entry),
+            ),
+            "path": folder_of(entry),
+            "repo": "",
+            "branch": "",
+            "wait": True,
+        }
+    out = check(entry, usage)
+    out["wait"] = False
+    return out
 
 
 def backlog(entry: dict, since: float) -> bool:

@@ -3,12 +3,15 @@
 
 With no option it only LISTS (a dry run): every leftover worktree and session
 clone, its size, whether it can go, and why the rest stays. Nothing is
-deleted (1.0): ``--collect`` moves the provably safe set whole to Left over
-(the holding folder); ``--remove ITEM`` moves one there, asking first (or
-``--yes``) when it holds work, which goes with it; ``--inspect ITEM`` looks
-inside a folder whose files can't be checked (its repository, or git's record
-of it, is gone), and ``--remove ITEM --even-unchecked`` moves one to Left over
-after printing the same facts; ``--mode`` / ``--after-days`` set the
+deleted (1.0): ``--collect`` puts the provably safe set away, each folder
+whole, in Left over (the holding folder); ``--put-away ITEM`` (``--remove``,
+its old name, still works) puts one away, asking first (or ``--yes``) when
+it holds work, which goes with it; ``--inspect ITEM`` looks inside a folder
+whose files can't be checked (its repository, or git's record of it, is
+gone), and ``--put-away ITEM --even-unchecked`` puts one away after printing
+the same facts. A folder a Recently closed session names is judged as Left
+over judges it, and put away through the tidy: its row stays, and
+``mindflock reopen`` brings it back; ``--mode`` / ``--after-days`` set the
 background behaviour. Left over's Put back returns a folder; its Move to
 Trash sends it to the system's Trash.
 
@@ -60,31 +63,39 @@ def add_parser(sub, server_opts) -> None:
             "the rest stays. Can go = no session, route or run uses it, "
             "nothing uncommitted, every commit is in the base branch or on a "
             "remote (squash and rebase merges count, also after the base "
-            "moved on), unused longer than cleanup.after_days. "
-            "MindFlock deletes nothing: --collect moves exactly that set, "
-            "each folder whole, to Left over, and deletes a branch only when "
-            "it is merged. --remove "
-            "ITEM moves one item there; one that holds work asks first, and "
+            "moved on), unused longer than cleanup.after_days. A folder a "
+            "session in Recently closed names is judged as Left over judges "
+            "it instead: it can go once its wait is over (a day; an agent's, "
+            "10 minutes) and nothing in it would be lost, and putting it away "
+            "keeps its Recently closed row, so `mindflock reopen` brings it "
+            "back. MindFlock deletes nothing: --collect puts exactly that set "
+            "away, each folder whole, in Left over, and deletes a branch only "
+            "when it is merged. --put-away "
+            "ITEM puts one item away; one that holds work asks first, and "
             "its work goes with it. In Left over (`mindflock leftovers`), "
             "put-back returns a folder and trash sends it to your Trash; the "
             "space comes back when you empty the Trash. A folder whose files can't be checked "
             "(its repository, or git's record of it, is gone) is never "
-            "collected: --inspect ITEM shows what is in it, and --remove ITEM "
-            "--even-unchecked moves it to Left over too."
+            "collected: --inspect ITEM shows what is in it, and --put-away "
+            "ITEM --even-unchecked puts it away too."
         ),
     )
     act = p.add_mutually_exclusive_group()
     act.add_argument(
         "--collect",
         action="store_true",
-        help="move every item marked 'can go' to Left over now",
+        help="put every item marked 'can go' away in Left over now",
     )
     act.add_argument(
-        "--remove",
+        "--put-away",
         metavar="ITEM",
+        dest="remove",
         default=None,
-        help="move one item to Left over: its path, its name in the list, or its id",
+        help="put one item away in Left over: its path, its name in the list, "
+        "or its id",
     )
+    # Its old name, for scripts that use it: not shown.
+    act.add_argument("--remove", dest="remove", default=None, help=argparse.SUPPRESS)
     act.add_argument(
         "--inspect",
         metavar="ITEM",
@@ -97,11 +108,11 @@ def add_parser(sub, server_opts) -> None:
         "--even-unchecked",
         action="store_true",
         dest="even_unchecked",
-        help="with --remove: move a folder whose files can't be checked whole "
-        "to Left over (the facts are printed first; asks unless --yes)",
+        help="with --put-away: put away a folder whose files can't be "
+        "checked, whole (the facts are printed first; asks unless --yes)",
     )
     p.add_argument(
-        "--yes", "-y", action="store_true", help="with --remove: don't ask first"
+        "--yes", "-y", action="store_true", help="with --put-away: don't ask first"
     )
     p.add_argument(
         "--mode",
@@ -362,8 +373,8 @@ def render_summary(rep: dict, show_all: bool = False, no_size: bool = False) -> 
         out.append(
             "%d can't be checked (%s): their repository, or git's record of them, is "
             "gone. They never go by themselves; look inside with "
-            "mindflock clean --inspect ITEM, move one to Left over with "
-            "--remove ITEM --even-unchecked."
+            "mindflock clean --inspect ITEM, put one away with "
+            "--put-away ITEM --even-unchecked."
             % (s["unchecked_count"], human(s.get("unchecked_bytes")))
         )
     if s.get("safe_count"):
@@ -643,7 +654,7 @@ _WORK_CODES = frozenset(
 def _nothing_moved() -> str:
     """The refusal line; without a terminal the question could not be asked,
     so it says how to go ahead (as `mindflock leftovers trash` does)."""
-    return "Nothing moved." + (
+    return "Nothing put away." + (
         "" if sys.stdin.isatty() else " (No terminal to ask: add --yes.)"
     )
 
@@ -667,7 +678,7 @@ def _remove_unchecked(be, args, it: dict) -> int:
                 "Its files can't be checked, so it isn't moved without "
                 "--even-unchecked. To move it to Left over (Move to Trash "
                 "there sends it to your Trash):\n"
-                "  mindflock clean --remove %s --even-unchecked" % args.remove
+                "  mindflock clean --put-away %s --even-unchecked" % args.remove
             )
             return 1
         if not args.yes and not _confirm(
@@ -683,11 +694,11 @@ def _remove_unchecked(be, args, it: dict) -> int:
             return 1
     out = be.remove(it["id"], True, even_unchecked=bool(args.even_unchecked))
     if not out.get("ok"):
-        print("error: %s" % (out.get("error") or "not moved"), file=sys.stderr)
+        print("error: %s" % (out.get("error") or "not put away"), file=sys.stderr)
         return 1
     d = out.get("deleted") or {}
     print(
-        "moved %s to Left over (%s files, %s); Put back there returns it, "
+        "put away %s in Left over (%s files, %s); Put back there returns it, "
         "Move to Trash sends it to your Trash"
         % (plain_path(it.get("path") or ""), d.get("files", 0), human(d.get("bytes")))
     )
@@ -699,11 +710,11 @@ def collect_line(n: int, size) -> str:
     folders sit in Left over on the same disk until Move to Trash and an
     emptied Trash)."""
     if not n:
-        return "Nothing moved."
+        return "Nothing put away."
     import textwrap
 
     return textwrap.fill(
-        "%d moved to Left over (%s). Nothing is deleted: `mindflock leftovers` "
+        "%d put away in Left over (%s). Nothing is deleted: `mindflock leftovers` "
         "lists them, put-back returns one, trash sends it to your Trash, and "
         "the space comes back when you empty the Trash." % (n, human(size)),
         80,
@@ -721,7 +732,7 @@ def _confirm(prompt: str) -> bool:
 
 def cmd_clean(args: argparse.Namespace) -> int:
     if args.even_unchecked and not args.remove:
-        print("error: --even-unchecked goes with --remove ITEM", file=sys.stderr)
+        print("error: --even-unchecked goes with --put-away ITEM", file=sys.stderr)
         return 2
     be = _backend(args)
     if args.mode is not None or args.after_days is not None:
@@ -736,7 +747,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
         res = be.collect()
         for r in res.get("removed") or []:
             print(
-                "moved    %s  (%s)"
+                "put away %s  (%s)"
                 % (plain_path(r.get("path") or ""), human(r.get("freed_bytes")))
             )
         for b in res.get("branches_deleted") or []:
@@ -791,15 +802,15 @@ def cmd_clean(args: argparse.Namespace) -> int:
             print(
                 "It moves whole to Left over, its work with it; an unmerged branch is kept."
             )
-            if not _confirm("Move it to Left over anyway?"):
+            if not _confirm("Put it away in Left over anyway?"):
                 print(_nothing_moved())
                 return 1
             confirm = True
         res = be.remove(it["id"], confirm)
         if not res.get("ok"):
-            print("error: %s" % (res.get("error") or "not moved"), file=sys.stderr)
+            print("error: %s" % (res.get("error") or "not put away"), file=sys.stderr)
             return 1
-        print("moved %s to Left over" % plain_path(it.get("path") or ""))
+        print("put away %s in Left over" % plain_path(it.get("path") or ""))
         print("Put back there returns it; Move to Trash sends it to your Trash.")
         if res.get("branch_deleted"):
             print("deleted merged branch %s" % res["branch_deleted"])

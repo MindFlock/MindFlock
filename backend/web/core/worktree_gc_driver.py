@@ -10,8 +10,12 @@ these names it, and then nothing removes it, not even on request:
   paused — sleeping is a session too), or of ANY server sharing the state
   file (``state.json``, which the second server and the ticket pipeline
   write);
-* a session closed within the age line (it can still be reopened from
-  Recently closed: the closed record keeps its folder);
+* a session closed within the age line, for the git half's own removal
+  (which would take its Recently closed row with it). The list never
+  shows that: a folder a closed entry names gets the tidy's judgement
+  instead, the one Left over shows (:func:`judge_closed`,
+  ``finished_tidy.may_put_away``), and it is put away through the tidy,
+  so its row stays and Reopen brings it back;
 * a route that is not finished (``flights.list_flights``), a team run task
   that is not finished (``team_runs.list_runs``), queued prompts
   (``prompt_queue``) or a queued launch (``launch_queue.json``) — by session
@@ -712,6 +716,7 @@ def scan(
             usage, after_days=cfg["after_days"], now=now, fetch=fetch, progress=tell
         )
         items = items + _ledger_items(usage, items, cfg, now)
+        judge_closed(srv, items, now=now)
         apply_dismissals(items)
         _attribute(items, usage, now)
         left = gc.measure_sizes(items, now=now, walk=False, keep_only_these=True)
@@ -1018,6 +1023,11 @@ def collect_now(
             return fresh
 
         items = [i for i in rep["items"] if i.get("kind") not in dl.LEDGER_KINDS]
+        # A closed session's folder is put away by the tidy, never removed
+        # here: its Recently closed row stays and Reopen brings it back. The
+        # background pass leaves them to the tidy's own pass.
+        closed = [i for i in items if i.get("closed")]
+        items = [i for i in items if not i.get("closed")]
         offered: List[dict] = []
         if by == "auto":
             items, offered = _auto_only(srv, items)
@@ -1029,6 +1039,13 @@ def collect_now(
             after_remove=_after_remove(srv),
         )
         res["skipped"] += offered
+        if by != "auto":
+            _put_away_closed(
+                srv,
+                [i for i in closed if i.get("safe")],
+                res,
+                cap - len(res["removed"]),
+            )
         for r in res["removed"]:
             src = by_path.get(r["path"]) or {}
             r.setdefault("category", src.get("category") or r.get("kind") or "")
@@ -1067,6 +1084,187 @@ def collect_now(
             )
         _drop_from_report([r["path"] for r in res["removed"]])
         return res
+
+
+# ------------------------------------------------- closed sessions' folders
+#
+# A folder a Recently closed entry names has ONE judgement, the tidy's
+# (finished_tidy.may_put_away): Left over's Folders list shows it, and so
+# does this list, so the two never disagree about one folder. It is put
+# away through the tidy too (its row stays, and Reopen brings it back),
+# never removed here.
+
+
+def _closed_codes() -> List[Tuple[str, str, str]]:
+    """The tidy's reasons (``finished_tidy.K_*``) → this list's closed codes
+    and states, as ``(prefix, code, state)``: a reason with details matches
+    on its words before the first ``%``."""
+    from backend.web.core import finished_tidy as ft
+
+    table = (
+        (ft.K_IN_USE, gc.B_IN_USE, gc.IN_USE),
+        (ft.K_NOT_OURS, gc.B_NOT_OURS, gc.NOT_OURS),
+        (ft.K_LOCKED, gc.B_LOCKED, gc.HOLDS_WORK),
+        (ft.K_UNCOMMITTED, gc.B_UNCOMMITTED, gc.HOLDS_WORK),
+        (ft.K_UNTRACKED, gc.B_UNTRACKED, gc.HOLDS_WORK),
+        (ft.K_STATUS, gc.B_STATUS_UNREADABLE, gc.UNKNOWN),
+        (ft.K_DETACHED, gc.B_UNPUSHED, gc.HOLDS_WORK),
+        (ft.K_LOOSE, gc.B_UNPUSHED, gc.HOLDS_WORK),
+        (ft.K_NESTED, gc.B_NESTED, gc.HOLDS_WORK),
+        (ft.K_IGNORED, gc.B_IGNORED_FILES, gc.HOLDS_WORK),
+        (ft.K_IGNORED_BIG, gc.B_IGNORED_FILES, gc.HOLDS_WORK),
+        (ft.K_IGNORED_UNREAD, gc.B_IGNORED_FILES, gc.HOLDS_WORK),
+        (ft.K_IGNORED_MOVED, gc.B_IGNORED_FILES, gc.HOLDS_WORK),
+        (ft.K_MISSING, gc.B_MISSING, gc.MISSING),
+    )
+    return [(text.split("%", 1)[0], code, state) for text, code, state in table]
+
+
+def _closed_by_folder(srv) -> Dict[str, dict]:
+    """Each folder a Recently closed entry names (not deleted, not put away
+    yet) → its most recent entry."""
+    from backend.web.core import finished_tidy as ft
+
+    out: Dict[str, dict] = {}
+    for e in _closed_entries(srv):
+        if not isinstance(e, dict) or e.get("wiped") or ft.tidied(e):
+            continue
+        f = ft.folder_of(e)
+        if not f:
+            continue
+        key = gc.norm(f)
+        if key not in out or ft.closed_ts(e) > ft.closed_ts(out[key]):
+            out[key] = e
+    return out
+
+
+def closed_verdict(item: dict, entry: dict, verdict: dict) -> None:
+    """Write the tidy's judgement (``verdict``: finished_tidy.may_put_away)
+    onto the list's ``item``, in its own fields and closed codes."""
+    from backend.web.core import finished_tidy_driver as ftd
+
+    item["closed"] = {
+        "id": str(entry.get("id") or ""),
+        "title": str(entry.get("title") or ""),
+    }
+    if verdict.get("ok"):
+        item.update(
+            in_use="",
+            kept=[],
+            blockers=[],
+            safe=True,
+            state=gc.SAFE,
+            safe_reason=ftd.safe_line(verdict),
+            reasons=[gc.R_CLEAN],
+        )
+        return
+    why = str(verdict.get("why") or "it stays")
+    if verdict.get("wait"):
+        code, state = gc.B_RECENT, gc.RECENT
+    else:
+        code, state = next(
+            ((c, st) for pre, c, st in _closed_codes() if why.startswith(pre)),
+            (gc.B_UNKNOWN, gc.UNKNOWN),
+        )
+    item.update(
+        in_use=why if code == gc.B_IN_USE else "",
+        kept=[why],
+        blockers=[code],
+        safe=False,
+        state=state,
+        safe_reason="",
+        reasons=[],
+    )
+
+
+def judge_closed(srv, items: List[dict], *, now: Optional[float] = None) -> None:
+    """Give every worktree or clone a Recently closed entry names the tidy's
+    one judgement (:func:`closed_verdict`). Never raises: an item it can't
+    judge keeps this list's own."""
+    try:
+        named = _closed_by_folder(srv)
+        todo = [
+            it
+            for it in items
+            if it.get("kind") in (gc.KIND_WORKTREE, gc.KIND_CLONE)
+            and gc.norm(str(it.get("path") or "")) in named
+        ]
+        if not todo:
+            return
+        from backend.web.core import finished_tidy as ft
+        from backend.web.core import finished_tidy_driver as ftd
+
+        usage = ftd._usage(srv)
+        for it in todo:
+            e = named[gc.norm(str(it["path"]))]
+            closed_verdict(it, e, ft.may_put_away(e, usage, now=now))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _put_away_closed(srv, items: List[dict], res: dict, cap: int) -> None:
+    """Clean up's closed folders: each through the tidy's own door
+    (finished_tidy_driver.remove_ready, judged again now), added to
+    ``res`` as collect reports them."""
+    if cap <= 0 or not items:
+        return
+    from backend.web.core import finished_tidy_driver as ftd
+
+    by_id = {str(i["closed"]["id"]): i for i in items[:cap]}
+    out = ftd.remove_ready(srv, list(by_id))
+    for r in out.get("removed") or []:
+        it = by_id.get(str(r.get("id") or "")) or {}
+        res["removed"].append(
+            {
+                "path": it.get("path") or "",
+                "kind": it.get("kind"),
+                "branch": it.get("branch") or "",
+                "merged": it.get("merged") or "",
+                "freed_bytes": int(r.get("bytes") or 0),
+                "saved_ignored": "",
+                "category": it.get("category") or it.get("kind") or "",
+                "session": it.get("session") or r.get("title") or "",
+            }
+        )
+        res["freed_bytes"] += int(r.get("bytes") or 0)
+    for i, why in (out.get("kept") or {}).items():
+        it = by_id.get(str(i)) or {}
+        res["skipped"].append({"path": it.get("path") or "", "reason": why})
+
+
+def _put_away_one(srv, item: dict, via: str) -> dict:
+    """A person's Remove of a closed session's folder: the person's Put away
+    (kept_work.put_away: the folder moves whole to Left over, its work as
+    it is; its row stays and Reopen brings it back)."""
+    from backend.web.core import kept_work as kw
+
+    with _remove_lock, _asked("person", via):
+        r = kw.put_away(str(item["closed"]["id"]), srv)
+        if r.get("ok"):
+            dl.log_removed(
+                [
+                    {
+                        "path": item["path"],
+                        "kind": item.get("kind"),
+                        "category": item.get("category") or "",
+                        "session": item.get("session") or "",
+                        "freed_bytes": int(r.get("bytes") or 0),
+                    }
+                ],
+                "person",
+            )
+            _drop_from_report([item["path"]])
+            st = _state()
+            st["notified"] = False
+            _save_state(st)
+        out = {"ok": bool(r.get("ok")), "held": bool(r.get("ok"))}
+        if not r.get("ok"):
+            out["error"] = r.get("error") or "It was kept."
+        out["item"] = {
+            k: item.get(k)
+            for k in ("id", "path", "name", "kind", "branch", "kept", "safe", "state")
+        }
+        return out
 
 
 #: Why the background pass leaves a session's folder that no closed entry
@@ -1175,6 +1373,8 @@ def remove_item(
             "missing": True,
             "error": "Not in the current list; refresh it.",
         }
+    if item.get("closed"):
+        return _put_away_one(srv, item, via)
     with _remove_lock, _asked("person", via):
         cfg = settings()
         usage = build_usage(srv, after_days=cfg["after_days"])

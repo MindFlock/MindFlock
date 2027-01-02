@@ -209,6 +209,22 @@ def test_close_waits_while_busy_then_settles():
     assert how == "finished" and ended == 300.0  # ended when it went quiet
 
 
+def test_an_unread_session_is_neither_usage_nor_finished():
+    """A row listed before its agent was read says "starting"
+    (server.UNREAD_ACTIVITY): it is not work to count, and a run that saw
+    its session busy does not close on it either."""
+    run = {"started_at": 0.0, "sessions": ["s"]}
+    how, _, upd = ju.close_decision(run, _obs("starting"), 30.0)
+    assert how is None and not (upd.get("seen_busy") or {}).get("s")
+    run.update(upd)
+    how, _, upd = ju.close_decision(run, _obs("working"), 60.0)
+    run.update(upd)
+    for t in (300.0, 300.0 + ju.SETTLE_S, 300.0 + 10 * ju.SETTLE_S):
+        how, _, upd = ju.close_decision(run, _obs("starting"), t)
+        assert how is None, t
+        run.update(upd)
+
+
 def test_close_busy_again_resets_the_settle():
     run = {
         "started_at": 0.0,

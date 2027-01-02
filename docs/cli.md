@@ -345,7 +345,7 @@ running one in place. Exit 0 when the service owns the server, 3 otherwise.
 `uninstall [--stop]` disables and removes the unit (or plist). The server it
 started keeps running unless `--stop`; sessions survive either way.
 
-### `mindflock clean [--collect | --remove ITEM [--yes] [--even-unchecked] | --inspect ITEM] [--mode auto|ask|off] [--after-days N] [--all] [--json] [--no-fetch] [--no-size] [--local]`
+### `mindflock clean [--collect | --put-away ITEM [--yes] [--even-unchecked] | --inspect ITEM] [--mode auto|ask|off] [--after-days N] [--all] [--json] [--no-fetch] [--no-size] [--local]`
 
 Leftover worktrees (docs/web-api.md, *Disk cleanup*). With no option it only
 **lists** — a dry run: every worktree and session clone MindFlock made, plus
@@ -353,9 +353,17 @@ other worktrees of the same repositories (an agent's own
 `.claude/worktrees/…`, one made by hand: listed, never touched), each with
 its state, size, the space only it takes (OWN: what the Trash gives back
 once it is emptied; shared hard links not counted), last use and the reason
-it can go or stays. MindFlock deletes nothing: what goes moves whole to Left
-over (`mindflock leftovers`), where Put back returns it and Move to
+it can go or stays. MindFlock deletes nothing: what it puts away moves whole
+to Left over (`mindflock leftovers`), where Put back returns it and Move to
 Trash sends it to your Trash; the space comes back when you empty the Trash.
+
+A folder a session in Recently closed names is judged the way Left over
+judges it (one function answers for both, `finished_tidy.may_put_away`): it
+can go once its wait is over (a day after the close; an agent's, 10
+minutes) and nothing in it would be lost; until then its row says so
+("closed 3 hours ago: a closed session's folder waits a day before it can be
+put away"). Putting it away keeps its Recently closed row, so `mindflock
+reopen` brings it back. The background pass leaves these to the tidy.
 
 ```
 STATE     SIZE    OWN     USED     ITEM                                  WHY
@@ -398,15 +406,16 @@ s on ~210 worktrees / 250 GB with a warm disk cache. Without `--all` (or
 `--json`), worktrees that aren't MindFlock's — hidden from the list — aren't
 measured. `--no-size` lists at once with only the sizes already known.
 
-- `--collect` moves exactly the items marked `can go` to Left over (`POST
-  /api/cleanup/collect`) and prints what went ("moved <path> (X)"), the merged
+- `--collect` puts exactly the items marked `can go` away in Left over (`POST
+  /api/cleanup/collect`) and prints each ("put away <path> (X)"), the merged
   branches it deleted and anything it skipped at the last re-check, then "N
-  moved to Left over (X). Nothing is deleted: `mindflock leftovers` lists them,
+  put away in Left over (X). Nothing is deleted: `mindflock leftovers` lists them,
   …" — never "freed": the folders are still on the disk, in Left over, until
   `mindflock leftovers trash` (or the app's Move to Trash) and an emptied
   Trash.
-- `--remove ITEM` (a path, the name in the list, or an id) moves one item to
-  Left over. One that holds work, or isn't MindFlock's, moves only after you
+- `--put-away ITEM` (a path, the name in the list, or an id; `--remove`, its
+  old name, still works) puts one item away in Left over. One that holds
+  work, or isn't MindFlock's, moves only after you
   answer `y` (or with `--yes`; with no terminal it refuses), its work with it,
   whole; an unmerged branch is kept. Something in use never moves.
 - **Can't be checked** (`can't check` in the list): a folder under the
@@ -417,7 +426,7 @@ measured. `--no-size` lists at once with only the sizes already known.
   can't be checked the way a worktree's are, so it is never collected (not by
   `--collect`, not in the background) and the summary counts these apart
   ("2 can't be checked (1.4G): … look inside with mindflock clean --inspect
-  ITEM, move one to Left over with --remove ITEM --even-unchecked").
+  ITEM, put one away with --put-away ITEM --even-unchecked").
 - `--inspect ITEM` looks inside one (on request; the listing never walks a
   folder's files): how many files and folders, their size, the newest change,
   the top-level entries (dependency, cache and build folders such as
@@ -430,14 +439,14 @@ measured. `--no-size` lists at once with only the sizes already known.
   from branch X: a changed, b only here, c missing here", with the paths.
   The comparison reads the repository through a throwaway index and writes
   nothing to it.
-- `--remove ITEM` on one prints the same facts first. When the look finds
+- `--put-away ITEM` on one prints the same facts first. When the look finds
   nothing that could be lost — its files match the branch (or it only lacks
   some of the branch's files), or it holds nothing but dependencies, caches
   and build output — it moves like a safe item. Otherwise it moves only
   with `--even-unchecked`, after a `y` (or `--yes`; no terminal refuses):
   "Move <name> to Left over (N files, X, M that look like work)?". It moves
-  whole into Left over, nothing taken out of it, and the CLI says so ("moved
-  <path> to Left over (N files, X); Put back there returns it,
+  whole into Left over, nothing taken out of it, and the CLI says so ("put
+  away <path> in Left over (N files, X); Put back there returns it,
   Move to Trash sends it to your Trash").
   It moves only a folder strictly inside
   MindFlock's own worktree (or session-clone) folders, symlinks resolved; never
@@ -492,9 +501,12 @@ Move to Trash: mindflock leftovers trash ID
   it, or the full id. One that matches nothing (or a name two folders share)
   moves nothing and says why.
 - `put-back ID...`: "release-notes is back in ~/…", with git's note when HEAD
-  stays detached; one whose path is taken "stays put away: …" (exit 1). A
-  deleted session's folder adds the next step: "Its session stays deleted. To
-  carry on there: mindflock new --in-place -t release-notes ~/…".
+  stays detached; one whose path is taken "stays put away: …" (exit 1). The
+  next step follows: while a Recently closed row names the folder (a deleted
+  session's stays there), "To carry on with its agent: mindflock reopen
+  release-notes"; a deleted session whose row is gone too gets "Its session
+  is no longer in Recently closed. To carry on there: mindflock new
+  --in-place -t release-notes ~/…".
 - `trash ID...`: names each folder with its size and what the Trash means for
   it (a whole clone: commits never pushed leave with it when you empty the
   Trash), then asks "Move release-notes to the Trash? [y/N]". `--yes` skips
@@ -1173,16 +1185,18 @@ session can be reopened later as a fresh agent on the same files. It asks
 (for scripts), and prints `closed session <title> (worktree and branch kept;
 see Recently closed)`.
 
-**Delete** ends the session for good: `delete` calls `POST
-/api/instances/{title}/cleanup`, which moves the worktree whole to Left over,
-uncommitted work and all (Put back there, or `mindflock leftovers put-back`,
-returns it; Move to Trash there, or `mindflock leftovers trash`, sends it to
-your Trash). The branch goes too, unless it has commits that are not
+**Delete** ends the session and puts its folder in Left over: `delete` calls
+`POST /api/instances/{title}/cleanup`, which moves the worktree whole to Left
+over, uncommitted work and all. Its row stays in Recently closed, and Reopen
+(`mindflock reopen TITLE`) brings it all back, agent included; Put back in
+Left over (`mindflock leftovers put-back`) returns only the folder; Move to
+Trash there (`mindflock leftovers trash`) sends it to your Trash, the only
+step that leaves MindFlock. The branch goes too, unless it has commits that are not
 merged or pushed: such a branch stays (the server keeps it whoever asks),
 unless `--delete-branch` is passed (`{"delete_branch": true}`). On a terminal
 it asks the app's Delete question: `Delete session '<title>'? This stops the
-agent and ends the session for good; its folder moves to Left over,
-uncommitted work and all (Put back there returns it). Its branch “<branch>”
+agent and ends the session; its folder moves to Left over,
+uncommitted work and all (Reopen brings it all back). Its branch “<branch>”
 goes too; its commits stay in the repository, and Put back brings the branch
 back. [y/N]`. What it says of the branch comes from `GET /api/delete-check`,
 as in the app: a branch with commits that are not merged or pushed *has N
@@ -1343,8 +1357,9 @@ does the same). See [devices.md](devices.md#send-files-to-another-computer).
 ### `mindflock reopen TITLE`
 
 Reopens the most recently closed session called `TITLE` from Recently
-closed (`POST /api/recently-closed/{id}/reopen`): its kept worktree and
-branch, its agent resumed. Exact title only. Prints `reopened TITLE`; a
+closed (`POST /api/recently-closed/{id}/reopen`): its folder and branch,
+back from Left over when it was put away or the session deleted, its agent
+resumed. Exact title only. Prints `reopened TITLE`; a
 title that is not in Recently closed is an error (exit 1).
 
 ### `mindflock search QUERY… [--limit N] [--newest] [--json]` · `mindflock search --handoff KEY [--full]`

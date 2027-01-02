@@ -998,6 +998,27 @@ def test_put_back_of_a_deleted_sessions_folder_offers_a_start_there(env, monkeyp
     assert rec and not err, err
     (b,) = ftd.put_back(None, [rec["id"]])["back"]
     assert b["start"] is False
+    assert b["reopen"] is None  # no Recently closed row names it
+
+
+def test_put_back_names_the_recently_closed_row_reopen_needs(env, monkeypatch):
+    """The lead's cleanup story, T2-1: after Put back, Reopen when a
+    Recently closed row still names the folder (the newest of them)."""
+    from backend.web.core import finished_tidy_driver as ftd
+
+    entry, path = closed(env, "w2")
+    older = dict(
+        entry, id="w2-old", title="w2 old", closed_at="2026-01-01T00:00:00+00:00"
+    )
+    newer = dict(entry, id="w2-new", title="w2", closed_at="2026-12-01T00:00:00+00:00")
+    elsewhere = path + "-elsewhere"
+    other = dict(entry, id="x", title="x", folder=elsewhere, data={"path": elsewhere})
+    monkeypatch.setattr(ftd, "_entries", lambda srv: [older, other, newer])
+    monkeypatch.setattr(ftd, "_log", lambda *a, **kw: None)
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w2", kind="deleted")
+    assert rec and not err, err
+    (b,) = ftd.put_back(None, [rec["id"]])["back"]
+    assert b["reopen"] == {"id": "w2-new", "title": "w2"}
 
 
 def test_shown_spells_the_home_folder_as_tilde_through_links(tmp_path, monkeypatch):

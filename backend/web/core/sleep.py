@@ -187,8 +187,9 @@ V_THREAD = "its conversation id is unknown and its folder is shared"
 #: sweep may decide on its own, not about whether sleeping is safe.
 _TIME_VETOES = frozenset({V_RECENT, V_TYPED, V_WOKE})
 
-#: A child in one of these makes its parent an active orchestrator.
-_BUSY_ACTIVITIES = ("working", "clarify", "limit")
+#: A child in one of these makes its parent an active orchestrator
+#: ("starting": listed before its agent was read, server.UNREAD_ACTIVITY).
+_BUSY_ACTIVITIES = ("working", "clarify", "limit", "starting")
 
 _LOCK = threading.Lock()
 #: Epoch of each title's last wake (the "woken recently" veto). In memory:

@@ -1632,8 +1632,12 @@ class TestRmCommand:
         assert "[y/N]" in seen["prompt"]
         # Judge 10 daily 5: the loss named is the worktree's; a branch with
         # commits that are nowhere else stays (the server keeps it).
-        assert "ends the sessions for good" in seen["prompt"]
+        # The cleanup story, ruling 1: Delete is not "for good": Reopen
+        # brings it all back (Move to Trash is the only step that leaves).
+        assert "ends the sessions;" in seen["prompt"]
+        assert "for good" not in seen["prompt"]
         assert "move to Left over, uncommitted work and all" in seen["prompt"]
+        assert "Reopen brings them all back" in seen["prompt"]
         assert "DELETES" not in seen["prompt"]
         # No delete-check to read (this fake answers with the listing): the
         # question says what the app says while it checks.
@@ -1673,8 +1677,8 @@ class TestRmCommand:
         seen = self._asked(monkeypatch, listing, {"sessions": [], "commits": 0})
         assert seen["check"] == "/api/delete-check?titles=docs"
         assert (
-            "its folder moves to Left over, uncommitted work and all (Put back "
-            "there returns it). Its branch “me/docs” goes too; its commits stay "
+            "its folder moves to Left over, uncommitted work and all (Reopen "
+            "brings it all back). Its branch “me/docs” goes too; its commits stay "
             "in the repository, and Put back brings the branch back. [y/N] "
         ) in seen["prompt"]
         risky = {
@@ -1827,8 +1831,9 @@ class TestCloseDeleteCommands:
         assert cli.main(["delete", "docs"]) == 1
         assert posted == []
         err = capsys.readouterr().err
-        assert "delete ends 'docs' for good" in err and "use `close`" in err
-        assert "moving the folder to Left over" in err
+        assert "delete ends 'docs' and moves the folder to Left over" in err
+        assert "use `close`" in err and "Reopen brings it all back" in err
+        assert "for good" not in err
         assert "--wipe" not in err
 
     def test_rm_help_says_it_is_an_alias(self):

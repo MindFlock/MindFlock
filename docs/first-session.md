@@ -160,11 +160,21 @@ merged.
 
 ```bash
 mindflock close <name> --yes    # stop the agent; keep the worktree and branch (Recently closed)
-mindflock delete <name>         # or: end it for good; the worktree moves to Left over, the branch goes (asks y/N)
+mindflock delete <name>         # or: close it and put its folder in Left over (asks y/N)
+mindflock reopen <name>         # either way: bring it all back, its agent included
 ```
 
 **What you should see:** `closed session <name> (worktree and branch kept;
 see Recently closed)`, or the delete question first.
+
+Cleanup is one story, the same in the app, on the phone and here:
+
+- **Close** stops a session. Its folder stays where it is, and the session waits in Recently closed.
+- **Put away** moves a closed session's folder, whole, to Left over.
+- **Delete** is Close and Put away in one. Its branch goes too when every commit on it is merged or pushed.
+- **Reopen** (Recently closed) brings back the session, its folder and its agent. **Put back** (Left over) brings back only the folder.
+- **Move to Trash** (Left over) is the only step that leaves MindFlock. **Remove from the list** (Recently closed) only forgets the row.
+- **Disk cleanup** (Settings) puts folders away for you (Ask me or Off): a closed session's a day after the close (an agent's, 10 minutes), any other copy after the days you set.
 
 ## Next
 

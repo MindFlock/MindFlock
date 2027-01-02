@@ -141,6 +141,25 @@ the Yes and No words on cards; these action names never change.
 | `select` | Select ▾ | Ctrl+click | names or --state on any verb that takes NAME... | `--state asks\|working\|idle\|asleep\|review` |
 <!-- /words:actions -->
 
+### Cleanup: one model, six lines
+
+Recently closed, Left over and Settings › Disk cleanup tell one story. Every
+sentence on those pages, in `mindflock close`/`delete`/`reopen`/`clean`/
+`leftovers` and on the phone follows it:
+
+- **Close** stops a session. Its folder stays where it is, and the session waits in Recently closed.
+- **Put away** moves a closed session's folder, whole, to Left over.
+- **Delete** is Close and Put away in one. Its branch goes too when every commit on it is merged or pushed.
+- **Reopen** (Recently closed) brings back the session, its folder and its agent. **Put back** (Left over) brings back only the folder.
+- **Move to Trash** (Left over) is the only step that leaves MindFlock. **Remove from the list** (Recently closed) only forgets the row.
+- **Disk cleanup** (Settings) puts folders away for you (Ask me or Off): a closed session's a day after the close (an agent's, 10 minutes), any other copy after the days you set.
+
+One verb for the move: **Put away** (a folder that moved is never "removed",
+"gone", "finished" or "deleted"). Delete's line is "Ends it and puts its
+folder in Left over; Reopen brings it all back": it is never "for good".
+Left over's "can go" and Disk cleanup's "Can go to Left over" are one
+judgement of a closed session's folder (`finished_tidy.may_put_away`).
+
 ### The four plain CLI verbs
 
 They use the words above and take one or several names.
@@ -245,7 +264,7 @@ an amber dot when memory is tight or usage is at 80% or more.
 | **Don't move it** (this once) · **Never move this one** (the pin) | Keep it here (collides with Keep on screen) |
 | **Reports** (its tabs: Projects · Work · Sent back · Usage · Couldn't do), on the phone too | Repo stats, Workflow, Optimizer (as place names) |
 | **Your list** (chores for you, and Ideas), on the phone too | To-dos |
-| **Left over** (the page) the first time a sentence names where a folder went: "its folder moves to Left over", "Moved sc-41 to Left over"; **Put away** (its section), **Put back**, **Move to Trash** on rows and buttons there; `mindflock leftovers` in a terminal | "Left over › Put away" in a sentence (one place, said once), the holding folder (in the UI), Empty (for Move to Trash), removed, freed or deleted for a folder that only moved |
+| **Left over** (the page) the first time a sentence names where a folder went: "its folder moves to Left over", "Moved sc-41 to Left over"; **Put away** (its section), **Put back**, **Move to Trash** on rows and buttons there; `mindflock leftovers` in a terminal | "Left over › Put away" in a sentence (one place, said once), the holding folder (in the UI), Empty (for Move to Trash), removed, goes, finished, freed or deleted for a folder that only moved; "for good" for Delete (Reopen brings it all back) |
 | Join your flock; Back to your flock (bird words stay only where §3.3 lists them) | pair, link a device |
 | Asks you · Review it · Paused · Failed · Agent closed · Waits · 3:40 pm (tooltip and card words; never printed in rows) | Asks permission, Ready to check, Step failed, halted |
 | the agent's logo | agent mark, agent icon (in the UI); "mark" stays a docs word for the monogram fallback |

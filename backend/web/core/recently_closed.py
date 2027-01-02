@@ -5,8 +5,9 @@ stashes the instance's serialized data here, so it can be reopened later as a
 fresh agent session pointed at the same worktree. Persisted next to the engine
 state in ``~/.mindflock/recently_closed.json``. Every closed session is kept
 until it is reopened or forgotten. A deleted session's entry (``wiped``:
-listed for Undo and the lead's Thread, not reopenable) is capped: the newest
-:data:`WIPED_KEEP`, and any younger than :data:`WIPED_MIN_AGE_S`.
+its folder is in Left over, and Reopen brings it back from there, branch
+and uncommitted work included: finished_tidy.bring_back) is capped: the
+newest :data:`WIPED_KEEP`, and any younger than :data:`WIPED_MIN_AGE_S`.
 
 Split out of ``backend.web.server`` (which re-imports these names — the
 recently-closed routes and tests reference them through the server namespace).

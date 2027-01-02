@@ -95,6 +95,9 @@ BUSY_ACTIVITIES = {
     "working": "the previous run is still working",
     "clarify": "the previous run is waiting on a question",
     "limit": "the previous run is stopped at a usage limit",
+    # Listed before its agent was read (server.UNREAD_ACTIVITY): another
+    # computer's row of a run placed there a moment ago.
+    "starting": "the previous run is still starting",
 }
 #: The history's words for a slot passed over by "Skip next".
 SKIPPED_BY_HAND = "you skipped this run"

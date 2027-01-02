@@ -372,8 +372,8 @@ def test_forget_asks_first_and_sends_the_name_the_row_showed(server, capsys):
     assert code == 1 and not server.posts and "nothing put away matches" in err
 
 
-def test_put_back_of_a_deleted_sessions_folder_names_the_next_step(server, capsys):
-    server.put_back = lambda body: {
+def _back(body, reopen):
+    return {
         "back": [
             {
                 "id": body["ids"][0],
@@ -382,17 +382,35 @@ def test_put_back_of_a_deleted_sessions_folder_names_the_next_step(server, capsy
                 "note": "On its branch acme/release-notes again.",
                 "title": "release-notes",
                 "start": True,
+                "reopen": reopen,
             }
         ],
         "kept": {},
     }
+
+
+def test_put_back_names_reopen_while_its_row_is_in_recently_closed(server, capsys):
+    """The lead's cleanup story, T2-1: a deleted session's row stays in
+    Recently closed, and Reopen (its agent resumes) is the next step."""
+    row = {"id": "release-notes-17", "title": "release notes"}
+    server.put_back = lambda body: _back(body, row)
     code, out, _err = _run(["put-back", "3f9a1c"], capsys)
     assert code == 0
     assert (
         "release-notes is back in ~/.mindflock/worktrees/acme/release-notes_18f5. "
         "On its branch acme/release-notes again."
     ) in out
+    assert "To carry on with its agent: mindflock reopen 'release notes'" in out
+    assert "--in-place" not in out and "stays deleted" not in out
+
+
+def test_put_back_names_a_new_session_there_when_its_row_is_gone(server, capsys):
+    server.put_back = lambda body: _back(body, None)
+    code, out, _err = _run(["put-back", "3f9a1c"], capsys)
+    assert code == 0
     assert (
-        "Its session stays deleted. To carry on there: mindflock new --in-place "
-        "-t release-notes ~/.mindflock/worktrees/acme/release-notes_18f5"
+        "Its session is no longer in Recently closed. To carry on there: "
+        "mindflock new --in-place -t release-notes "
+        "~/.mindflock/worktrees/acme/release-notes_18f5"
     ) in out
+    assert "mindflock reopen" not in out

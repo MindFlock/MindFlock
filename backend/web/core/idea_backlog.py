@@ -119,7 +119,7 @@ START_GRACE_S = 180.0
 #: — a folder that's gone — must not be retried every minute).
 RETRY_AFTER_S = 30 * 60.0
 #: Activities that mean the session is still working on its idea.
-BUSY_ACTIVITIES = ("working", "clarify", "limit")
+BUSY_ACTIVITIES = ("working", "clarify", "limit", "starting")
 
 #: Off for a new install (SPEC §8.4.3, OD-87): an idea waits until you start
 #: it. A backlog saved before 1.0 is read by :func:`_migrated_auto`.

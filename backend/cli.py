@@ -397,11 +397,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="delete sessions: stop the agent and move the worktree to Left "
         "over (the branch goes too, unless it has commits that are nowhere else; "
         "its commits stay in the repository)",
-        description="Delete one or more sessions on the running server: the "
-        "agent is stopped and the session ends for good; its worktree moves "
-        "whole to Left over, uncommitted work and all: Put back there (or "
-        "`mindflock leftovers put-back`) returns it, Move to Trash there sends "
-        "it to your Trash. The branch "
+        description="Delete one or more sessions on the running server: it "
+        "ends the session and puts its folder in Left over, whole, uncommitted "
+        "work and all; Reopen (`mindflock reopen TITLE`, or Recently closed) "
+        "brings it all back, agent included. Put back there (or `mindflock "
+        "leftovers put-back`) returns only the folder; Move to Trash there "
+        "sends it to your Trash, the only step that leaves MindFlock. The branch "
         "goes too, unless it has commits that are not merged or pushed: then "
         "it stays, unless --delete-branch. Either way its commits stay in the "
         "repository, and Put back brings the branch back. Asks y/N on a "
@@ -425,8 +426,8 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Alias of `close`; with --wipe, of `delete`. By default "
         "the agent is stopped and the session moves to Recently closed in the "
         "web UI: its worktree and branch stay on disk and it can be reopened. "
-        "With --wipe it is `delete`: the session ends for good, its worktree "
-        "moves to Left over (Put back there returns it) and its branch goes "
+        "With --wipe it is `delete`: the session ends and its folder moves to "
+        "Left over (Reopen brings it all back) and its branch goes "
         "unless it has commits that are nowhere else. TITLE may be any "
         "unambiguous prefix.",
     )
@@ -434,9 +435,9 @@ def _build_parser() -> argparse.ArgumentParser:
     rm.add_argument(
         "--wipe",
         action="store_true",
-        help="delete instead: the session ends for good and its worktree moves "
-        "to Left over; asks y/N on a terminal, and refuses without --yes when "
-        "stdin is not one",
+        help="delete instead: the session ends and its folder moves to Left "
+        "over (Reopen brings it all back); asks y/N on a terminal, and refuses "
+        "without --yes when stdin is not one",
     )
 
     pause = sub.add_parser(
@@ -595,8 +596,9 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[server_opts],
         help="reopen a closed session (Recently closed) where it left off",
         description="Reopen the most recently closed session called TITLE "
-        "from Recently closed: its kept worktree and branch, its agent "
-        "resumed (`POST /api/recently-closed/{id}/reopen`).",
+        "from Recently closed: its folder and branch (back from Left over "
+        "when it was put away or the session deleted), its agent resumed "
+        "(`POST /api/recently-closed/{id}/reopen`).",
     )
     reopen_.add_argument("title", metavar="TITLE")
 
@@ -2274,8 +2276,8 @@ def _delete_question(
     )
     its = "Its branch “%s”" % one if one and not many else "Its branch"
     moves = (
-        "This stops the agent%s and ends the session%s for good; %s to Left "
-        "over%s, uncommitted work and all (Put back there returns %s). "
+        "This stops the agent%s and ends the session%s; %s to Left "
+        "over%s, uncommitted work and all (Reopen brings %s all back). "
         % (
             "s" if many else "",
             "s" if many else "",
@@ -2365,7 +2367,7 @@ def _cmd_rm(args: argparse.Namespace) -> int:
     Close: ``POST /api/instances/{title}/close`` — the agent stops, the
     worktree and branch stay on disk and the session lands in Recently closed
     (reopenable from the web UI). Delete: ``POST /api/instances/{title}/cleanup``
-    — the session ends for good and its folder moves to Left over (the
+    — the session ends and its folder moves to Left over (the
     branch goes unless its commits are nowhere else), so it asks ``[y/N]`` on a
     terminal and refuses without ``--yes`` when stdin isn't one. Every
     ``TITLE`` may be an unambiguous prefix, like ``attach``; all titles are
@@ -2384,7 +2386,8 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                     else ("delete", "use `close`")
                 )
                 print(
-                    "%s ends %s for good, moving the folder to Left over, and "
+                    "%s ends %s and moves the folder to Left over (Reopen "
+                    "brings it all back), and "
                     "needs a terminal to confirm; pass --yes to delete without "
                     "asking (or %s to close the session%s instead)"
                     % (how, listed, keep, plural),
