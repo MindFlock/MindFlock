@@ -419,11 +419,10 @@ def test_move_to_trash_takes_the_held_folder_whole_and_nothing_else(env):
     )
     assert rec["state"] == "trashed" and rec["trash_path"] == trash + ".2"
     os.rename(rec["trash_path"], os.path.join(str(env["tmp"]), "the-trash-was-emptied"))
-    # MindFlock can't tell an emptied Trash from a folder dragged out of it
-    # (judge 14): a row until the person presses Forget it.
-    lost = [r for r in holding.summary()["lost"] if r["id"] == r1["id"]]
-    assert lost and os.path.exists(os.path.dirname(r1["folder"]))
-    assert holding.forget(r1["id"], lost[0]["name"]) == ""
+    # An emptied Trash asks the person for nothing (the owner's rule,
+    # 2027-01-02, over judge 14's row until Forget it): the next look at
+    # Left over forgets it by itself.
+    assert holding.summary()["lost"] == []
     assert not os.path.exists(os.path.dirname(r1["folder"]))
 
 

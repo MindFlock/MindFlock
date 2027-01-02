@@ -25,6 +25,7 @@ import datetime as _datetime
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -401,6 +402,80 @@ def cap_wiped(items: list, now: "float | None" = None) -> list:
                 continue
         out.append(e)
     return out
+
+
+#: Why a row has nothing left to reopen (``reopen_reason``).
+NOTHING_TO_REOPEN = "its folder and its branch are gone"
+
+#: (repo, branch) → (when asked, git's answer: True there, False a clean
+#: "no such ref", None unsure). Asked again after this many seconds.
+_BRANCH_TTL_S = 300.0
+_branch_seen: dict = {}
+
+
+def _branch_gone(repo: str, branch: str, now: float) -> bool:
+    """``branch`` is gone from ``repo``: git's clean "no such ref" (exit 1).
+    A repository that isn't there or can't be read, a timeout, or anything
+    else is unsure → False. Cached a few minutes: the list is read often."""
+    if not repo or not branch or branch.startswith("-"):
+        return False
+    key = (repo, branch)
+    hit = _branch_seen.get(key)
+    if hit and now - hit[0] < _BRANCH_TTL_S:
+        return hit[1] is False
+    verdict = None
+    if os.path.isdir(repo):
+        cp = gitutil.git(
+            ["rev-parse", "--verify", "--quiet", "refs/heads/" + branch],
+            repo,
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        verdict = True if cp.returncode == 0 else False if cp.returncode == 1 else None
+    if len(_branch_seen) > 2000:
+        _branch_seen.clear()
+    _branch_seen[key] = (now, verdict)
+    return verdict is False
+
+
+def nothing_to_reopen(e: dict, folder_back: bool, repo: str, now: float) -> str:
+    """Why the Recently closed entry ``e`` has nothing left to reopen, or ""
+    (the owner's rule, 2027-01-02): its folder can't come back
+    (``folder_back`` False: not on disk, not rebuildable from a tidy, not in
+    Left over or the Trash) AND its branch is gone (a clean no from git).
+    Unsure is reopenable."""
+    if folder_back or e.get("in_place"):
+        return ""
+    branch = str(e.get("branch") or "")
+    return NOTHING_TO_REOPEN if _branch_gone(repo, branch, now) else ""
+
+
+def repo_of(e: dict) -> str:
+    """The repository the entry ``e`` worked in ("" for a general session)."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    if data.get("general"):
+        return ""
+    wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+    return str(wt.get("repo_path") or data.get("path") or e.get("repo") or "")
+
+
+def reopen_check(e: dict, folder_back: bool, now: float) -> str:
+    """:func:`nothing_to_reopen` with the entry's own repository; a general
+    session (no repository: its folder is made again) is always reopenable.
+    Both Recently closed lists (``/api/recently-closed``, ``/api/recent``)
+    ask this one question."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    back = bool(folder_back or data.get("general"))
+    return nothing_to_reopen(e, back, repo_of(e), now)
+
+
+def stale_unreopenable(e: dict, now: float) -> bool:
+    """A row with nothing to reopen leaves the list on its own once older
+    than :data:`WIPED_MIN_AGE_S`, the deleted sessions' age rule (one whose
+    date can't be read stays)."""
+    ts = _closed_epoch(e)
+    return bool(ts) and now - ts > WIPED_MIN_AGE_S
 
 
 def record_entries(entries: list) -> None:

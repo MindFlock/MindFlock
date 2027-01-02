@@ -878,29 +878,36 @@ pinned in the same repository (plain `update-ref`, no fetch): HEAD as it
 is then (a commit made after the Put too), `refs/worktree/*`,
 `refs/bisect/*` and what a stopped merge, rebase, cherry-pick or revert
 needs, under `refs/mindflock/kept/<id>/…`. The record waits out of the
-list while the folder is in the Trash. MindFlock never knows a Trash was
-emptied (judge 14): "not where it put it" is also a folder dragged out, a
-Trash it can't read, another volume, Windows — so nothing ever goes
-because a folder is absent. Such a record is a row of Left over's **No
-longer in the Trash** ("w1: no longer where MindFlock put it in the Trash
-(emptied, moved or can't be read)"; a Recycle Bin that names no path:
-"w1: in the Recycle Bin, where MindFlock can't see it", from the start)
+list while the folder is in the Trash. **An emptied Trash asks for nothing**
+(the owner's rule, 2027-01-02, over judge 14's row until Forget it): when the
+folder is no longer at its Trash path, nor back in the holding folder or at
+its path, and that Trash folder can be read, the next look at Left over
+forgets it by itself, as Forget it would (below), with one line in
+`logs/removals.log`. A folder dragged out of the Trash looks the same and is
+forgotten too: it keeps its files, not its link to the repository. Unsure
+keeps everything, with no row: a Trash that can't be read (a drive not
+mounted, no permission) or Windows' Recycle Bin, which names no path
+MindFlock can look at. Left over lists only folders that exist; the API's
+Forget still takes such a record by id
 (Windows: a move into the holding folder or the Recycle Bin that Windows
 refuses says why in words, not its code: most often a program has the
 folder, or a file in it, open, and Windows moves no folder while one does.
 A directory junction is a link there, as a symlink is: never entered when
 a folder is sized or compared, never put away itself)
-with one press, **Forget it** (and **Forget all**), owner-only: `POST
-/api/leftovers/forget`. Until that press the note stays locked and pinned,
-so nothing is lost if the folder is dragged back anywhere; a folder that
-shows up again at its Trash path or in the holding folder is its old row
-again by itself. The press pins every commit the note names AND every
+(`POST /api/leftovers/forget`, owner-only; `mindflock leftovers forget`).
+Until then the note stays locked and pinned; a folder that shows up again
+at its Trash path or in the holding folder is its old row again by itself.
+Forgetting pins every commit the note names AND every
 entry of the note's HEAD reflog (`refs/mindflock/kept/<id>/reflog-<n>`,
 listed under Commits kept) and what was staged (the note's index written
 as a tree, a commit "<name>-staged" under `refs/mindflock/kept/<id>/staged`
-when it differs from HEAD's), then the note is unlocked and left to git's
-own `git worktree prune` (a folder that still exists somewhere stops being
-a checkout then; the dialog says so first), and the record goes; a folder
+when it differs from HEAD's), then the note is unlocked and, when the folder
+is gone for good, that ONE note is removed (`git worktree remove` of that
+entry, never a blanket `git worktree prune` that could take another tool's
+notes; Forget means gone: the owner's rule, 2027-01-02, over judge 15 X2).
+Unsure (a Recycle Bin MindFlock can't look in) leaves the unlocked note to
+git's own prune. Then the record goes, and so does MindFlock's line that it
+made the worktree (`worktrees_created.jsonl`) once its branch is gone too; a folder
 that turns up in the holding folder afterwards is listed as "a folder
 without its git record", Move to Trash only. A whole clone is not put away
 while any worktree note in it belongs to a live record (held, in the Trash,

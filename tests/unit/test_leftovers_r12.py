@@ -275,9 +275,10 @@ def test_a_move_to_the_trash_stopped_half_way_is_finished_by_the_list(env):
     os.rename(rec["folder"], os.path.join(str(env["tmp"]), "in-a-trash"))
     s = holding.summary()
     assert s["items"] == []
-    # It went to a Trash MindFlock doesn't know: a row, never dropped
-    # (judge 14), its record "trashed" with no trash_path.
-    assert [r["id"] for r in s["lost"]] == [rec["id"]]
+    # It went to a Trash MindFlock doesn't know: never dropped (unsure), its
+    # record "trashed" with no trash_path, and no row (the owner's rule,
+    # 2027-01-02: Left over lists only folders that exist).
+    assert s["lost"] == [] and [r["id"] for r in holding.lost()] == [rec["id"]]
     assert holding.read(rec["id"])["state"] == "trashed"
     assert {p["ref"]: p["sha"] for p in holding.kept_pins()} == {rec["pin"]: loose}
 
@@ -464,7 +465,7 @@ def test_nothing_of_a_trashed_clone_stays_in_mindflocks_home(env):
         os.path.join(os.path.dirname(rec["folder"]), "held.json")
     )
     os.rename(trashed["trash_path"], os.path.join(str(env["tmp"]), "emptied"))
-    # A row until Forget it (judge 14); then nothing of it stays.
-    (row,) = holding.summary()["lost"]
-    assert holding.forget(row["id"], row["name"]) == ""
+    # The Trash was emptied: the next look forgets it by itself (the owner's
+    # rule, 2027-01-02, over judge 14's row until Forget it); nothing stays.
+    assert holding.summary()["lost"] == []
     assert sorted(os.listdir(hroot)) == [".lock"]

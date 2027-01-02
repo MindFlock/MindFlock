@@ -22,6 +22,7 @@ import datetime as _datetime
 import os
 import stat
 import subprocess
+import time
 
 from backend import compat, config, gitutil
 from backend.providers.claude import remove_trust_entry as _remove_trust_entry
@@ -554,8 +555,12 @@ def recent_rows(sizes: bool = False) -> dict:
         """Whether the sweep would even look at this directory."""
         return bool(wt_root) and srv._strictly_under(_realpath(path), wt_root)
 
+    from backend.web.core import recently_closed as _recently_closed
+
     rows: list = []
     claimed = set()
+    stale: list = []
+    now = time.time()
     for e in srv._load_recently_closed():
         folder = e.get("folder") or ""
         key = _realpath(folder)
@@ -571,6 +576,14 @@ def recent_rows(sizes: bool = False) -> dict:
         held = not exists and _finished_tidy.held(e)
         # …or went on from there to the Trash.
         in_trash = not exists and not held and _finished_tidy.in_trash(e)
+        back = exists or (tidied and _finished_tidy.restorable(e)) or held
+        # Nothing left to reopen (its folder and its branch gone): the same
+        # words as /api/recently-closed, and it leaves the list on the same
+        # age rule.
+        why_not = _recently_closed.reopen_check(e, back or in_trash, now)
+        if why_not and _recently_closed.stale_unreopenable(e, now):
+            stale.append(e.get("id"))
+            continue
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         rows.append(
             {
@@ -594,7 +607,9 @@ def recent_rows(sizes: bool = False) -> dict:
                 "provisioned": bool(e.get("provisioned")),
                 # A closed peer-share session reopens from People, never here.
                 "peer_share": bool((e.get("data") or {}).get("peer_share")),
-                "exists": exists or (tidied and _finished_tidy.restorable(e)) or held,
+                "exists": back,
+                "reopenable": not why_not,
+                "reopen_reason": why_not,
                 "tidied": tidied,
                 "held": held,
                 "in_trash": in_trash,
@@ -621,6 +636,9 @@ def recent_rows(sizes: bool = False) -> dict:
                 ),
             }
         )
+
+    if stale:
+        _recently_closed.remove([i for i in stale if i])
 
     hidden_protected: list = []
     hidden_active: list = []

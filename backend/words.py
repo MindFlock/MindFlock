@@ -1021,10 +1021,16 @@ ASLEEP_REVIEW_LINE = "Ready to review · asleep"
 def row_status(inst: dict) -> dict:
     """``{state, needs_you, line}`` of one row: the state id of the sidebar's
     status icon, whether it waits on you, and line 2 while it does (the
-    card's short line, "" otherwise)."""
+    card's short line, "" otherwise). ``merged``: its work is merged and
+    still waits for its deploy or live check (the CLI says "merged")."""
 
-    def out(state: str, needs_you: bool = False, line: str = "") -> dict:
-        return {"state": state, "needs_you": needs_you, "line": line}
+    def out(
+        state: str, needs_you: bool = False, line: str = "", merged: bool = False
+    ) -> dict:
+        rs = {"state": state, "needs_you": needs_you, "line": line}
+        if merged:
+            rs["merged"] = True
+        return rs
 
     ss = _derive(inst)
     fl = _d(inst.get("flight"))
@@ -1093,7 +1099,7 @@ def row_status(inst: dict) -> dict:
         if stage == "failed":
             return out("failed", False, str(work.get("line") or ""))
         if stage and stage != "done":
-            return out("waiting", False, str(work.get("line") or ""))
+            return out("waiting", False, str(work.get("line") or ""), merged=True)
         return out("landed")
     if ss.get("ready_to_check"):
         return out("review", True, "Ready to review")
@@ -1125,11 +1131,21 @@ def state_cell(rs: dict) -> str:
     in a state no Needs you group holds. Only sign-in is such a row: its icon
     says Waits, which alone reads as going on by itself, while its card is
     counted in Stopped. It says "stopped", the word of the count line under
-    the table, so one state has one word in both."""
+    the table, so one state has one word in both. And merged work not done
+    yet (its Waits icon, the work's line under it) says "merged"."""
     st = STATES[rs["state"]]
     if rs.get("needs_you") and not st.get("group"):
         return GROUPS["stopped"]["short"]
+    if rs.get("merged") and rs["state"] == "waiting":
+        # Merged work still waiting for its deploy or live check: "waits"
+        # with an empty NEEDS cell read as stuck (the disk walk, 2027-01-02).
+        return CLI_MERGED
     return st["cli"]
+
+
+#: The STATE word of a merged row whose work is not done yet (a CLI word:
+#: the sidebar shows the work's own line under its Waits icon).
+CLI_MERGED = "merged"
 
 
 def since_text(since, now: Optional[float] = None) -> str:

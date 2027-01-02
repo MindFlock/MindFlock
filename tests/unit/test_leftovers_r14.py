@@ -66,64 +66,63 @@ def _gone_from_the_trash(hid):
 # --- W1 -------------------------------------------------------------------------
 
 
-def test_w1_an_emptied_trash_is_a_row_and_nothing_goes(env):
+def test_w1_an_emptied_trash_is_forgotten_with_no_row(env):
+    """The owner's rule (2027-01-02), over judge 14's row until Forget it:
+    an emptied Trash asks the person for nothing. The next look forgets
+    it: its commits pinned, git's one note removed, no row."""
     repo = env["repo"]
-    rec, _lost = _trash(env, "w-row")
+    rec, lost = _trash(env, "w-row")
     _gone_from_the_trash(rec["id"])
-    later = time.time() + 30 * 86400
-    holding.clear_stuck(now=later)
     s = holding.summary()
-    assert _rec(rec["id"]) is not None  # the record stays
-    rows = [r for r in s["lost"] if r["id"] == rec["id"]]
-    assert rows and rows[0]["name"] == "w-row"
-    assert rows[0]["words"] == (
-        "w-row: no longer where MindFlock put it in the Trash (emptied, moved "
-        "or can't be read)"
-    )
-    # git's note stays locked: the person's own aged gc never prunes it.
-    assert os.path.exists(os.path.join(_admin(repo, "w-row"), "locked"))
-    _aged_gc(repo)
-    assert os.path.isdir(_admin(repo, "w-row"))
+    assert _rec(rec["id"]) is None
+    assert s["lost"] == [] and s["items"] == []
+    assert not os.path.isdir(_admin(repo, "w-row"))  # not even "prunable"
+    assert lost in {p["sha"] for p in holding.kept_pins()}
 
 
 def test_w1_forget_pins_the_note_and_its_reflog_then_the_note_goes(env):
-    """Judge 14's test 4 by its premise, through the person's press: a
-    commit only the worktree's HEAD reflog had survives the Forget and an
-    aged gc with --prune=now; the note itself is unlocked and left to git
-    (judge 15, X2), whose aged gc takes it."""
+    """Judge 14's test 4 by its premise, through the person's press (the
+    API's Forget, before any look at Left over): a commit only the
+    worktree's HEAD reflog had survives the Forget and an aged gc with
+    --prune=now; the note itself goes at once (Forget means gone)."""
     repo = env["repo"]
     rec, lost = _trash(env, "w-reflog")
     _gone_from_the_trash(rec["id"])
-    holding.summary()
     assert holding.forget(rec["id"], "w-wrong") == holding.K_NOT_SEEN_NAME
     assert holding.forget(rec["id"], "w-reflog") == ""
     assert _rec(rec["id"]) is None
-    assert os.path.isdir(_admin(repo, "w-reflog"))
-    assert not os.path.exists(os.path.join(_admin(repo, "w-reflog"), "locked"))
+    assert not os.path.isdir(_admin(repo, "w-reflog"))
     kept = [p for p in holding.kept_pins() if p["sha"] == lost]
     assert kept and kept[0]["from"] == "reflog", holding.kept_pins()
     _aged_gc(repo)
-    assert not os.path.isdir(_admin(repo, "w-reflog"))
     assert _has(os.path.join(repo, ".git"), lost)
 
 
-def test_w1_a_folder_dragged_back_is_its_old_row_again(env):
+def test_w1_a_folder_dragged_out_of_the_trash_is_forgotten_too(env):
+    """MindFlock can't tell a folder dragged out of the Trash from an
+    emptied Trash (judge 14): it is forgotten too. It keeps its files; its
+    link to the repository goes with git's note."""
+    rec, _lost = _trash(env, "w-out")
+    aside = os.path.join(str(env["tmp"]), "dragged-out")
+    os.rename(_rec(rec["id"])["trash_path"], aside)
+    assert holding.summary()["lost"] == []
+    assert _rec(rec["id"]) is None
+    assert open(os.path.join(aside, "a.txt")).read()
+
+
+def test_w1_a_folder_put_back_from_the_trash_is_its_old_row_again(env):
     rec, _lost = _trash(env, "w-back")
     where = _rec(rec["id"])["trash_path"]
-    aside = os.path.join(str(env["tmp"]), "dragged-out")
-    os.rename(where, aside)
-    assert [r["id"] for r in holding.summary()["lost"]] == [rec["id"]]
-    os.rename(aside, where)  # ... and back where MindFlock put it
     assert holding.summary()["lost"] == []
     assert holding.forget(rec["id"], "w-back") == holding.K_BACK
-    # Put back in the holding folder itself: a held row again.
+    # The Trash's Put Back, into the holding folder: a held row again.
     os.rename(where, rec["folder"])
     s = holding.summary()
     assert s["lost"] == [] and rec["id"] in [i["id"] for i in s["items"]]
     assert _rec(rec["id"])["state"] == "held"
 
 
-def test_w1_a_recycle_bin_with_no_path_is_a_row_from_the_start(env, monkeypatch):
+def test_w1_a_recycle_bin_with_no_path_keeps_it_with_no_row(env, monkeypatch):
     from backend.web.core import os_trash
 
     repo = env["repo"]
@@ -136,8 +135,9 @@ def test_w1_a_recycle_bin_with_no_path_is_a_row_from_the_start(env, monkeypatch)
 
     monkeypatch.setattr(os_trash, "move", _bin)
     assert holding.empty(rec["id"])[1] == ""
-    rows = holding.summary()["lost"]
-    assert [r["words"] for r in rows] == [
+    assert holding.summary()["lost"] == []  # no row (the owner's rule)
+    # Unsure: kept, git's note locked; the API still names it.
+    assert [r["words"] for r in holding.lost()] == [
         "w-bin: in the Recycle Bin, where MindFlock can't see it"
     ]
     assert os.path.exists(os.path.join(_admin(repo, "w-bin"), "locked"))

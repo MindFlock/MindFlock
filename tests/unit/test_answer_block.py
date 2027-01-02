@@ -686,3 +686,17 @@ def test_a_plan_whose_no_says_tell_claude_what_to_change_keeps_planning():
         "Starts and edits files without asking.",
         "Starts and asks before each edit.",
     ]
+
+
+def test_a_reason_that_only_repeats_the_command_is_not_shown_as_why():
+    # The laptop's card read "It says why: python -m pytest -q." under that
+    # same command: Claude had written the command as its description.
+    screen = (DATA / "claude_bash.screen.txt").read_text()
+    screen = screen.replace("uv add redis", "python -m pytest -q").replace(
+        "Add redis as a dependency", "python -m pytest -q"
+    )
+    m = ab.model(dialogs.describe(ClaudeProvider().parse_dialog(screen), screen))
+    assert m["what"]["command"] == "python -m pytest -q"
+    assert m["why"] == ""
+    # A real reason still shows.
+    assert ab.model(_dialog("claude_bash"))["why"] == "Add redis as a dependency"

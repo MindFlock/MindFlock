@@ -91,16 +91,15 @@ def _prunable(repo):
 
 
 def _empty_the_trash(hid):
-    """The person empties their Trash (the test's own Trash folder), and,
-    seeing the row "No longer in the Trash", presses Forget it: the record
-    goes only then (judge 14, W1)."""
+    """The person empties their Trash (the test's own Trash folder): the
+    next look at Left over forgets it by itself, with no row (the owner's
+    rule, 2027-01-02, over judge 14 W1's row until Forget it)."""
     rec = holding._read_file(os.path.join(holding.root(), hid, holding.RECORD))
     trash = os.environ["MINDFLOCK_TRASH_DIR"]
     assert rec and rec["trash_path"].startswith(trash), rec
     shutil.rmtree(rec["trash_path"])
-    rows = [r for r in holding.summary()["lost"] if r["id"] == hid]
-    assert rows, "the emptied folder is a row"
-    assert holding.forget(hid, rows[0]["name"]) == ""
+    assert holding.summary()["lost"] == []
+    assert not os.path.isdir(os.path.join(holding.root(), hid)), "forgotten"
 
 
 # --- the control ---------------------------------------------------------------
@@ -188,13 +187,11 @@ def test_move_all_of_sixty_leaves_nothing_prunable(env):
     assert len(os.listdir(os.path.join(repo, ".git", "worktrees"))) == 60
     for hid in ids:
         _empty_the_trash(hid)
-    # The records went: each note pinned and unlocked, left to git (judge 15,
-    # X2): its own aged gc takes them all.
-    assert not [
-        n
-        for n in os.listdir(os.path.join(repo, ".git", "worktrees"))
-        if os.path.exists(os.path.join(repo, ".git", "worktrees", n, "locked"))
-    ]
+    # The records went: each note pinned, then that one note removed (Forget
+    # means gone: the owner's rule, 2027-01-02, over judge 15 X2's "left to
+    # git's own prune"), with no gc needed.
+    wts = os.path.join(repo, ".git", "worktrees")
+    assert not os.path.isdir(wts) or not os.listdir(wts)
     _aged_gc(repo)
     assert _prunable(repo) == []
     assert not os.path.isdir(os.path.join(repo, ".git", "worktrees")) or not (

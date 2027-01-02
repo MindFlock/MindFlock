@@ -347,7 +347,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "the one count of what needs you and its groups. STATE is one of: "
         + ", ".join("%s (%s)" % (s["cli"], s["means"]) for s in _words.STATES.values())
         + ", stopped (its agent isn't signed in here: it can't start until you "
-        "sign in, with mindflock attach NAME).",
+        "sign in, with mindflock attach NAME), merged (its work is merged and "
+        "waits for its deploy or live check).",
     )
     ls.add_argument(
         "--json",

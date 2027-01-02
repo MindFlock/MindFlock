@@ -1429,6 +1429,27 @@ class TestNewSaysWhatLsSays:
         assert out[1].split()[:2] == ["myrepo", "stopped"]
         assert "1 stopped" in out[-1]
 
+    def test_ls_says_merged_for_merged_work_not_done_yet(self, monkeypatch, capsys):
+        # The disk walk: after a merge, ls said "waits" with an empty NEEDS
+        # cell, which read as stuck. Done work still says landed.
+        merged = {
+            "status": "running",
+            "activity": "idle",
+            "work": {"id": "w1", "merged": True, "stage": "deploy", "line": "Merged"},
+        }
+        done = dict(merged, work=dict(merged["work"], id="w2", stage="done"))
+        _FakeApi(
+            monkeypatch,
+            listings=[
+                [dict(merged, title="web-1"), dict(done, title="web-2")],
+            ],
+            decisions={"counts": {}},
+        )
+        assert cli.main(["ls"]) == 0
+        out = capsys.readouterr().out.splitlines()
+        assert out[1].split()[:2] == ["web-1", "merged"]
+        assert out[2].split()[:2] == ["web-2", "landed"]
+
 
 class TestNewCommandPolling:
     """The post-create readiness poll: a transient GET error is tolerated, and a

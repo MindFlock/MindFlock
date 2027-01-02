@@ -12973,13 +12973,25 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
 @app.get("/api/recently-closed")
 def recently_closed() -> JSONResponse:
     """The recently-closed session store (the reopen / Ctrl+Z undo targets),
-    each annotated with whether its preserved folder still exists on disk."""
+    each annotated with whether its preserved folder still exists on disk.
+    ``reopenable`` false (with ``reopen_reason``): its folder and its branch
+    are gone, nothing to reopen; such a row leaves the store on its own once
+    a week old (core.recently_closed.nothing_to_reopen)."""
     out = []
+    stale = []
+    now = time.time()
     for e in _load_recently_closed():
         folder = e.get("folder") or ""
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
         general = bool(data.get("general"))
+        repo = "" if general else str(wt.get("repo_path") or data.get("path") or "")
+        exists = _finished_tidy.restorable(e) or _finished_tidy.held(e)
+        in_trash = _finished_tidy.in_trash(e)
+        why_not = _recently_closed.reopen_check(e, exists or in_trash, now)
+        if why_not and _recently_closed.stale_unreopenable(e, now):
+            stale.append(e.get("id"))
+            continue
         out.append(
             {
                 "id": e.get("id"),
@@ -12989,11 +13001,7 @@ def recently_closed() -> JSONResponse:
                 # Where it worked and with which agent: what a new session in
                 # its place needs once its own folder is gone (the Decisions
                 # deck's "Start a new session with this").
-                "repo": (
-                    ""
-                    if general
-                    else str(wt.get("repo_path") or data.get("path") or "")
-                ),
+                "repo": repo,
                 "program": str(data.get("program") or ""),
                 "general": general,
                 "in_place": bool(e.get("in_place")),
@@ -13001,7 +13009,10 @@ def recently_closed() -> JSONResponse:
                 "closed_at": e.get("closed_at"),
                 # A tidied folder counts, and a deleted one in Left over:
                 # Reopen puts either back (the phone offers Reopen on it).
-                "exists": _finished_tidy.restorable(e) or _finished_tidy.held(e),
+                "exists": exists,
+                # Nothing left to reopen: its folder and its branch are gone.
+                "reopenable": not why_not,
+                "reopen_reason": why_not,
                 # Never "tidied" while its folder stands (a tidy that
                 # stopped before its removal: the next pass settles it).
                 "tidied": bool(_finished_tidy.tidied(e))
@@ -13010,7 +13021,7 @@ def recently_closed() -> JSONResponse:
                 "ended": [str(x) for x in (e.get("ended") or [])][:20],
                 "wiped": bool(e.get("wiped")),
                 # Its folder went from Left over to the Trash.
-                "in_trash": _finished_tidy.in_trash(e),
+                "in_trash": in_trash,
                 # Why it left when the user didn't close it ("workspace
                 # missing": dropped at load), and whether its branch survives.
                 "reason": e.get("reason") or "",
@@ -13020,6 +13031,8 @@ def recently_closed() -> JSONResponse:
                 **({"last_reply": e["last_reply"]} if e.get("last_reply") else {}),
             }
         )
+    if stale:
+        _recently_closed.remove([i for i in stale if i])
     return JSONResponse(out)
 
 
