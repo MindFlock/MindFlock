@@ -638,7 +638,7 @@ def recent_rows(sizes: bool = False) -> dict:
         )
 
     if stale:
-        _recently_closed.remove([i for i in stale if i])
+        _recently_closed.forget_stale(stale, now)
 
     hidden_protected: list = []
     hidden_active: list = []
@@ -715,6 +715,9 @@ def recent_rows(sizes: bool = False) -> dict:
     rows.sort(key=lambda r: r.get("last_used") or 0.0, reverse=True)
     return {
         "rows": rows,
+        # Rows the age rule took off the list since the person last saw it
+        # (core.recently_closed.removed_notice): said once, never silently.
+        "removed_notice": _recently_closed.removed_notice(),
         "hidden": {
             # Counted and NAMED though they are not rows: these are exactly the
             # directories that fill a disk, and the page that used to explain

@@ -2951,10 +2951,18 @@ def clear_stuck(now: Optional[float] = None) -> int:
     - "moving", its folder here and nothing at its path: the Put stopped
       after its rename (a restart, a crash); its remaining steps are run
       (:func:`_settle_stopped`: git told where it is, its note locked);
-    - "trashing", its folder gone: the move to the Trash happened, to a
-      place MindFlock doesn't know; its pins are listed under Commits kept
-      and it is "trashed" with no ``trash_path``. One whose folder is still
-      here is simply held;
+    - "held", its folder gone from the holding folder and this very folder
+      at its path (:func:`_moved_back`): a Put back or a Reopen stopped
+      after its rename; the Put back's remaining steps are run (git told
+      where it is, HEAD on its branch again, its note unlocked, the record
+      gone). Found in a disk walk (2027-01-02);
+    - "trashing", its folder gone: the move to the Trash happened and the
+      record wasn't written after it. Its pins are listed under Commits
+      kept, and it is looked for in the Trash (:func:`_find_in_trash`):
+      found, it is "trashed" there, and forgotten as below once the Trash
+      is emptied; not found, it is "trashed" with no ``trash_path``, never
+      dropped (judge 14, W1: :func:`lost` lists it for Forget). One whose
+      folder is still here is simply held;
     - "trashed": its folder came back (the Trash's Put Back) → held again,
       its pins its own again;
     - "trashed", gone for good (:func:`_clean_gone`: the Trash can be read
@@ -2986,7 +2994,7 @@ def clear_stuck(now: Optional[float] = None) -> int:
                     continue
                 rec = _load(name)
                 state = (rec or {}).get("state")
-                if state not in ("moving", "trashing", "trashed"):
+                if state not in ("moving", "held", "trashing", "trashed"):
                     continue
                 folder = str(rec.get("folder") or "")
                 if folder and os.path.lexists(folder):
@@ -2998,7 +3006,23 @@ def clear_stuck(now: Optional[float] = None) -> int:
                         _settle_stopped(rec, full)
                         n += 1
                     continue
+                if state == "held":
+                    # Its folder left the holding folder: a Put back (or a
+                    # Reopen) stopped after its rename, when the folder at
+                    # its path is this one. Anything else: left as it is.
+                    if _moved_back(rec):
+                        n += 1 if _finish_put_back(name, rec) else 0
+                    continue
                 if state == "trashed":
+                    if not rec.get("trash_path") and not rec.get("trash_name"):
+                        # Written "trashed" with no place by a stop before
+                        # this fix: a real Move to Trash names its place
+                        # (or, on Windows, the Recycle Bin's name).
+                        found, at = _find_in_trash(rec, full)
+                        if found == "in":
+                            rec = dict(rec, trash_path=at)
+                            _write(full, rec)
+                            _unlist_inside(folder)
                     if _clean_gone(rec):
                         why = _forget_rec(rec, full, True)
                         removals._log(
@@ -3010,8 +3034,18 @@ def clear_stuck(now: Optional[float] = None) -> int:
                         n += 0 if why else 1
                     continue  # in the Trash, or unsure: it stays
                 if state == "trashing":
+                    # The move to the Trash happened and the record was not
+                    # written after it (a restart, a crash): where it went
+                    # is looked for in the Trash (:func:`_find_in_trash`).
                     _settle_pins(rec, str(rec.get("path") or ""), "trashed")
-                    _write(full, dict(rec, state="trashed", trash_path=""))
+                    # Not found there: "trashed" with no place, never
+                    # dropped (judge 14, W1): :func:`lost` lists it for
+                    # Forget.
+                    found, at = _find_in_trash(rec, full)
+                    at = at if found == "in" else ""
+                    _write(full, dict(rec, state="trashed", trash_path=at))
+                    if at:
+                        _unlist_inside(folder)
                     continue
                 if now - float(rec.get("at") or now) < STUCK_S:
                     continue
@@ -3023,6 +3057,67 @@ def clear_stuck(now: Optional[float] = None) -> int:
     except LockError:
         return n
     return n
+
+
+def _finish_put_back(hid: str, rec: dict) -> bool:
+    """Run the rest of a Put back that stopped after its rename (the caller
+    holds the lock) → whether it finished. One line in removals.log."""
+    try:
+        where, _note = _put_back(hid)
+    except (ValueError, OSError) as exc:
+        _logger.warning("holding: %s put back half way: %s", hid, exc)
+        return False
+    removals._log(
+        "put back",
+        where,
+        "a Put back stopped after its rename (a restart, a crash): finished",
+        "done",
+    )
+    return True
+
+
+def _find_in_trash(rec: dict, rec_dir: str) -> Tuple[str, str]:
+    """Where a Move to Trash that stopped after its rename put the folder →
+    ``("in", its path in the Trash)``; ``("gone", where it would be)`` when
+    the Trash can be read and holds nothing of that name; ``("unsure", "")``
+    otherwise (Windows' Recycle Bin, a Trash that can't be read, a name like
+    it that can't be told apart). The Trash is the one
+    :func:`os_trash.where` names for the holding folder's disk; an entry is
+    this folder when it has its name (the Trash may add a number) and, for a
+    worktree, its ``.git`` file names git's note of it."""
+    from backend.web.core import os_trash
+
+    folder = str(rec.get("folder") or "")
+    base = os.path.basename(os.path.normpath(folder)) if folder else ""
+    if not base:
+        return "unsure", ""
+    try:
+        kind = os_trash._kind()
+        trash, err = os_trash.where(rec_dir)
+    except Exception:  # noqa: BLE001
+        return "unsure", ""
+    if err or not trash or kind == "windows":
+        return "unsure", ""
+    look = trash if kind == "mac" else os.path.join(trash, "files")
+    try:
+        names = os.listdir(look)
+    except FileNotFoundError:
+        names = []  # no Trash folder yet: nothing in it
+    except OSError:
+        return "unsure", ""
+    like = [n for n in names if n == base or n.startswith((base + ".", base + " "))]
+    if not like:
+        return "gone", os.path.join(look, base)
+    admins = {gc.norm(str(n.get("admin") or "")) for n in _git_notes(rec)}
+    mine = [
+        os.path.join(look, n)
+        for n in like
+        if (not rec.get("repo") and n == base)
+        or (rec.get("repo") and _gitfile(os.path.join(look, n)) in admins)
+    ]
+    if len(mine) == 1:
+        return "in", mine[0]
+    return "unsure", ""
 
 
 def _settle_stopped(rec: dict, rec_dir: str) -> None:

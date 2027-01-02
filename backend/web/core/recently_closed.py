@@ -414,9 +414,12 @@ _branch_seen: dict = {}
 
 
 def _branch_gone(repo: str, branch: str, now: float) -> bool:
-    """``branch`` is gone from ``repo``: git's clean "no such ref" (exit 1).
-    A repository that isn't there or can't be read, a timeout, or anything
-    else is unsure → False. Cached a few minutes: the list is read often."""
+    """``branch`` is gone from ``repo``: git's clean "no such ref" (exit 1)
+    for the local branch, and no remote's copy of it as last fetched
+    (``refs/remotes/<remote>/<branch>``: no network call) — a remote copy
+    is something to reopen, Reopen can check it out again. A repository
+    that isn't there or can't be read, a timeout, or anything else is
+    unsure → False. Cached a few minutes: the list is read often."""
     if not repo or not branch or branch.startswith("-"):
         return False
     key = (repo, branch)
@@ -433,18 +436,42 @@ def _branch_gone(repo: str, branch: str, now: float) -> bool:
             stderr=subprocess.DEVNULL,
         )
         verdict = True if cp.returncode == 0 else False if cp.returncode == 1 else None
+        if verdict is False:
+            verdict = _on_a_remote(repo, branch)
     if len(_branch_seen) > 2000:
         _branch_seen.clear()
     _branch_seen[key] = (now, verdict)
     return verdict is False
 
 
+def _on_a_remote(repo: str, branch: str) -> "bool | None":
+    """Whether a remote-tracking copy of ``branch`` is in ``repo``
+    (``refs/remotes/*/<branch>``, the ``*`` one remote's name) → True,
+    False for a clean none, None when git can't say."""
+    cp = gitutil.git(
+        [
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            "refs/remotes/*/" + branch,
+        ],
+        repo,
+        timeout=10,
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if cp.returncode != 0:
+        return None
+    return bool((cp.stdout or "").strip())
+
+
 def nothing_to_reopen(e: dict, folder_back: bool, repo: str, now: float) -> str:
     """Why the Recently closed entry ``e`` has nothing left to reopen, or ""
     (the owner's rule, 2027-01-02): its folder can't come back
     (``folder_back`` False: not on disk, not rebuildable from a tidy, not in
-    Left over or the Trash) AND its branch is gone (a clean no from git).
-    Unsure is reopenable."""
+    Left over or the Trash) AND its branch is gone (a clean no from git, for
+    the local branch and for every remote's copy as last fetched). Unsure
+    is reopenable."""
     if folder_back or e.get("in_place"):
         return ""
     branch = str(e.get("branch") or "")
@@ -476,6 +503,117 @@ def stale_unreopenable(e: dict, now: float) -> bool:
     date can't be read stays)."""
     ts = _closed_epoch(e)
     return bool(ts) and now - ts > WIPED_MIN_AGE_S
+
+
+#: The notice of rows the age rule took off the list, kept until the person
+#: has seen it (:func:`removed_notice`).
+REMOVED_NOTICE = "recently_closed_removed.json"
+
+
+def _notice_path() -> str:
+    return os.path.join(os.path.dirname(_path_fn()()), REMOVED_NOTICE)
+
+
+def forget_stale(ids, now: "float | None" = None) -> int:
+    """Take the rows ``ids`` (each with nothing to reopen and past the age
+    rule, :func:`stale_unreopenable`) off the list → how many went. Each
+    one that went is one line in removals.log (the entry's closed_at and
+    why; no title, nor the id, which starts with the title), and they are
+    counted in the notice the list shows once (:func:`removed_notice`): a
+    list that shrinks on its own says so."""
+    gone = {i for i in ([ids] if isinstance(ids, str) else (ids or ())) if i}
+    if not gone:
+        return 0
+    took: list = []
+
+    def _drop(items: list):
+        kept = []
+        for e in items:
+            if isinstance(e, dict) and e.get("id") in gone:
+                took.append(e)
+            else:
+                kept.append(e)
+        return kept if took else None
+
+    update(_drop)
+    if not took:
+        return 0
+    from backend.web.core import removals
+
+    for e in took:
+        removals._log(
+            "forget a Recently closed row",
+            "closed_at=%s" % (e.get("closed_at") or "?"),
+            "%s, and it was closed more than %d days ago"
+            % (NOTHING_TO_REOPEN, int(WIPED_MIN_AGE_S // 86400)),
+            "done",
+        )
+    _add_to_notice(len(took), time.time() if now is None else now)
+    return len(took)
+
+
+def _read_notice() -> dict:
+    try:
+        with open(_notice_path(), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(got, dict):
+        return {}
+    try:
+        n = int(got.get("count") or 0)
+        at = float(got.get("at") or 0)
+    except (TypeError, ValueError):
+        return {}
+    return {"count": n, "at": at} if n > 0 else {}
+
+
+def _add_to_notice(n: int, at: float) -> None:
+    with _LOCK:
+        got = _read_notice()
+        data = {"count": int(got.get("count") or 0) + n, "at": at}
+        path = _notice_path()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".removed-")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, path)
+        except OSError as exc:
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("recently closed: the removed-rows notice: %s", exc)
+
+
+def removed_notice() -> "dict | None":
+    """The rows the age rule took off the list since the person last saw
+    it → ``{"count", "at" (the latest, epoch seconds), "words"}``, or None.
+    It stays until :func:`removed_notice_seen` (the page that showed it
+    says so), so a poll from another page never eats it."""
+    got = _read_notice()
+    if not got:
+        return None
+    n = got["count"]
+    words = (
+        "1 closed session with nothing left to reopen was removed from this list"
+        if n == 1
+        else "%d closed sessions with nothing left to reopen were removed from "
+        "this list" % n
+    )
+    return {"count": n, "at": got["at"], "words": words}
+
+
+def removed_notice_seen() -> bool:
+    """The person saw the notice: it goes → whether there was one."""
+    with _LOCK:
+        try:
+            os.remove(_notice_path())
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError as exc:
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("recently closed: the removed-rows notice: %s", exc)
+            return False
 
 
 def record_entries(entries: list) -> None:

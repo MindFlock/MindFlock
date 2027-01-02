@@ -9,6 +9,13 @@ deleted sessions' age rule). Unsure (a repository that can't be read) is
 reopenable.
 Both lists say it: ``/api/recently-closed`` and ``/api/recent`` (the web
 UI's Recently closed), which ask one question (``reopen_check``).
+
+On the owner's real list the rule took 104 of 446 rows at the first read
+after a restart, without a word (2027-01-02): each row that goes is now a
+line in removals.log (no title) and counted in a notice ``/api/recent``
+carries until the page says it was seen. One of the 104 still had its
+branch on a remote as last fetched: something to reopen, so such a row is
+reopenable and stays.
 """
 
 from __future__ import annotations
@@ -115,9 +122,9 @@ def test_the_branch_answer_is_cached_for_a_few_minutes(env, monkeypatch):
     e = {"branch": "u/w-cache"}
     assert rc.nothing_to_reopen(e, False, env["repo"], now)
     assert rc.nothing_to_reopen(e, False, env["repo"], now + 10)
-    assert len(calls) == 1
+    assert len(calls) == 2  # the local branch, then the remotes' copies
     assert rc.nothing_to_reopen(e, False, env["repo"], now + rc._BRANCH_TTL_S + 1)
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 def _recent():
@@ -147,3 +154,98 @@ def test_the_web_list_lets_a_week_old_one_go_too(env):
     rows = _recent()
     assert "w-webold-1" not in rows and rows["w-webnew-1"]["reopenable"] is False
     assert "w-webold-1" not in {e["id"] for e in rc._load_recently_closed()}
+
+
+# --------------------------------------------------------------------------- #
+# A remote copy of the branch is something to reopen
+# --------------------------------------------------------------------------- #
+def _gone_but_on_a_remote(env, name, remote="origin", ago=8 * DAY):
+    entry, path = closed(env, name, ago=ago)
+    sha = git(env["repo"], "rev-parse", entry["branch"])
+    git(
+        env["repo"], "update-ref", "refs/remotes/%s/%s" % (remote, entry["branch"]), sha
+    )
+    shutil.rmtree(path)
+    git(env["repo"], "worktree", "prune")
+    git(env["repo"], "branch", "-D", entry["branch"])
+    return entry
+
+
+def test_a_branch_on_a_remote_is_reopenable_and_stays(env):
+    _gone_but_on_a_remote(env, "w-remote")
+    _gone_but_on_a_remote(env, "w-fork", remote="fork")
+    rows = _listed()
+    for rid in ("w-remote-1", "w-fork-1"):
+        assert rows[rid]["reopenable"] is True and rows[rid]["reopen_reason"] == ""
+    web = _recent()
+    assert web["w-remote-1"]["reopenable"] is True
+    stored = {e["id"] for e in rc._load_recently_closed()}
+    assert {"w-remote-1", "w-fork-1"} <= stored
+
+
+def test_another_branch_on_the_remote_is_not_taken_for_it(env):
+    entry = _gone(env, "w-othername", ago=8 * DAY)
+    sha = git(env["repo"], "rev-parse", "HEAD")
+    # Names that only start or end like it are other branches.
+    git(env["repo"], "update-ref", "refs/remotes/origin/%s-2" % entry["branch"], sha)
+    git(env["repo"], "update-ref", "refs/remotes/origin/x/%s" % entry["branch"], sha)
+    assert "w-othername-1" not in _listed()
+
+
+# --------------------------------------------------------------------------- #
+# A row the age rule takes is said: removals.log and a notice shown once
+# --------------------------------------------------------------------------- #
+def _removals_lines():
+    from backend import config
+
+    path = os.path.join(config.GetConfigDir(), "logs", "removals.log")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [ln for ln in f if "forget a Recently closed row" in ln]
+    except FileNotFoundError:
+        return []
+
+
+def test_each_row_that_goes_is_one_line_in_removals_log_without_its_title(env):
+    a = _gone(env, "w-loga", ago=8 * DAY)
+    _gone(env, "w-logb", ago=9 * DAY)
+    _gone(env, "w-logkeep", ago=2 * DAY)
+    _listed()
+    lines = _removals_lines()
+    assert len(lines) == 2
+    assert not any("w-log" in ln for ln in lines)  # neither title nor id
+    assert any("closed_at=%s" % a["closed_at"] in ln for ln in lines)
+    assert all(rc.NOTHING_TO_REOPEN in ln for ln in lines)
+    _listed()
+    _recent()
+    assert len(_removals_lines()) == 2  # said once per row, not per read
+
+
+def test_the_list_says_once_how_many_went(env):
+    import asyncio
+
+    assert json.loads(asyncio.run(server.recent_list()).body)["removed_notice"] is None
+    _gone(env, "w-n1", ago=8 * DAY)
+    _gone(env, "w-n2", ago=10 * DAY)
+    before = time.time()
+    _listed()  # the undo store's list takes them...
+    body = json.loads(asyncio.run(server.recent_list()).body)
+    note = body["removed_notice"]  # ...and the page's says so
+    assert note["count"] == 2 and note["at"] >= before - 1
+    assert note["words"] == (
+        "2 closed sessions with nothing left to reopen were removed from this list"
+    )
+    # Another read (a phone, a second tab) never eats it.
+    again = json.loads(asyncio.run(server.recent_list()).body)["removed_notice"]
+    assert again["count"] == 2
+    seen = json.loads(asyncio.run(server.recently_closed_removed_notice_seen()).body)
+    assert seen == {"ok": True, "had": True}
+    assert json.loads(asyncio.run(server.recent_list()).body)["removed_notice"] is None
+    seen = json.loads(asyncio.run(server.recently_closed_removed_notice_seen()).body)
+    assert seen["had"] is False
+    _gone(env, "w-n3", ago=8 * DAY)
+    note = json.loads(asyncio.run(server.recent_list()).body)["removed_notice"]
+    assert note["count"] == 1
+    assert note["words"] == (
+        "1 closed session with nothing left to reopen was removed from this list"
+    )
