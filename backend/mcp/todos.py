@@ -105,7 +105,9 @@ D_UPDATE = (
     'terminal). Also how you report an "Agent check of to-do <id>": '
     "answer= what you did and the evidence, done=true only when you "
     "verified it is done, else steps=[{text, expect}] for what they must "
-    "still do. done (false reopens), text, details, priority, due, link "
+    "still do. A needs_you item is the person's to tick off: done=true "
+    "only marks it that you think it is done, for them to confirm. "
+    "done (false reopens), text, details, priority, due, link "
     '("" clears), remove=true. Yours, your descendants\', session-less or '
     "handed-to-you items; another session's only with person_asked=true "
     "when the person asked."
@@ -397,6 +399,10 @@ def _row(item: dict, full: bool = False) -> Dict[str, Any]:
     for key in ("session", "due"):
         if item.get(key):
             out[key] = str(item[key])
+    if not out["done"] and isinstance(item.get("agent_done"), dict):
+        # An agent said it thinks this is done; the person has not
+        # confirmed (a needs_you to-do is theirs to tick off).
+        out["agent_thinks_done"] = True
     details = str(item.get("details") or "")
     if details:
         if full or len(details) <= DETAILS_PREVIEW:
@@ -660,4 +666,9 @@ class TodoTools:
         out = {"todo": _row(todo if isinstance(todo, dict) else dict(item, **change))}
         if answer:
             out["answered"] = True
+        if change.get("done") is True and out["todo"].get("agent_thinks_done"):
+            out["note"] = (
+                "a needs_you to-do is the person's to tick off: it stays open, "
+                'marked "the agent thinks this is done" for them to confirm'
+            )
         return out

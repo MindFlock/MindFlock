@@ -1207,6 +1207,7 @@ def _apply(tx: _Tx, item: dict, changes: dict) -> str:
             continue
         if key == "done":
             if bool(val) != bool(item.get("done")):
+                item.pop(AGENT_DONE, None)  # the person's answer settles it
                 item["done"] = bool(val)
                 if val:
                     item["done_at"] = tx.now
@@ -1357,6 +1358,10 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
             if hit is not None:
                 changes = {k: v for k, v in entry.items() if k != "key"}
                 reason = _apply(tx, hit, changes)
+                if hit.pop(AGENT_DONE, None):
+                    # Asked again (a follow-up back in needs_you): the
+                    # agent's "I think it's done" no longer holds.
+                    reason = reason or "updated"
                 # A wait sent again (the same agent re-adding its to-do) never
                 # re-arms one already there: only POST …/wait does.
                 if (
@@ -1388,10 +1393,55 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
     return _transact(fn)
 
 
+#: An agent's "I think this is done" on a to-do only the person can tick
+#: off (``kind: needs_you``): ``{"at", "from"}``. The item stays open until
+#: the person confirms (checks it off) or reopens it; any person's
+#: done/undone clears it (day-two audit).
+AGENT_DONE = "agent_done"
+
+
+def _mark_agent_done(item: dict, who: str, now: float) -> bool:
+    """Set :data:`AGENT_DONE` on an open item → whether it changed."""
+    if item.get("done") or item.get(AGENT_DONE):
+        return False
+    item[AGENT_DONE] = {"at": now, "from": str(who or "")[:200]}
+    return True
+
+
+def mark_agent_done(keys: List[str], who: str = "") -> List[dict]:
+    """Mark the OPEN items carrying one of ``keys`` "the agent thinks this
+    is done" → the marked items. A follow-up leaving needs_you for a reason
+    that was not the person's answer (its own check, an agent's close) marks
+    its mirror this way instead of closing it."""
+    wanted = set(k for k in keys if k)
+
+    def fn(tx: _Tx):
+        marked = [
+            i
+            for i in tx.items
+            if i.get("key") in wanted and _mark_agent_done(i, who, tx.now)
+        ]
+        if marked:
+            tx.changed("updated", marked[0]["id"])
+        return marked
+
+    if not wanted:
+        return []
+    return _transact(fn)
+
+
 def patch_item(
-    tid: str, changes: dict, answer: Optional[Tuple[str, str]] = None
+    tid: str,
+    changes: dict,
+    answer: Optional[Tuple[str, str]] = None,
+    agent: Optional[str] = None,
 ) -> Optional[dict]:
     """Apply validated changes (:func:`clean_patch`) → the item, or None.
+
+    ``agent`` (the session's name, or "" when unknown): the change comes
+    from an agent, not the person's page. An agent cannot check off a
+    ``needs_you`` to-do: its ``done: true`` becomes :data:`AGENT_DONE`
+    ("the agent thinks this is done"), which the person confirms.
 
     ``answer`` (:func:`clean_answer`): an agent's reply to the person's
     question, added to the thread in the same write as the changes — the
@@ -1412,7 +1462,16 @@ def patch_item(
             return None
         before = {k: item.get(k) for k in AMEND_FIELDS}
         step_reason = _toggle_step(item, toggle) if toggle else ""
-        reason = _apply(tx, item, changes) or step_reason
+        mine = changes
+        marked = False
+        if (
+            agent is not None
+            and changes.get("done") is True
+            and item.get("kind") == "needs_you"
+        ):
+            mine = {k: v for k, v in changes.items() if k != "done"}
+            marked = _mark_agent_done(item, agent, tx.now)
+        reason = _apply(tx, item, mine) or step_reason or ("updated" if marked else "")
         in_flight = bool(checking(item))
         if answer is not None:
             msg = {"role": "agent", "text": answer[0], "at": tx.now}

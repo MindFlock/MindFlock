@@ -2032,7 +2032,10 @@ to 100 (max 500). Sends
 
 `{id, answer?, done?, text?, details?, steps?, priority?, due?, link?,
 remove?, person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
-`answered: true` with an answer).
+`answered: true` with an answer). An agent cannot tick off a `needs_you`
+to-do (what only the person can do): `done: true` on one leaves it open,
+marked "the agent thinks this is done" (`agent_thinks_done: true` on its
+row, and a `note` saying so) for the person to confirm.
 `answer` replies to the person's question about the to-do: they ask from the
 To-do window, and the question reaches the session that added it as a
 MindFlock note (`[MindFlock note …] Your person asks about to-do <id> "<text>"

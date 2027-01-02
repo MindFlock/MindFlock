@@ -45,9 +45,26 @@ async def _body(request: Request):
         return None
 
 
-async def _run(fn, *args):
+def _from_agent(request: Optional[Request]) -> bool:
+    """An agent's MindFlock tools made the request (``X-MindFlock-Agent``,
+    ``core.home_agent``): a positive mark, so the person's own page on plain
+    http still counts as theirs."""
+    if request is None:
+        return False
+    try:
+        from backend.web.core import home_agent as _home_agent
+
+        return _home_agent.from_agent(request.scope)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _run(fn, *args, request: Optional[Request] = None):
     """``fn(*args)`` off the loop → ``(result, error response)``: a bad
-    input is a 400, a wrong state a 409, a broken file a 500."""
+    input is a 400, a wrong state a 409, a broken file a 500. ``request``
+    given: the store hears whether the person's page made the call (only
+    their answer closes a needs_you follow-up's to-do)."""
+    token = store.BY_AGENT.set(_from_agent(request))
     try:
         return await asyncio.to_thread(fn, *args), None
     except ValueError as err:
@@ -58,6 +75,8 @@ async def _run(fn, *args):
         return None, _error(500, str(err))
     except OSError as err:
         return None, _error(500, "couldn't save the follow-ups: %s" % err)
+    finally:
+        store.BY_AGENT.reset(token)
 
 
 def _one(row) -> JSONResponse:
@@ -207,12 +226,12 @@ class FollowupAddon(Addon):
             problem = _where_problem(clean["fields"], creating=False)
             if problem:
                 return _error(400, problem)
-            row, err = await _run(store.patch, fid, clean)
+            row, err = await _run(store.patch, fid, clean, request=request)
             return err or _one(row)
 
         @router.delete("/{fid}")
-        async def delete(fid: str) -> JSONResponse:
-            ok, err = await _run(store.delete, fid)
+        async def delete(fid: str, request: Request) -> JSONResponse:
+            ok, err = await _run(store.delete, fid, request=request)
             if err is not None:
                 return err
             if not ok:
@@ -220,8 +239,8 @@ class FollowupAddon(Addon):
             return JSONResponse({"ok": True})
 
         @router.post("/{fid}/check-now")
-        async def check_now(fid: str) -> JSONResponse:
-            row, err = await _run(store.check_now, fid)
+        async def check_now(fid: str, request: Request) -> JSONResponse:
+            row, err = await _run(store.check_now, fid, request=request)
             if err is not None:
                 return err
             if row is not None:
@@ -238,7 +257,7 @@ class FollowupAddon(Addon):
                 times = _when.parse_when(text, time.time())
             except ValueError as err:
                 return _error(400, str(err))
-            row, err = await _run(store.snooze, fid, times)
+            row, err = await _run(store.snooze, fid, times, request=request)
             return err or _one(row)
 
         @router.post("/{fid}/close")
@@ -256,7 +275,9 @@ class FollowupAddon(Addon):
                 return _error(400, "note must be a string")
             if len(note) > store.MAX_NOTE:
                 return _error(400, "note is too long (max %d)" % store.MAX_NOTE)
-            row, err = await _run(store.close, fid, outcome, note.strip())
+            row, err = await _run(
+                store.close, fid, outcome, note.strip(), request=request
+            )
             return err or _one(row)
 
         @router.post("/{fid}/reopen")
@@ -271,7 +292,7 @@ class FollowupAddon(Addon):
                 times = _when.parse_when(text, time.time())
             except ValueError as err:
                 return _error(400, str(err))
-            row, err = await _run(store.reopen, fid, times)
+            row, err = await _run(store.reopen, fid, times, request=request)
             return err or _one(row)
 
         @router.post("/{fid}/checks")
