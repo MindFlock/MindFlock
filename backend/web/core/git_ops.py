@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import time
 
-from backend import git_auth_hints
+from backend import git_auth_hints, gitutil
 from typing import Dict
 
 
@@ -71,8 +71,11 @@ def _has_upstream(wt: str) -> bool:
 
 
 def _is_dirty(wt: str) -> bool:
+    """Uncommitted changes in ``wt``, untracked files included (but not in a
+    repo rooted at the home folder: this is polled, see ``gitutil``)."""
+    tracked_only = ["--untracked-files=no"] if gitutil.in_home_repo(wt) else []
     cp = _run_git(
-        ["-C", wt, "status", "--porcelain"],
+        ["-C", wt, "status", "--porcelain", *tracked_only],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )

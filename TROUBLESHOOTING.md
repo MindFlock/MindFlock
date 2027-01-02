@@ -339,6 +339,15 @@ was accepted. The server also emits a `session.create_failed` event with the
 reason — watch `mindflock events --follow` while retrying, or check the
 `serve` terminal output.
 
+### `<path> is your home folder or contains it, so MindFlock won't make it a git repo`
+
+A repo in the home folder makes every git command read all of it, and on macOS
+each one then asks for access to other apps' data. Pick a project folder, or
+start the session there without creating a repo.
+
+If an older MindFlock already made `~/.git` and it holds nothing you need (only
+an empty "Initial commit"), rename or delete it.
+
 ### I pressed Ctrl-C while a session was being created
 
 Safe: worktree creation rolls itself back on interruption (partial worktree

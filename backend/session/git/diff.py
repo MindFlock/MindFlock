@@ -63,7 +63,8 @@ def scratch_index_env(
     the index cannot be located (not a repo, git trouble): falling back to an
     empty index would report every tracked file as changed. The ``add -N``
     itself is best-effort: if it fails, the diff simply leaves untracked files
-    out, as the old in-place probe did.
+    out, as the old in-place probe did. In a repo rooted at the home folder
+    it is skipped: it would read all of home (``gitutil.in_home_repo``).
 
     Two things keep the copy honest and the real gitdir untouched:
 
@@ -107,23 +108,24 @@ def scratch_index_env(
         except FileNotFoundError:
             pass  # no index yet (fresh repo): an empty one is the truth
         env["GIT_INDEX_FILE"] = scratch
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                worktree_path,
-                "-c",
-                "core.splitIndex=false",
-                "add",
-                "-N",
-                ".",
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-            env=env,
-            timeout=timeout,
-        )
+        if not gitutil.in_home_repo(worktree_path):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    worktree_path,
+                    "-c",
+                    "core.splitIndex=false",
+                    "add",
+                    "-N",
+                    ".",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                env=env,
+                timeout=timeout,
+            )
         yield env
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
@@ -346,10 +348,11 @@ class GitWorktreeDiffMixin:
         ``run_git_command``. Otherwise the diff runs against a scratch
         intent-to-add index. Never in a peer shared folder: intent-to-add
         there could let an agent-made nested repo into the trusted index
-        (see worktree_git), so a share's diff is tracked files only.
+        (see worktree_git), so a share's diff is tracked files only. Nor in
+        a repo rooted at the home folder (``gitutil.in_home_repo``).
         """
         wt = self.worktreePath
-        if not _is_peer_share(wt):
+        if not _is_peer_share(wt) and not gitutil.in_home_repo(wt):
             untracked = self.run_git_command(
                 wt, "ls-files", "-z", "--others", "--exclude-standard"
             )

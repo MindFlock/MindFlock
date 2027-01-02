@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A session in your home folder no longer scans all of it.** On macOS those
+  scans entered `~/Library` and brought up "MindFlock would like to access data
+  from other apps" again and again. MindFlock now refuses to make the home
+  folder (or a folder above it) a git repo. If your home folder already is one,
+  background checks look at tracked files only, so new files there don't show
+  in the diff or the Map until you `git add` them. Recently closed no longer
+  measures the folders of sessions that ran directly in your own folder.
+
 ## [0.24.2] - 2026-12-28
 
 ### Fixed

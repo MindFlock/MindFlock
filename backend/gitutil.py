@@ -17,6 +17,8 @@ mirrors: a hung or missing git is a *failed* result, never an exception).
   no implicit bare repository (a planted ``HEAD``/``objects``/``refs``/
   ``config`` is not a repository), no fsmonitor, no hooks, and discovery
   never climbs above the inbox. :func:`git` applies it by itself.
+* :func:`is_home_or_parent` / :func:`in_home_repo` / :func:`untracked_arg` —
+  keep background probes from walking the whole home folder.
 
 Output is read as bytes and decoded UTF-8 with ``replace`` (no newline
 translation), so a stray non-UTF-8 byte in a path or commit message never
@@ -48,6 +50,9 @@ __all__ = [
     "untrusted_root",
     "untrusted_guard",
     "guarded",
+    "is_home_or_parent",
+    "in_home_repo",
+    "untracked_arg",
 ]
 
 #: ``-c`` pairs for git in a received folder (see :func:`untrusted_guard`).
@@ -114,6 +119,55 @@ def guarded(argv: Sequence[str], env: Optional[Mapping[str, str]] = None):
     full = dict(os.environ if env is None else env)
     full.update(extra)
     return argv[:i] + pre + argv[i:], full
+
+
+def is_home_or_parent(path: str) -> bool:
+    """Whether ``path`` is the user's home folder or a folder above it, so
+    that walking it walks all of home. On macOS such a walk enters
+    ``~/Library``, and every child process that does so raises its own
+    "would like to access data from other apps" prompt. Compared by file
+    identity (symlinks, a case-insensitive disk). Never raises."""
+    try:
+        st = os.stat(path)
+        cur = os.path.realpath(os.path.expanduser("~"))
+    except (OSError, ValueError, TypeError):
+        return False
+    while True:
+        try:
+            if os.path.samestat(st, os.stat(cur)):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return False
+        cur = parent
+
+
+def in_home_repo(path: str) -> bool:
+    """Whether the git checkout ``path`` belongs to is rooted at the home
+    folder or above it (``~/.git``). Looking for untracked files there reads
+    all of home, so background probes look at tracked files only. A linked
+    worktree of such a repo has its own root and is not affected. A few
+    ``stat`` calls, no git. Never raises."""
+    if not path:
+        return False
+    try:
+        cur = os.path.realpath(path)
+    except (OSError, ValueError):
+        return False
+    while not os.path.exists(os.path.join(cur, ".git")):
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return False
+        cur = parent
+    return is_home_or_parent(cur)
+
+
+def untracked_arg(path: str) -> str:
+    """``git status``'s ``--untracked-files=all`` for a background probe of
+    ``path``, or ``=no`` in a repo rooted at home (:func:`in_home_repo`)."""
+    return "--untracked-files=" + ("no" if in_home_repo(path) else "all")
 
 
 #: Returncode of a git killed at its timeout (coreutils ``timeout``'s code).

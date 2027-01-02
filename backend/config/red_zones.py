@@ -1997,6 +1997,10 @@ def zone_files(
     can no longer crowd a zoned file out; when a rule can't be scoped the whole
     ignored tree is listed and only a very large bound sets ``truncated``.
 
+    In a repo rooted at the home folder (``gitutil.in_home_repo``) untracked and
+    ignored files are listed only under paths a rule names literally; a
+    ``**/.env``-style rule then lists its tracked matches alone.
+
     ``ci`` (probed from ``root`` when None) makes matching case-insensitive on a
     case-insensitive filesystem, the same rule the hook applies from the guard's
     ``ci`` flag — otherwise a ``Config/`` zone on macOS would guard nothing in
@@ -2018,9 +2022,6 @@ def zone_files(
     def _hit(rel: str) -> bool:
         return any(c.match(rel) for c in compiled)
 
-    tracked = _git_z(
-        root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"
-    )
     # Git pathspecs match case-sensitively by default, so on a case-insensitive
     # root (the macOS default) each one gains the `icase` magic. Dropping the
     # scoping there instead would walk the whole ignored tree, where a big
@@ -2028,10 +2029,29 @@ def zone_files(
     specs = _ignored_pathspecs(rules)
     if specs and ci:
         specs = [_icase_pathspec(s) for s in specs]
+    cached = ["ls-files", "-z", "--cached"]
+    others = ["ls-files", "-z", "--others", "--exclude-standard"]
     ign_args = ["ls-files", "-z", "--others", "--ignored", "--exclude-standard"]
-    if specs:
-        ign_args += ["--"] + specs
-    ignored_all = _git_z(root, *ign_args)
+    if gitutil.in_home_repo(root):
+        # An unscoped listing would read the whole home folder: untracked and
+        # ignored files only under the paths the rules name.
+        # Asked per rule: one that can't be scoped must not drop the rest.
+        named = [
+            _icase_pathspec(s) if ci else s
+            for r in rules
+            for s in _ignored_pathspecs([r]) or []
+            if s.startswith(":(literal")
+        ]
+        tracked = _git_z(root, *cached)
+        ignored_all = []
+        if named:
+            tracked += _git_z(root, *others, "--", *named)
+            ignored_all = _git_z(root, *ign_args, "--", *named)
+    else:
+        tracked = _git_z(root, *cached, *others[2:])
+        if specs:
+            ign_args += ["--"] + specs
+        ignored_all = _git_z(root, *ign_args)
     files: List[str] = []
     ignored: List[str] = []
     truncated = False

@@ -36,7 +36,7 @@ import traceback
 import uuid
 from typing import Callable, Dict, List, Optional, Tuple
 
-from backend import compat
+from backend import compat, gitutil
 from backend.web.core import autopilot as _autopilot
 from backend.web.core import events as _events
 from backend.web.core import flight_kinds as _kinds
@@ -1060,7 +1060,7 @@ def when_diff(flight: dict, folder: str) -> dict:
     head = _git_out(folder, "rev-parse", "HEAD")
     if not head:
         return dict(empty)
-    status = _git_out(folder, "status", "--porcelain", "--untracked-files=all")
+    status = _git_out(folder, "status", "--porcelain", gitutil.untracked_arg(folder))
     key = (
         flight["id"],
         head + ":" + hashlib.sha1(status.encode("utf-8")).hexdigest()[:12],
@@ -1080,9 +1080,12 @@ def when_diff(flight: dict, folder: str) -> dict:
             files.append("\t".join(parts[2:]))
             added += int(parts[0]) if parts[0].isdigit() else 0
             removed += int(parts[1]) if parts[1].isdigit() else 0
-        for name in _git_out(
-            folder, "ls-files", "--others", "--exclude-standard"
-        ).splitlines()[:_UNTRACKED_MAX]:
+        untracked = (
+            ""  # would read the whole home folder
+            if gitutil.in_home_repo(folder)
+            else _git_out(folder, "ls-files", "--others", "--exclude-standard")
+        )
+        for name in untracked.splitlines()[:_UNTRACKED_MAX]:
             if not name or name in files:
                 continue
             files.append(name)

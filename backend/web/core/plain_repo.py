@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 
-from backend import log
+from backend import gitutil, log
 from backend.web.core import proc as _proc
 
 
@@ -51,7 +51,8 @@ def _prepare_plain_repo(
     NOT required to start a session.** A folder that does not exist is created
     only with ``create_folder`` — otherwise :class:`NoFolderError`. Raises
     ``ValueError`` when the folder is unusable (blank path, missing and not to
-    be created, or it can't be created/initialised).
+    be created, or it can't be created/initialised). The home folder and the
+    folders above it are never ``git init``-ed.
     """
     srv = _server()
     if not repo_path or not repo_path.strip():
@@ -74,6 +75,14 @@ def _prepare_plain_repo(
             except OSError as err:
                 raise ValueError("could not create folder %s: %s" % (abs_path, err))
         if not srv._is_git_repo(abs_path):
+            if gitutil.is_home_or_parent(abs_path):
+                # Every git command there would read the whole home folder.
+                raise ValueError(
+                    "%s is your home folder or contains it, so MindFlock won't "
+                    "make it a git repo: git would scan everything in your home "
+                    "folder. Pick a project folder, or start the session here "
+                    "without creating a repo" % abs_path
+                )
             r = _proc.run_capped(
                 ["git", "init", abs_path], capture_output=True, text=True, timeout=60
             )
