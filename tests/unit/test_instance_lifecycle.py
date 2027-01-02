@@ -752,8 +752,15 @@ def test_resume_relaunches_the_agent_in_the_kept_worktree():
     assert inst.Status == Status.Running
     assert any(isinstance(c, tuple) and c[0] == "start" for c in tmuxs.calls)
     assert wt.calls == []
-    # ExtraEnv is re-applied to the tmux session on the new-session path.
-    assert tmuxs.extra_env == {"PORT": "9001"}
+    # ExtraEnv is re-applied to the tmux session on the new-session path
+    # (with the start check the launch writes, now into the test's own
+    # exit-marker folder: it was the real home's, which the guard refused).
+    env = dict(tmuxs.extra_env)
+    check = env.pop("MINDFLOCK_START_CHECK", "")
+    assert env == {"PORT": "9001"}
+    assert not check or check.endswith(
+        "/assistant/.exit-markers/mindflock_demo.startcheck"
+    )
 
 
 def test_resume_reattaches_a_live_tmux_in_the_kept_worktree():

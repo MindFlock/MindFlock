@@ -405,7 +405,15 @@ Pytest config lives in `pyproject.toml` (`testpaths=["tests"]`,
 (so the top-level `backend` package imports without a pip install) and
 redirects `tempfile` + `MINDFLOCK_ASSISTANT_DIR` into pytest's tmp dir so tests
 never touch your real caches — important because the pipeline's testmon
-refresher re-runs suites automatically.
+refresher re-runs suites automatically. It also moves the exit-marker folder
+(`terminal._EXIT_MARKER_DIR`, fixed at import from the real home) there, and
+a test fails when a launch it builds (the line tmux runs, a provisioned
+launcher script) names the person's real `~/.mindflock`,
+`~/.mindflock-assistant`, `~/MindFlock` or `~/.claude*` folders. A test that
+starts agents in tmux takes a `tests/scratch_tmux.ScratchTmux` for
+`TMUX_TMPDIR` and closes it at teardown: every tmux server with its socket
+in that folder is killed by its full path and the folder removed, and a
+guard process does the same when the run is killed outright.
 
 ### One command for a change: `scripts/check.py`
 

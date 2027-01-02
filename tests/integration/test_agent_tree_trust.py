@@ -36,7 +36,7 @@ from backend.providers import claude as claude_mod
 from backend.providers import claude_signals, mcp_attach, tree_guard
 from backend.session.git.worktree import GitWorktree
 from backend.web.core import setup_trust
-from tests import short_tmp
+from tests import scratch_tmux
 
 LOCAL = "settings." + "local.json"  # name assembled: a guard hook watches the literal
 PROJECT = "settings" + ".json"
@@ -526,7 +526,11 @@ class _MockMessages(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def claude_lab(tmp_path, monkeypatch):
     """A scratch HOME with no login, a mock Messages API on localhost and a
-    private tmux socket; skips without ``claude`` or ``tmux``."""
+    private tmux folder; skips without ``claude`` or ``tmux``. Every tmux
+    server with its socket in that folder (the lab's own and the engine's)
+    is ended at teardown, also when the test fails or is interrupted, and a
+    guard ends them if the run is killed outright
+    (:class:`tests.scratch_tmux.ScratchTmux`)."""
     exe = shutil.which("claude")
     if not exe or not shutil.which("tmux"):
         pytest.skip("needs the claude CLI and tmux")
@@ -553,7 +557,8 @@ def claude_lab(tmp_path, monkeypatch):
         )
     )
     # Short: a macOS temp folder is longer than a socket's path may be.
-    sock_dir = Path(short_tmp.mkdtemp("mftt"))
+    scratch = scratch_tmux.ScratchTmux("mftt")
+    sock_dir = scratch.dir
     env = {
         k: v
         for k, v in os.environ.items()
@@ -573,14 +578,15 @@ def claude_lab(tmp_path, monkeypatch):
         ANTHROPIC_API_KEY="sk-ant-dummy",
         DISABLE_AUTOUPDATER="1",
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
-        TMUX_TMPDIR=str(sock_dir),
+        **scratch.env(),
     )
     monkeypatch.setenv("MINDFLOCK_CLAUDE_JSON", str(cfg / ".claude.json"))
     sock = str(sock_dir / "s")
-    yield {"exe": exe, "env": env, "sock": sock, "marks": marks}
-    subprocess.run(["tmux", "-S", sock, "kill-server"], capture_output=True)
-    shutil.rmtree(sock_dir, ignore_errors=True)
-    srv.shutdown()
+    try:
+        yield {"exe": exe, "env": env, "sock": sock, "marks": marks}
+    finally:
+        scratch.close()
+        srv.shutdown()
 
 
 def _run_claude(lab, tree: Path, args: tuple, name: str) -> set:
@@ -1588,15 +1594,13 @@ def test_real_claude_through_the_engine_runs_nothing_of_the_tree(
         "DISABLE_AUTOUPDATER",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
         "TMUX_TMPDIR",
+        "MFPREVIEW_ID",
     ):
         monkeypatch.setenv(k, lab["env"][k])
     cfg = Path(lab["env"]["CLAUDE_CONFIG_DIR"]) / ".claude.json"
     data = json.loads(cfg.read_text())
     data["bypassPermissionsModeAccepted"] = True
     cfg.write_text(json.dumps(data))
-    engine_sock = (
-        Path(lab["env"]["TMUX_TMPDIR"]) / ("tmux-%d" % os.getuid()) / "default"
-    )
 
     sha = _every_hostile_file(repo)
     setup_trust.mark_untrusted("rv", "pull request #9 is by mallory, not you", sha=sha)
@@ -1662,9 +1666,8 @@ def test_real_claude_through_the_engine_runs_nothing_of_the_tree(
         assert _marks(repo) == set(), "child session"
         assert tree_guard.read_state("mindflock_rv-kid")[0] == tree_guard.OFF
     finally:
-        subprocess.run(
-            ["tmux", "-S", str(engine_sock), "kill-server"], capture_output=True
-        )
+        # Every server the sessions ran on, by its socket's full path.
+        scratch_tmux.end(lab["env"]["TMUX_TMPDIR"])
 
 
 def _lost_record_folder(repo, title):

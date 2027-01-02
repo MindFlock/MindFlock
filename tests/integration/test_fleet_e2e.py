@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import pytest
-from tests import short_tmp
+from tests import scratch_tmux, short_tmp
 
 httpx = pytest.importorskip("httpx")
 
@@ -171,6 +171,7 @@ class Server:
         self._launch()
 
     def _launch(self) -> None:
+        os.makedirs(self.env["TMUX_TMPDIR"], exist_ok=True)  # stop() removes it
         self.log = open(self.dir / "server.log", "ab")
         self.proc = subprocess.Popen(
             self.cmd,
@@ -257,6 +258,9 @@ class Server:
             self.proc.kill()
             self.proc.wait(timeout=8)
         self.log.close()
+        # Any tmux server it started (its socket is in its own TMUX_TMPDIR),
+        # by the socket's full path, and the folder itself.
+        scratch_tmux.end(self.env["TMUX_TMPDIR"])
 
 
 @pytest.fixture
