@@ -93,6 +93,10 @@ _RESERVED_ENV = frozenset(
         "MINDFLOCK_HOME_GUARD",
         # Its own Trash, inside the scratch folder: never the owner's (judge 19).
         "MINDFLOCK_TRASH_DIR",
+        # Where the CLI finds its server: this preview's, never the real one.
+        "MINDFLOCK_HOST",
+        "MINDFLOCK_PORT",
+        "MINDFLOCK_DISCOVER_SCAN",
     }
 )
 
@@ -660,6 +664,13 @@ class Sandbox:
                 "SHELL": "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh",
                 "PATH": os.pathsep.join([str(self.bin_dir), *self.tool_path]),
                 "PORT": str(self.port),
+                # The CLI finds its server by MINDFLOCK_HOST/PORT, then the
+                # default 8765, then a scan of every local server: a
+                # `mindflock` run in this env reached the owner's real server
+                # (2027-01-02). Pin it here and turn the scan off.
+                "MINDFLOCK_HOST": "127.0.0.1",
+                "MINDFLOCK_PORT": str(self.port),
+                "MINDFLOCK_DISCOVER_SCAN": "0",
                 "TMPDIR": str(s / "tmp"),
                 "XDG_RUNTIME_DIR": str(s / "run"),
                 "XDG_CONFIG_HOME": str(self.home / ".config"),
@@ -869,6 +880,19 @@ def assert_isolated(env: Dict[str, str], scratch: Path, port: int) -> None:
         problems.append("port %r is reserved" % port)
     if env.get("PORT") != str(port):
         problems.append("PORT=%r is not the chosen port %d" % (env.get("PORT"), port))
+    if env.get("MINDFLOCK_PORT") != str(port) or env.get("MINDFLOCK_HOST") not in (
+        "127.0.0.1",
+        "localhost",
+    ):
+        problems.append(
+            "MINDFLOCK_HOST/PORT=%r:%r is not this preview: a `mindflock` command "
+            "would find the real server"
+            % (env.get("MINDFLOCK_HOST"), env.get("MINDFLOCK_PORT"))
+        )
+    if env.get("MINDFLOCK_DISCOVER_SCAN") != "0":
+        problems.append(
+            "MINDFLOCK_DISCOVER_SCAN is not 0: the CLI would scan for the real server"
+        )
     if env.get("MINDFLOCK_HOME_GUARD") != "1":
         problems.append("MINDFLOCK_HOME_GUARD is not on")
     if problems:

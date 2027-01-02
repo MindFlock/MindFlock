@@ -9,6 +9,7 @@ changed" refusal and the effect line are the server's own.
 
 from __future__ import annotations
 
+import subprocess
 import io
 import json
 import time
@@ -899,6 +900,7 @@ def test_msg_without_text_is_a_usage_error(monkeypatch, capsys):
 
 
 def test_new_from_file_starts_one_session_per_line(monkeypatch, capsys, tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # a project
     f = tmp_path / "tasks.txt"
     f.write_text(
         "# tonight\nAdd a CSV export to invoices\n\nFix the flaky CI job\n"
@@ -919,6 +921,7 @@ def test_new_from_file_starts_one_session_per_line(monkeypatch, capsys, tmp_path
 
 
 def test_new_from_stdin(monkeypatch, capsys, tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # a project
     api = _Api(monkeypatch, [])
     monkeypatch.setattr("sys.stdin", io.StringIO("one task\n"))
     assert cli.main(["new", str(tmp_path), "--from", "-"]) == 0

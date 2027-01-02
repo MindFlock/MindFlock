@@ -587,7 +587,11 @@ workspace a closed session still holds; see below).
 "reason": "no_folder", "path": "<resolved path>"}` — nothing is made, nothing
 is started — unless the body carries `"create_folder": true` (strictly the
 boolean), which makes the folder (and, with `init_repo`, `git init`s it plus an
-initial commit). `path` is the resolved absolute path the check used. The
+initial commit). `path` is the resolved absolute path the check used.
+`init_repo` on the home folder, or a folder above it, is **400** *"<path> is
+your whole home folder, so it can't become one git project: …"* (*holds your
+whole home folder* for one above): its first commit would take in everything
+the person has. The New dialog never offers it; `mindflock new --init` can ask. The
 folder becomes `general.last_repo_path` (the New dialog's first Recent folder)
 only once the session has actually **started** — a create that fails in the
 background is not remembered.

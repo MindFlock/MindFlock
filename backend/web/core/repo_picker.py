@@ -34,6 +34,7 @@ import time
 from collections import deque
 from typing import Iterable, Optional
 
+from backend.fsutil import home_reach
 from backend.web.core.git_ops import _git_has_commits, _is_git_repo
 from backend import gitutil as _gitutil
 
@@ -274,6 +275,10 @@ def suggest_repos(
             # Session dialog opened, to produce one suggestion.
             continue
         if not os.path.isdir(full):
+            continue
+        if home_reach(full):
+            # The home folder (or one above it) is never offered as the
+            # project, even when a session once ran there in place.
             continue
         _add(full, "recent", is_git=_is_git_repo(full))
 

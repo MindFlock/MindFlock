@@ -63,6 +63,24 @@ def _prepare_plain_repo(
 
     if init_repo:
         # Create-from-scratch (or adopt a plain dir): mkdir + git init + commit.
+        from backend.fsutil import home_reach
+
+        reach = home_reach(abs_path)
+        if reach:
+            # Its first commit would take in everything the person has (the
+            # web's New never offers it; `mindflock new --init` could ask).
+            raise ValueError(
+                "%s %s, so it can't become one git project: pick the project's "
+                "own folder inside it"
+                % (
+                    abs_path,
+                    (
+                        "is your whole home folder"
+                        if reach == "home"
+                        else "holds your whole home folder"
+                    ),
+                )
+            )
         if not srv.git_available():
             raise ValueError(
                 "git is not installed, so a repo can't be created here — "

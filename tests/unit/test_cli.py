@@ -7,6 +7,7 @@ import argparse
 import io
 import json
 import os
+import subprocess
 import sys
 import time
 import types
@@ -708,6 +709,10 @@ class TestHelpLayout:
         idx = [text.index(h) for h in heads]
         assert idx == sorted(idx)
         assert text.rstrip().endswith("New here? Run mindflock init")
+        # ...and near the top: a stranger reads the first screen, not line 90.
+        assert "New here? Run mindflock init: it walks you to your first agent." in (
+            "\n".join(text.splitlines()[:6])
+        )
         started = text.split("Get started:", 1)[1].split("Sessions:", 1)[0]
         assert [
             ln.split()[0] for ln in started.strip().splitlines() if ln[:3].strip()
@@ -1061,6 +1066,13 @@ class _FakeApi:
         return self._post_result
 
 
+def _git_project(path):
+    """A folder `mindflock new` starts in without asking: a git project (a
+    plain folder asks first: --in-place or --init)."""
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+
+
 class TestNewCommand:
     def test_payload_and_ready_report(self, monkeypatch, capsys, tmp_path):
         api = _FakeApi(
@@ -1072,7 +1084,7 @@ class TestNewCommand:
             post_result={"title": "myrepo", "status": "loading"},
         )
         repo = tmp_path / "myrepo"
-        repo.mkdir()
+        _git_project(repo)
         assert cli.main(["new", str(repo), "-p", "fix the tests"]) == 0
         path, payload = api.posts[0]
         assert path == "/api/instances"
@@ -1094,7 +1106,7 @@ class TestNewCommand:
             post_result={"title": "myrepo-3"},
         )
         repo = tmp_path / "myrepo"
-        repo.mkdir()
+        _git_project(repo)
         assert cli.main(["new", str(repo)]) == 0
         assert api.posts[0][1]["title"] == "myrepo-3"
 
@@ -1107,7 +1119,7 @@ class TestNewCommand:
             post_result={"title": "w"},
         )
         repo = tmp_path / "w"
-        repo.mkdir()
+        _git_project(repo)
         assert cli.main(["new", "--in-place", "-t", "w", str(repo)]) == 0
         payload = api.posts[0][1]
         assert payload["in_place"] is True and payload["repo_path"] == str(repo)
@@ -1121,7 +1133,7 @@ class TestNewCommand:
             post_result={"title": "r"},
         )
         repo = tmp_path / "r"
-        repo.mkdir()
+        _git_project(repo)
         assert (
             cli.main(
                 [
@@ -1150,7 +1162,7 @@ class TestNewCommand:
             post_result={"title": "proj"},
         )
         proj = tmp_path / "proj"
-        proj.mkdir()
+        _git_project(proj)
         monkeypatch.chdir(proj)
         assert cli.main(["new"]) == 0
         assert api.posts[0][1]["repo_path"] == os.path.realpath(str(proj))
@@ -1162,7 +1174,7 @@ class TestNewCommand:
             post_result={"title": "gone"},
         )
         repo = tmp_path / "gone"
-        repo.mkdir()
+        _git_project(repo)
         assert cli.main(["new", str(repo)]) == 1
         assert "failed to start" in capsys.readouterr().err
 
@@ -1196,7 +1208,7 @@ class TestNewCommand:
 
         monkeypatch.setattr(client, "post", _refuse)
         repo = tmp_path / "r"
-        repo.mkdir()
+        _git_project(repo)
         assert cli.main(["new", str(repo), "-t", "r"]) == 1
         err = capsys.readouterr().err
         assert "Memory is low: 3.0 GB free." in err and "--start-anyway" in err
@@ -1206,6 +1218,95 @@ class TestNewCommand:
         monkeypatch.setattr(client, "post", api._post)
         assert cli.main(["new", str(repo), "-t", "r", "--start-anyway"]) == 0
         assert api.posts[-1][1]["start_anyway"] is True
+
+
+class TestNewAsksAboutTheFolder:
+    """A CLI newcomer's day one (2027-01-02): run in ~, `mindflock new`
+    started an agent working in the whole home folder, asking nothing; the
+    app's New asks first. A plain folder now asks (--in-place / --init), the
+    home folder is never made a project, and words that read like a task
+    say where a task goes."""
+
+    def _api(self, monkeypatch, base="http://127.0.0.1:8765"):
+        api = _FakeApi(
+            monkeypatch,
+            listings=[[], [{"title": "x", "status": "running"}]],
+            post_result={"title": "x"},
+        )
+        monkeypatch.setattr(client, "discover", lambda *a, **k: base)
+        return api
+
+    def test_the_home_folder_is_refused_and_says_where_to_go(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        home = tmp_path / "me"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        api = self._api(monkeypatch)
+        monkeypatch.chdir(home)
+        assert cli.main(["new"]) == 1
+        err = capsys.readouterr().err
+        assert "~ is your whole home folder, not a project" in err
+        assert "mindflock new ~/code/my-app" in err and "--in-place" in err
+        assert cli.main(["new", str(tmp_path)]) == 1  # one above it
+        assert "holds your whole home folder" in capsys.readouterr().err
+        assert cli.main(["new", "--init"]) == 1  # never one git project
+        assert "can't become one git project" in capsys.readouterr().err
+        assert api.posts == []
+        assert cli.main(["new", "--in-place"]) == 0  # said out loud: it may
+        assert api.posts[0][1]["in_place"] is True
+
+    def test_a_plain_folder_asks_and_init_or_in_place_answer(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        api = self._api(monkeypatch)
+        plain = tmp_path / "recipe-box"
+        plain.mkdir()
+        assert cli.main(["new", str(plain)]) == 1
+        err = capsys.readouterr().err
+        assert "~/recipe-box is not a git project" in err
+        assert "mindflock new --init" in err and "mindflock new --in-place" in err
+        assert api.posts == []
+        assert cli.main(["new", "--init", str(plain)]) == 0
+        assert api.posts[0][1]["init_repo"] is True
+        assert "in_place" not in api.posts[0][1]
+        assert cli.main(["new", "--in-place", str(plain)]) == 0
+        assert api.posts[1][1]["in_place"] is True
+
+    def test_task_words_say_where_a_task_goes(self, monkeypatch, capsys, tmp_path):
+        api = self._api(monkeypatch)
+        monkeypatch.chdir(tmp_path)
+        assert cli.main(["new", "fix the typo in README"]) == 1
+        err = capsys.readouterr().err
+        assert "no folder called 'fix the typo in README' here" in err
+        assert 'mindflock new -p "fix the typo in README"' in err
+        assert api.posts == []
+
+    def test_a_server_on_another_computer_judges_its_own_folders(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        api = self._api(monkeypatch, base="http://10.0.0.7:8765")
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        assert cli.main(["new", str(plain)]) == 0
+        assert api.posts[0][1]["repo_path"] == str(plain)
+
+    def test_new_from_a_file_asks_too_and_passes_the_answer_on(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        monkeypatch.setenv("HOME", str(tmp_path / "me"))
+        api = self._api(monkeypatch)
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        tasks = tmp_path / "tasks.txt"
+        tasks.write_text("one\ntwo\n")
+        assert cli.main(["new", str(plain), "--from", str(tasks)]) == 1
+        assert "is not a git project" in capsys.readouterr().err
+        assert api.posts == []
+        # --in-place used to be dropped here: every line got the folder as found.
+        assert cli.main(["new", "--in-place", str(plain), "--from", str(tasks)]) == 0
+        assert [p[1].get("in_place") for p in api.posts] == [True, True]
 
 
 class TestNewCommandPolling:

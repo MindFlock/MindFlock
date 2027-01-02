@@ -1382,6 +1382,10 @@ def cmd_new(args: argparse.Namespace) -> int:
 
     base = client.discover(args.host, args.port)
     repo = os.path.abspath(os.path.expanduser(args.repo_path or os.getcwd()))
+    why = cli._new_folder_refusal(base, repo, args)
+    if why:
+        _err("error: %s" % why)
+        return EXIT_REFUSED
     taken = {str(i.get("title", "")) for i in _instances(base)}
     started: List[str] = []
     rc = EXIT_OK
@@ -1400,6 +1404,9 @@ def cmd_new(args: argparse.Namespace) -> int:
             payload["workspace_strategy"] = args.strategy
         if getattr(args, "start_anyway", False):
             payload["start_anyway"] = True
+        # --in-place / --init count for every line (before, --in-place was
+        # silently dropped here and each session took the folder as found).
+        payload.update(cli._new_folder_body(args))
         try:
             created = client.post(base, "/api/instances", payload) or {}
         except client.ApiError as err:

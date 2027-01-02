@@ -308,6 +308,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "back returned)",
     )
     new.add_argument(
+        "--init",
+        action="store_true",
+        dest="init_repo",
+        help="REPO_PATH is not a git project yet: make it one first (git init "
+        "and a first commit of its files), so the agent works on its own branch",
+    )
+    new.add_argument(
         "--strategy",
         choices=("worktree", "clone"),
         default="worktree",
@@ -1406,7 +1413,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser.description = (
         "MindFlock — a private flock of AI coding agents, started by your\n"
-        "ticket queue, merged by you.\n\n" + _command_groups(sub)
+        "ticket queue, merged by you.\n\n"
+        "New here? Run mindflock init: it walks you to your first agent.\n\n"
+        + _command_groups(sub)
     )
     return parser
 
@@ -2000,9 +2009,94 @@ def _resolve_title(instances: List[dict], needle: str) -> dict:
     )
 
 
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
+
+
+def _new_folder_refusal(base: str, repo: str, args: argparse.Namespace) -> str:
+    """Why ``mindflock new`` must not start in ``repo`` as asked ("" = it
+    may), in words that end on the next command. Only for a server on this
+    computer: a remote one's folders are not ours to look at.
+
+    A folder that is not a git project asks first, like the app's New: the
+    agent would change its files directly, so ``--in-place`` says yes to that
+    and ``--init`` makes it a project. The home folder (or one above it) is
+    never made a project, and a missing folder that reads like a task says
+    where a task goes (``-p``)."""
+    from urllib.parse import urlsplit
+
+    from backend import fsutil
+
+    if (urlsplit(base).hostname or "") not in _LOOPBACK_HOSTS:
+        return ""
+    shown = repo.replace(os.path.expanduser("~"), "~", 1)
+    if not os.path.isdir(repo):
+        said = str(args.repo_path or "")
+        if said and (" " in said.strip() or not os.path.exists(os.path.dirname(repo))):
+            return (
+                "no folder called %r here. To give the agent a task, put it after -p: "
+                'mindflock new -p "%s"' % (said, said)
+            )
+        return ""  # the server names the missing folder itself
+    reach = fsutil.home_reach(repo)
+    in_place = bool(getattr(args, "in_place", False))
+    if reach and getattr(args, "init_repo", False):
+        return (
+            "%s %s, so it can't become one git project. cd into the project's own "
+            "folder, or name it: mindflock new ~/code/my-app --init"
+            % (
+                shown,
+                (
+                    "is your whole home folder"
+                    if reach == "home"
+                    else "holds your whole home folder"
+                ),
+            )
+        )
+    if in_place or getattr(args, "init_repo", False):
+        return ""
+    from backend import init_wizard
+
+    if init_wizard._is_git_worktree(repo):
+        return ""
+    if reach:
+        return (
+            "%s %s, not a project: an agent there could change any file you have. "
+            "cd into the project's own folder (or name it: mindflock new ~/code/my-app); "
+            "--in-place starts it here anyway"
+            % (
+                shown,
+                (
+                    "is your whole home folder"
+                    if reach == "home"
+                    else "holds your whole home folder"
+                ),
+            )
+        )
+    return (
+        "%s is not a git project, so the agent would change its files directly. "
+        "Make it one first: mindflock new --init (git init and a first commit), "
+        "or go on in it directly: mindflock new --in-place" % shown
+    )
+
+
+def _new_folder_body(args: argparse.Namespace) -> dict:
+    """What ``new`` tells the server about the folder: ``in_place`` (the
+    person said yes to working in it directly) and ``init_repo``."""
+    body = {}
+    if getattr(args, "in_place", False):
+        body["in_place"] = True
+    if getattr(args, "init_repo", False):
+        body["init_repo"] = True
+    return body
+
+
 def _cmd_new(args: argparse.Namespace) -> int:
     base = client.discover(args.host, args.port)
     repo = os.path.abspath(os.path.expanduser(args.repo_path or os.getcwd()))
+    why = _new_folder_refusal(base, repo, args)
+    if why:
+        print("error: %s" % why, file=sys.stderr)
+        return 1
     instances = client.get(base, "/api/instances") or []
     title = (args.title or "").strip() or _auto_title(
         repo, [str(i.get("title", "")) for i in instances]
@@ -2018,8 +2112,7 @@ def _cmd_new(args: argparse.Namespace) -> int:
     if args.provision:
         payload["provisioned"] = True
         payload["workspace_strategy"] = args.strategy
-    if getattr(args, "in_place", False):
-        payload["in_place"] = True
+    payload.update(_new_folder_body(args))
     payload.update(_start_body(args) or {})
     created = client.post(base, "/api/instances", payload)
     title = str((created or {}).get("title") or title)  # server may re-derive it

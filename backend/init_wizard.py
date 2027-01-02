@@ -339,6 +339,15 @@ def readiness(checks: List["Check"], folder: str = "") -> dict:
     signed_in = (cli is None or cli.status != "fail") and (
         auth is None or auth.status not in ("warn", "fail")
     )
+    # The home folder (or one above it) is never the project, even when it
+    # was remembered (a `mindflock new` run there): step 3 is still to do,
+    # and its note says why instead of "run git init there".
+    wide = ""
+    if folder:
+        from backend.fsutil import home_reach
+
+        if home_reach(folder):
+            wide, folder = folder, ""
     return {
         "checked": bool(run),
         "tools": bool(run) and not missing,
@@ -349,6 +358,7 @@ def readiness(checks: List["Check"], folder: str = "") -> dict:
         "auth": auth,
         "agent": agent_name(provider),
         "folder": folder,
+        "folder_wide": wide,
         "folder_git": bool(folder) and _is_git_worktree(folder),
         "done": bool(run) and not missing and signed_in and bool(folder),
     }
@@ -405,6 +415,26 @@ def _box(lines: List[str]) -> List[str]:
     return out
 
 
+def _home_reach(path: str) -> str:
+    from backend.fsutil import home_reach
+
+    try:
+        return home_reach(path)
+    except (OSError, ValueError):
+        return ""
+
+
+def _wide_note(path: str) -> str:
+    """Step 3's note for the home folder (or one above it): never "run git
+    init there", which would make one project of everything the person has."""
+    what = (
+        "your whole home folder"
+        if _home_reach(path) == "home"
+        else "above your home folder"
+    )
+    return "%s is %s — cd into your project's folder, or pick a repo" % (path, what)
+
+
 def steps_block(
     st: dict,
     door: str,
@@ -440,8 +470,12 @@ def steps_block(
         )
     elif st["folder"]:
         folder_note = st["folder"]
+    elif st.get("folder_wide"):
+        folder_note = _wide_note(st["folder_wide"])
     elif suggestion and suggestion.get("path"):
-        if suggestion.get("is_git"):
+        if _home_reach(suggestion["path"]):
+            folder_note = _wide_note(suggestion["path"])
+        elif suggestion.get("is_git"):
             folder_note = "e.g. %s" % suggestion["path"]
         else:
             folder_note = (

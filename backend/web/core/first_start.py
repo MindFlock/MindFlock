@@ -277,10 +277,12 @@ def _too_wide(path: str, home: Optional[str] = None) -> str:
     (``~/code``) would make one project of everything in it ("" = it can).
     The folder picker opens on the home folder, and Choose another on the
     project's parent, so each is one Enter away."""
-    home = os.path.realpath(home or os.path.expanduser("~"))
-    if path == home:
+    from backend.fsutil import home_reach
+
+    reach = home_reach(path, home)
+    if reach == "home":
         return "That's your whole home folder. Pick the project's own folder inside it."
-    if path == os.path.dirname(path) or home.startswith(path.rstrip(os.sep) + os.sep):
+    if reach == "above":
         return (
             "That folder holds your whole home folder. Pick the project's own folder."
         )
