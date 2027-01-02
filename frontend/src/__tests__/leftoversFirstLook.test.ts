@@ -10,7 +10,7 @@ import DC_CSS from "../components/decisions/Decisions.css?raw";
 
 describe("Left over's first look", () => {
   it("says what the page is and what its two buttons do, in words a newcomer has", () => {
-    expect(TIDY_INTRO).toMatch(/^What closed sessions left behind/);
+    expect(TIDY_INTRO).toMatch(/^What closed and deleted sessions left behind/);
     expect(TIDY_INTRO).toContain("Put back returns a folder to where it was");
     expect(TIDY_INTRO).toContain("Move to Trash sends it to your Trash");
     expect(TIDY_INTRO).toContain("MindFlock deletes nothing");

@@ -16,7 +16,7 @@ from tests.e2e.test_journeys import SESSION_UP_TIMEOUT_MS
 expect = pytest.importorskip("playwright.sync_api").expect
 
 #: Left over's own first words (its tab's lede, or its empty state).
-LEFT_OVER = "What closed sessions left behind|Nothing left over"
+LEFT_OVER = "What closed and deleted sessions left behind|Nothing left over"
 
 
 def _on_left_over(page):

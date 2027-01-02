@@ -24,7 +24,13 @@ import {
   forgetAllBody,
   dropGroupBody,
   strayBody,
+  forgetTitle,
+  repoWords,
+  startHere,
+  START_HERE,
+  TIDY_INTRO,
 } from "../components/tidy/tidyModel";
+import { BRANCH_WENT, deletedToastText } from "../lib/sessionActions";
 import { inUseOthers, onlyOthers, othersText, shellBusy, shellBusyText } from "../lib/sessionActions";
 import { rewindClonesText } from "../components/flights/FlywayCanvas";
 import { ApiError } from "../api/client";
@@ -159,9 +165,12 @@ describe("folders put away", () => {
     expect(VIEW).toContain("emptiedLine(await emptyHeld(ids, seenOf(heldItems), anyway), heldName)");
     // The last folder going empties the list: the line stays, above the
     // empty state (the walk at 390 jumped to "Nothing left over" unsaid).
+    // One result line (with Start a session here when it offers one),
+    // drawn in both: above the empty state and in the list.
     const emptyAt = VIEW.indexOf('id="tidy-empty"');
-    const firstResult = VIEW.indexOf('id="tidy-result"');
-    expect(VIEW.split('id="tidy-result"').length - 1).toBe(2);
+    expect(VIEW.split('id="tidy-result"').length - 1).toBe(1);
+    expect(VIEW.split("{resultBox}").length - 1).toBe(2);
+    const firstResult = VIEW.indexOf("{resultBox}");
     expect(firstResult).toBeGreaterThan(VIEW.indexOf(") : !anything ? ("));
     expect(firstResult).toBeLessThan(emptyAt);
     expect(VIEW).not.toContain("Empty again");
@@ -261,12 +270,13 @@ describe("judge 14: what MindFlock can't see, clones, the Shell tab", () => {
 
 describe("judge 15: Forget's cost, strays, Commits kept groups, the folder that moves", () => {
   it("X2: Forget asks first, in plain words, and never says nothing is lost", () => {
-    expect(forgetBody({ repo: "/r/app" })).toBe(
-      "If this folder still exists (in the Recycle Bin, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in /r/app, under Commits kept."
+    expect(forgetBody({ repo: "/r/app", bin: "Trash" })).toBe(
+      "If this folder still exists (in the Trash, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in the app repository, under Commits kept."
     );
-    expect(forgetAllBody([{ repo: "/r/a" }, { repo: "/r/a" }])).toContain("stay in /r/a, under Commits kept.");
+    expect(forgetAllBody([{ repo: "/r/a" }, { repo: "/r/a" }])).toContain("stay in the a repository, under Commits kept.");
     expect(forgetAllBody([{ repo: "/r/a" }, { repo: "/r/b" }])).toContain("stay in their repositories");
     expect(VIEW).toContain("forgetBody(f)");
+    expect(VIEW).toContain("title={forgetTitle(f)}");
     expect(VIEW).toContain('verb="Forget it"');
     expect(VIEW).not.toMatch(/nothing is lost/i);
     expect(VIEW.match(/onClick=\{onForget\}/g)).toBeNull(); // the row's button only asks
@@ -367,5 +377,47 @@ describe("Left over's page loads on first open", () => {
     expect(LAZY).toContain('export { TidyView } from "./components/tidy/TidyView";');
     expect(TODO).not.toMatch(/from "\.\.\/tidy\/TidyView"/);
     expect(TODO).toContain("const pages = usePagesChunk(true);");
+  });
+});
+
+
+describe("judge pass F3-F7: Forget's words, one path, the next step, the branch that went", () => {
+  it("F3: Forget names this computer's Trash, the repository by name, the session by its title", () => {
+    expect(forgetBody({ repo: "/r/app", bin: "Recycle Bin" })).toContain("(in the Recycle Bin, or moved somewhere)");
+    expect(forgetBody({ repo: "/r/app" })).toContain("(in the Trash, or moved somewhere)");
+    expect(forgetAllBody([{ repo: "/r/a", bin: "Recycle Bin" }, { repo: "/r/b" }])).toContain("in the Recycle Bin");
+    expect(repoWords("/private/var/x/repos/acme-api")).toBe("the acme-api repository");
+    expect(repoWords("/srv/bare/acme.git/")).toBe("the acme.git repository");
+    expect(repoWords("/srv/acme/.git")).toBe("the acme repository");
+    expect(repoWords("C:\\code\\acme")).toBe("the acme repository");
+    expect(repoWords("")).toBe("its repository");
+    expect(forgetTitle({ name: "csv-export_18f6c2f1aae04c28", title: "csv-export" })).toBe("Forget csv-export?");
+    expect(forgetTitle({ name: "w1" })).toBe("Forget w1?");
+  });
+
+  it("F5: the result says the path as the server spells it (~), one spelling everywhere", () => {
+    const r = { back: [{ id: "h", path: "/private/var/folders/x/home/.mindflock/worktrees/a/w_1", shown: "~/.mindflock/worktrees/a/w_1", note: "", title: "w" }], kept: {} };
+    expect(putBackLine(r, () => "w")).toBe("w is back in ~/.mindflock/worktrees/a/w_1.");
+  });
+
+  it("F4: after a deleted session's folder came back, one button starts a session there", () => {
+    const one = { back: [{ id: "h", path: "/home/sam/.mindflock/worktrees/a/w_1", note: "On its branch a/w again.", title: "w", start: true }], kept: {} };
+    expect(startHere(one)).toEqual({ path: "/home/sam/.mindflock/worktrees/a/w_1", title: "w" });
+    expect(putBackLine(one, () => "w")).toBe("w is back in ~/.mindflock/worktrees/a/w_1. On its branch a/w again. Its session stays deleted.");
+    expect(startHere({ back: [{ ...one.back[0], start: false }], kept: {} })).toBeNull();
+    expect(startHere({ back: [one.back[0], { ...one.back[0], id: "h2" }], kept: {} })).toBeNull();
+    expect(START_HERE).toBe("Start a session here");
+    // The existing start, working in that folder on the branch it has out.
+    expect(VIEW).toContain("postInstance({ title: startAt.title, repo_path: startAt.path, in_place: true }, \"\")");
+    expect(VIEW).toContain('id="tidy-start-here"');
+  });
+
+  it("F6: the Delete toast says a branch went and that Put back brings it back", () => {
+    expect(deletedToastText("w", false, null, BRANCH_WENT)).toBe("Deleted w: its folder is in Left over; its branch went too, and Put back brings it back");
+    expect(ACTIONS).toContain("!!how.checked && (!!how.deleteBranch || !(how.risks || []).length)");
+  });
+
+  it("F7: the intro names deleted sessions too", () => {
+    expect(TIDY_INTRO.startsWith("What closed and deleted sessions left behind")).toBe(true);
   });
 });

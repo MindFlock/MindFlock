@@ -6008,10 +6008,13 @@
     var strip = document.createElement("div");
     strip.className = "delete-strip";
     var msg = document.createElement("div");
+    // A session working in place keeps its folder and branch: nothing moves
+    // and nothing is checked (the desktop's deleteConfirmText).
+    var inPlace = !!(instByTitle(title) || {}).in_place;
     // The branch goes only when nothing on it is lost (judge 10 daily 5):
     // GET /api/delete-check says whether its commits are nowhere else, and
     // then it stays unless the box is ticked (the server keeps it anyway).
-    msg.textContent = DELETE_CHECKING;
+    msg.textContent = inPlace ? DELETE_IN_PLACE : DELETE_CHECKING;
     var box = document.createElement("label");
     box.className = "delete-strip-branch";
     box.hidden = true;
@@ -6020,12 +6023,13 @@
     var tickWords = document.createElement("span");
     box.appendChild(tick);
     box.appendChild(tickWords);
-    var risk = null;
-    if (title.indexOf("::") < 0) {
+    var risk = null, checked = false;
+    if (title.indexOf("::") < 0 && !inPlace) {
       fetch("/api/delete-check?titles=" + encodeURIComponent(title))
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           risk = (j && j.sessions && j.sessions[0]) || null;
+          checked = !!j;
           msg.textContent = deleteStripText(risk);
           if (risk) { tickWords.textContent = onlyLoose(risk) ? " Also delete its branch" : " Also delete its branch (" + nowhereElse(risk.commits) + ")"; box.hidden = false; }
         })
@@ -6045,11 +6049,19 @@
       if (actBusy) return;
       // Asked and answered: from here it is Close's road — the row goes at
       // the tap, the folder moves to Left over behind the answer (the
-      // desktop's deletedToastText; Left over is on the desktop page).
+      // desktop's deletedToastText), and the line opens it (Open Left over:
+      // this computer's; another computer's is opened there).
       var name = nameOf(title);
       var dropBranch = !!(risk && tick.checked);
+      var row = instByTitle(title) || {};
+      var elsewhere = title.indexOf("::") >= 0 ? deviceLabel(title.split("::")[0]) : "";
+      var stays = onlyLoose(risk) ? looseKept(risk.commits) : risk && !dropBranch ? "its branch stays (" + nowhereElse(risk.commits) + ")" : "";
+      var went = !stays && checked && !!row.branch && (!risk || dropBranch);
       beginEnd(title);
-      flashStatus("Deleted " + name + ": its folder is in Left over" + (onlyLoose(risk) ? "; " + looseKept(risk.commits) : risk && !dropBranch ? "; its branch stays (" + nowhereElse(risk.commits) + ")" : ""));
+      if (inPlace) flashStatus("Deleted " + name + " — its folder and branch were kept", 6000);
+      else if (elsewhere) flashStatus("Deleted " + name + ": its folder is in Left over on " + elsewhere + (stays ? "; " + stays : ""), 6000);
+      else flashWithButton("Deleted " + name + ": its folder is in Left over" + (stays ? "; " + stays : went ? "; " + BRANCH_WENT : ""),
+        "Open Left over", openLeftOver, 6000);
       postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})
         .then(function (j) {
           var kept = keptRunningText(j);
@@ -6073,6 +6085,48 @@
     strip.appendChild(btns);
     btn.parentNode.replaceChild(strip, btn);
     cancel.focus();
+  }
+  // The desktop's lib/sessionActions deleteConfirmText for a session working
+  // in place, and BRANCH_WENT, the toast's words for a branch that went.
+  var DELETE_IN_PLACE = "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
+  var BRANCH_WENT = "its branch went too, and Put back brings it back";
+  // A status line with one button (the Delete's Open Left over): the button
+  // sits in whichever line shows the words now, and goes with them.
+  function flashWithButton(msg, label, run, ms) {
+    flashStatus(msg, ms);
+    [flockEls.note, flockEls.toast, statusEl].forEach(function (el) {
+      if (!el || el.classList.contains("hidden") || !el.textContent) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "lo-open";
+      b.textContent = label;
+      b.addEventListener("click", function (ev) { ev.stopPropagation(); run(); });
+      el.appendChild(document.createTextNode(" "));
+      el.appendChild(b);
+    });
+  }
+  // Left over (mobile-leftovers.js): the folders deleted sessions left.
+  function openLeftOver() {
+    if (window.MindFlockLeftovers) window.MindFlockLeftovers.open();
+  }
+  // Left over's Start a session here: a new session working in the folder
+  // Put back returned, on the branch it has out (the desktop's postInstance
+  // with in_place), selected once it lands, as a new session is.
+  function startInFolder(title, path) {
+    return fetch("/api/instances", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: title, repo_path: path, in_place: true }),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "start failed (" + r.status + ")");
+        pendingNew = (j && j.title) || title;
+        pendingNewUntil = Date.now() + PENDING_NEW_MS;
+        flashStatus("Starting " + pendingNew + "\u2026");
+        poll();
+        return pendingNew;
+      });
+    });
   }
   // The desktop's lib/sessionActions MOVES_ONE / GONE_ONE: a Delete moves
   // the folder whole to Left over; the session is what can't come back.
@@ -19268,6 +19322,7 @@
       function () { flockLeaveTo("/#incoming"); });
     if (flock.v1 && mayAct) {
       row("Recently closed", "reopen a session you closed", openRecentSheet);
+      if (window.MindFlockLeftovers) row("Left over", "folders deleted sessions left: put one back, or move it to the Trash", openLeftOver);
       row("Extensions", "turn add-ons on or off, on your computer's page", function () { flockLeaveTo("/#settings/extensions"); });
       row("Numbers", "merged, sent back, usage, on your computer's page", function () { flockLeaveTo("/#reports"); });
       row("Settings", "on your computer's page", function () { flockLeaveTo("/#settings"); });
@@ -19276,6 +19331,7 @@
     if (mayAct) row("New session", "say what you want done; it picks the folder", openNewSheet);
     if (mayAct) row("Shared files", "files and pictures every session can use", openHubSheet);
     if (!flock.v1) row("Recently closed", "reopen a session you closed", openRecentSheet);
+    if (!flock.v1 && mayAct && window.MindFlockLeftovers) row("Left over", "folders deleted sessions left: put one back, or move it to the Trash", openLeftOver);
     // Needs you on the web app: everything waiting on you, one card at a
     // time. The 1.0 home has its own ("Go through them"), so only the classic
     // layout lists it.
@@ -19580,6 +19636,14 @@
         window.MindFlockHomeTodo.render();
         // No Shell on a phone that may only answer (its socket is refused).
         if (ro && flock.state.screen === "session" && flock.state.view === "shell") flockTab("agent");
+      });
+    }
+    // Left over (mobile-leftovers.js): Put back, Move to Trash, and Start a
+    // session here after a deleted session's folder came back.
+    if (window.MindFlockLeftovers) {
+      window.MindFlockLeftovers.mount({
+        name: function (t) { return nameOf(t); },
+        start: startInFolder,
       });
     }
     if (flock.v1) {

@@ -492,7 +492,9 @@ Move to Trash: mindflock leftovers trash ID
   it, or the full id. One that matches nothing (or a name two folders share)
   moves nothing and says why.
 - `put-back ID...`: "release-notes is back in ~/…", with git's note when HEAD
-  stays detached; one whose path is taken "stays put away: …" (exit 1).
+  stays detached; one whose path is taken "stays put away: …" (exit 1). A
+  deleted session's folder adds the next step: "Its session stays deleted. To
+  carry on there: mindflock new --in-place -t release-notes ~/…".
 - `trash ID...`: names each folder with its size and what the Trash means for
   it (a whole clone: commits never pushed leave with it when you empty the
   Trash), then asks "Move release-notes to the Trash? [y/N]". `--yes` skips
@@ -908,6 +910,7 @@ mindflock new                          # session on the CWD repo
 mindflock new ~/code/webapp -p "fix the failing tests"
 mindflock new -t hotfix --program codex
 mindflock new --provision --strategy clone   # run repo setup / warm caches
+mindflock new --in-place -t fix ~/code/fix   # work in that folder itself
 ```
 
 | Flag | Meaning |
@@ -916,6 +919,7 @@ mindflock new --provision --strategy clone   # run repo setup / warm caches
 | `-t / --title` | session name (default: repo basename + suffix) |
 | `--provision` | provisioned mode (repo setup commands, warm test caches) |
 | `--strategy worktree\|clone` | workspace strategy for `--provision` |
+| `--in-place` | work directly in `REPO_PATH`, on the branch it has out: no new worktree or branch (the app's *This folder directly*). A later Delete keeps that folder |
 | `--program` | agent program (default: the server's default provider) |
 | `--account` | auth profile the session runs under (`mindflock accounts`; `default` = the CLI's own login) |
 | `--start-anyway` | start it even while memory is low (see below) |

@@ -3792,9 +3792,13 @@ commits stay in the <repo> repository; Put back puts it on its branch <branch>
 again* (or that the branch is gone and Put back makes it again at the same
 commit, or that it moved on, or is checked out in another folder, so
 Put back leaves it on its commit, and then its result line names a branch to
-make: *git switch -c <branch>-2*). The toast after it says where the folder went —
+make: *git switch -c <branch>-2*). After a deleted session's folder comes
+back, the result line adds *Its session stays deleted.* and one button,
+**Start a session here** (`#tidy-start-here`): a new session in that folder
+on its branch, working in place (the existing start, `in_place: true`). The toast after it says where the folder went —
 *Deleted <name>: its folder is in Left over* (and a branch that stays, when
-one does) — and its **Open Left over** button opens that tab (a session of
+one does; a branch that went: *its branch went too, and Put back brings it
+back*) — and its **Open Left over** button opens that tab (a session of
 another computer: *… in Left over on <computer>*, no button). (an in-place session: *Removes this session. Its folder and
 branch stay as they are…*) with **Delete** and **Cancel** (focus lands on
 Cancel, so a second Enter never deletes). The pane's ⋯ is named *Actions for
@@ -7458,10 +7462,11 @@ why.
   Recycle Bin, where MindFlock can't see it"). MindFlock can't tell which,
   so it never forgets one by itself: one press, **Forget it**, or **Forget
   all** (`#tidy-forget-all`), owner-only (`POST /api/leftovers/forget`),
-  each asking first in plain words: "If this folder still exists (in the
-  Recycle Bin, or moved somewhere), it stops being a git checkout when git
-  next cleans up its worktrees … Its files stay as they are. Its commits and
-  what was staged stay in <repo>, under Commits kept." Its commits, the HEAD
+  each asking first in plain words, under *Forget <session name>?*: "If this
+  folder still exists (in the Trash — this computer's name for it, the row's
+  `bin` — or moved somewhere), it stops being a git checkout when git next
+  cleans up its worktrees … Its files stay as they are. Its commits and what
+  was staged stay in the <name> repository, under Commits kept." Its commits, the HEAD
   reflog's and what was staged too, are kept first under Commits kept, then
   git's note is left to git. Until then a folder dragged back is its old row
   again; one that turns up in the holding folder after Forget is a row under
@@ -13779,7 +13784,8 @@ headless Chrome, for a phone that may type and one that may only answer.
 - **A session's ⋯:** Stop (while it works), Verify, **Commit…**, **Push**,
   **Open PR**, **Merge** (the next one marked; "Push, Open PR, Merge" greyed
   with "This folder has no remote" when it has none), Move to ›, Close
-  session, Delete…; under *This phone*, Shared files, Recently closed,
+  session, Delete…; under *This phone*, Shared files, Recently closed, Left
+  over,
   **Edit keys…**, Paired phones, Scroll speed, Reader text; under
   *Experimental*, Classic layout. **Push asks once** ("Push this branch?")
   before it pushes, as **Merge** does ("Merge this PR?"): the second tap
@@ -14214,8 +14220,29 @@ desktop's menus don't; the palette, `mindflock pause` and the API still
 pause), **Close**
 (stops the agent and moves it to Recently closed; toast *Closed — reopen from
 Recently closed*) and **Delete…**, which
-asks on an inline strip (*Removes the worktree and branch*, focus on Cancel) and
-answers a 409 with *Folder in use by &lt;names&gt;. Close those first.*
+asks on an inline strip in the desktop's words (*Ends the session and moves
+its folder to Left over…*, a branch whose commits are nowhere else with its
+box; a session working in place: *Removes this session. Its folder and branch
+stay as they are…*, nothing checked; focus on Cancel) and answers a 409 with
+*Folder in use by &lt;names&gt;. Close those first.* The line after it says
+what the desktop's toast says (*Deleted w: its folder is in Left over; its
+branch went too, and Put back brings it back*; in place: *… its folder and
+branch were kept*), with **Open Left over** for this computer's folder.
+
+**Left over on the phone** (`mobile-leftovers.js`; ⋯ › Left over and the
+Delete line's **Open Left over**; not on a phone that may only answer). The
+desktop's Put away, kept small (no Disk cleanup): each folder a deleted
+session left, with its name, size, when it was put away and why
+(*Its session was deleted. Its commits stay in the acme-web repository…*),
+**Move to Trash** (asks first, in the desktop's words; programs MindFlock
+didn't start working in it are named, **Move anyway**) and **Put back**. Put
+back's line says where the folder is now (*~/…*) and, for a deleted session's
+folder, *Its session stays deleted.* with **Start a session here**: a new
+session in that folder on its branch, working in place. Every sentence is
+the desktop's (`mobile-tidy-words.js`, generated from
+`frontend/src/components/tidy/tidyPhone.ts` with `node
+scripts/build-tidy-words.mjs` in `frontend/`; `tests/unit/test_mobile_leftovers.py`
+fails on a stale one).
 
 **Verify and routes from the phone (2026-11-10).** The same sheet shows what
 the session's route or Verify waits on, the reason in the server's words, and

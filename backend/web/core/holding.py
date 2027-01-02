@@ -3016,6 +3016,21 @@ def _branch_words(rec: dict) -> str:
     return K_BRANCH_ELSEWHERE % branch
 
 
+def shown(path: str) -> str:
+    """``path`` as a line says it, the same on every surface: the home
+    folder as ``~``, links resolved first (``/var`` and ``/private/var`` are
+    one folder on a Mac), else the path as it is."""
+    if not path:
+        return ""
+    home = os.path.expanduser("~")
+    homes = [h.rstrip(os.sep) for h in dict.fromkeys((home, os.path.realpath(home)))]
+    for p in dict.fromkeys((path, os.path.realpath(path))):
+        for h in homes:
+            if h and (p == h or p.startswith(h + os.sep)):
+                return "~" + p[len(h) :]
+    return path
+
+
 def _repo_name(repo: str) -> str:
     r = repo.rstrip(os.sep)
     if os.path.basename(r) == ".git":

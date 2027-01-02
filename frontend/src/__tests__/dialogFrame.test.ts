@@ -228,7 +228,10 @@ describe("the small fixes", () => {
     // under the line saying what was just done when the last folder went.
     expect(tidy).not.toContain('className="tidy-foot"');
     const empty = tidy.slice(tidy.indexOf(") : !anything ? ("), tidy.indexOf('id="tidy-empty"'));
-    expect(empty).toMatch(/^\) : !anything \? \(\s*<>\s*(?:\{\s*\}\s*)?\{result && \(\s*<p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">\s*\{result\}\s*<\/p>\s*\)\}\s*<p className="tidy-empty[^"]*"\s*$/);
+    // resultBox: the one result line (and Start a session here after a
+    // deleted session's folder came back), drawn only when there is one.
+    expect(empty).toMatch(/^\) : !anything \? \(\s*<>\s*(?:\{\s*\}\s*)?\{resultBox\}\s*<p className="tidy-empty[^"]*"\s*$/);
+    expect(tidy).toMatch(/const resultBox = result \? \(\s*<p className="tidy-reason" role="status" id="tidy-result" aria-live="polite">\s*\{result\}/);
   });
 
   it("Intake hides + Add source while the add wizard is open", () => {

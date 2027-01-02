@@ -370,3 +370,29 @@ def test_forget_asks_first_and_sends_the_name_the_row_showed(server, capsys):
     server.posts.clear()
     code, _out, err = _run(["forget", "3f9a1c", "--yes"], capsys)
     assert code == 1 and not server.posts and "nothing put away matches" in err
+
+
+def test_put_back_of_a_deleted_sessions_folder_names_the_next_step(server, capsys):
+    server.put_back = lambda body: {
+        "back": [
+            {
+                "id": body["ids"][0],
+                "path": "/home/sam/.mindflock/worktrees/acme/release-notes_18f5",
+                "shown": "~/.mindflock/worktrees/acme/release-notes_18f5",
+                "note": "On its branch acme/release-notes again.",
+                "title": "release-notes",
+                "start": True,
+            }
+        ],
+        "kept": {},
+    }
+    code, out, _err = _run(["put-back", "3f9a1c"], capsys)
+    assert code == 0
+    assert (
+        "release-notes is back in ~/.mindflock/worktrees/acme/release-notes_18f5. "
+        "On its branch acme/release-notes again."
+    ) in out
+    assert (
+        "Its session stays deleted. To carry on there: mindflock new --in-place "
+        "-t release-notes ~/.mindflock/worktrees/acme/release-notes_18f5"
+    ) in out
