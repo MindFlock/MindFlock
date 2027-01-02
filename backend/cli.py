@@ -598,9 +598,14 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Reopen the most recently closed session called TITLE "
         "from Recently closed: its folder and branch (back from Left over "
         "when it was put away or the session deleted), its agent resumed "
-        "(`POST /api/recently-closed/{id}/reopen`).",
+        "(`POST /api/recently-closed/{id}/reopen`). With no TITLE, lists "
+        "what can be reopened.",
     )
-    reopen_.add_argument("title", metavar="TITLE")
+    reopen_.add_argument("title", metavar="TITLE", nargs="?", default="")
+
+    from backend import cli_recent
+
+    cli_recent.add_parser(sub, server_opts)
 
     search_ = sub.add_parser(
         "search",
@@ -1436,7 +1441,9 @@ _HELP_GROUPS = (
             "allow-pr",
             "send-files",
             "close",
+            "recent",
             "reopen",
+            "put-away",
             "search",
             "delete",
             "rm",
@@ -2687,8 +2694,13 @@ def _closed_or_raise(base: str, instances: list, needle: str) -> dict:
 
 
 def _cmd_reopen(args: argparse.Namespace) -> int:
-    """``reopen TITLE``: the newest Recently closed entry of that title."""
+    """``reopen TITLE``: the newest Recently closed entry of that title; with
+    no title, the list of what can be reopened."""
     base = client.discover(args.host, args.port)
+    if not args.title:
+        from backend import cli_recent
+
+        return cli_recent.print_reopenable(base)
     closed = client.get(base, "/api/recently-closed") or []
     hits = [
         e
@@ -5653,6 +5665,8 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "send-files": _cmd_send_files,
     "hub": lambda args: _cli_hub_mod().cmd_hub(args),
     "reopen": _cmd_reopen,
+    "recent": lambda args: _cli_recent().cmd_recent(args),
+    "put-away": lambda args: _cli_recent().cmd_put_away(args),
     "search": _cmd_search,
     "open": _cmd_open,
     "events": _cmd_events,
@@ -5680,6 +5694,12 @@ def _cli_hub_mod():
     from backend import cli_hub
 
     return cli_hub
+
+
+def _cli_recent():
+    from backend import cli_recent
+
+    return cli_recent
 
 
 def _cli_update():
