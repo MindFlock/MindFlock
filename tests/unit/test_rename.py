@@ -542,6 +542,7 @@ NOT_SESSION_KEYED = {
     "info.json": "what a kept-work folder (~/.mindflock/kept-work/<time>_<name>/) saved from a removed worktree; one per folder, keyed by nothing",
     "pricing.json": "model prices",
     "recently_closed.json": "a closed session keeps the name it closed under",
+    "recently_closed_removed.json": "how many Recently closed rows the age rule took since the person last saw it (core.recently_closed.removed_notice): a count and a time; no title at all",
     "ntfy_recent.json": "recent phone pushes, keyed by a hash of their words",
     "remote_devices.json": "devices",
     "fleet.json": "devices",

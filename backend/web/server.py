@@ -13032,7 +13032,7 @@ def recently_closed() -> JSONResponse:
             }
         )
     if stale:
-        _recently_closed.remove([i for i in stale if i])
+        _recently_closed.forget_stale(stale, now)
     return JSONResponse(out)
 
 
@@ -13279,6 +13279,15 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
     if restored:
         out["flight_restored"] = restored["id"]
     return JSONResponse(out)
+
+
+@app.post("/api/recently-closed/removed-notice/seen")
+async def recently_closed_removed_notice_seen() -> JSONResponse:
+    """The person saw ``removed_notice`` (``GET /api/recent``: closed rows
+    with nothing left to reopen that the age rule took off the list): it
+    goes, until the rule takes more → ``{"ok": true, "had": bool}``."""
+    had = await asyncio.to_thread(_recently_closed.removed_notice_seen)
+    return JSONResponse({"ok": True, "had": had})
 
 
 @app.post("/api/recently-closed/{entry_id}/forget")
