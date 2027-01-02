@@ -131,11 +131,10 @@ var MindFlockProjects = (function () {
     body = body === undefined ? P.list : body;
     if (!body || !Array.isArray(body.projects)) return { n: null, you: 0, sort: 0 };
     var s = body.summary || {};
-    // Groups MindFlock offers to make projects of: the pill says "1 to sort"
-    // while one waits (u10: an offer waited behind "0 projects" with nothing
-    // pointing to it).
-    var sort = Array.isArray(body.offers) ? body.offers.length : 0;
-    return { n: body.projects.length, you: Math.max(0, Number(s.you) || 0), sort: sort };
+    // w200: nothing is offered to sort any more (MindFlock sorts the work
+    // into projects by itself); "sort" stays 0 for the pill's older reader.
+    var n = body.projects.filter(function (r) { return !r.folded; }).length;
+    return { n: n, you: Math.max(0, Number(s.you) || 0), sort: 0 };
   }
 
   // ---- reads -------------------------------------------------------------------
@@ -206,6 +205,8 @@ var MindFlockProjects = (function () {
   }
 
   function openProject(id) {
+    // "Since you last looked" counts from when the person leaves a page.
+    if (P.open && P.open !== id) post("/api/project/" + encodeURIComponent(P.open) + "/looked", {});
     P.open = id || "";
     P.page = null;
     P.pageErr = "";
@@ -243,116 +244,109 @@ var MindFlockProjects = (function () {
     return m;
   }
 
-  var WHAT_A_PROJECT = "A project is a piece of work with a finish line, not the folder it is in: one folder can hold several.";
+  // ---- the row (core.project_rows: the words the desktop and Home say) ---------
+  function sessionsWords(n) { return n === 1 ? "1 session" : (n || 0) + " sessions"; }
+  function nowWord(kind) {
+    return { moving: "Moving" /*w:state.moving*/, stuck: "Stuck", waiting: "Now", idle: "Idle" /*w:state.idle*/, done: "Done" }[kind || ""] || "";
+  }
+  // built · checked · merging · shipped, the desktop's: done ones ticked,
+  // the current one a filled dot and its -ing word, the rest grey; even
+  // gaps, no separator to stick to a word.
+  function stepsEl(steps) {
+    var w = el("span", "v1-pj-steps");
+    var now = (steps || []).filter(function (x) { return x.state === "now"; })[0];
+    w.setAttribute("role", "img");
+    w.setAttribute("aria-label", now ? "Now: " + now.label : "Every step done");
+    (steps || []).forEach(function (x) {
+      var t = el("span", "v1-pj-step v1-pj-step-" + x.state, (x.state === "done" ? "\u2713 " : x.state === "now" ? "\u25cf " : "") + x.label + (x.note ? " (" + x.note + ")" : ""));
+      t.setAttribute("aria-hidden", "true");
+      w.appendChild(t);
+    });
+    return w;
+  }
+  // A dot only when it needs the person; an empty place otherwise.
+  function needsMark(n) {
+    var m = el("span", "v1-pj-mark" + (n ? " v1-pj-g-you" : " v1-pj-g-none"));
+    m.setAttribute("aria-hidden", "true");
+    return m;
+  }
+  // What a card's button says when it is not answered here: named for the
+  // item, never "Answer" on a failure or on finished work.
+  var LOOK_KINDS = ["review", "ready_to_check", "ready_for_pr"];
+  var FAILED_KINDS = ["failed_stop", "halted", "checks", "checks_failed", "verify", "scheduled_failure", "unattended", "agent_closed", "agent_stopped", "pr_checks"];
+  function cardAct(kind) {
+    if (LOOK_KINDS.indexOf(kind) >= 0) return "Look it over";
+    if (FAILED_KINDS.indexOf(kind) >= 0) return "See what failed";
+    return "Answer";
+  }
+
   function paintList(box) {
     backRow(box, "Home", function () { hook("home")(); });
-    var head = el("h2", "v1-pj-list-head", "Projects");
-    head.appendChild(el("span", "v1-pj-quiet", " sorted by what is slipping"));
-    box.appendChild(head);
+    box.appendChild(el("h2", "v1-pj-list-head", "Projects"));
     var body = P.list;
     if (!body) {
       for (var k = 0; k < 4; k++) { var g = el("div", "v1-row v1-ghost"); g.setAttribute("aria-hidden", "true"); box.appendChild(g); }
       return;
     }
     var rows = body.projects || [];
-    var offers = body.offers || [];
-    if (!rows.length && !offers.length) {
-      box.appendChild(el("p", "v1-empty", "No projects yet. Start some work and MindFlock groups it into projects."));
-      box.appendChild(el("p", "v1-pj-quiet v1-pj-what", WHAT_A_PROJECT));
+    if (!rows.length) {
+      box.appendChild(el("p", "v1-empty", "Projects appear here by themselves as soon as you start work."));
       return;
     }
-    // Before the first project: what one is, once (u10: a newcomer took the
-    // project to be the folder, bakery-site).
-    if (!rows.length) box.appendChild(el("p", "v1-pj-quiet v1-pj-what", WHAT_A_PROJECT));
-    var s = body.summary || {};
-    var parts = [];
-    if (s.stuck) parts.push(s.stuck + " stuck");
-    if (s.you) parts.push(s.you + " wait on you");
-    if (s.no_finish) parts.push(s.no_finish + " with no finish line");
-    if (s.other) parts.push(s.other + (s.other === 1 ? " waits on someone else" : " wait on someone else"));
-    if (s.track) parts.push(s.track + " on track");
-    if (s.done_week) parts.push(s.done_week + " done this week");
-    if (parts.length) box.appendChild(el("p", "v1-pj-summary", parts.join(" \u00b7 ")));
+    var shown = rows.filter(function (r) { return !r.folded; });
+    var quiet = rows.filter(function (r) { return r.folded && r.group !== "done"; });
+    var done = rows.filter(function (r) { return r.folded && r.group === "done"; });
     var sec = el("section", "v1-group v1-pj-list");
-    rows.forEach(function (r) { sec.appendChild(listRow(r)); });
-    box.appendChild(sec);
-    if (body.done_earlier) box.appendChild(el("p", "v1-pj-quiet", "Done earlier \u00b7 " + body.done_earlier));
-    if (offers.length) {
-      box.appendChild(el("h2", "v1-group-head", offers.length === 1 ? "1 group to sort" : offers.length + " groups to sort"));
-      offers.forEach(function (o) { box.appendChild(offerCard(o, rows)); });
+    shown.forEach(function (r) { sec.appendChild(listRow(r)); });
+    // What needs you outside every project: the rows plus this are the
+    // Needs you number.
+    var away = body.not_in_project || 0;
+    if (away) {
+      var a = btn("v1-pj-row v1-pj-away", "", function () { hook("card")("", "#needs-you"); });
+      var at = el("span", "v1-pj-row-top");
+      at.appendChild(needsMark(away));
+      at.appendChild(el("span", "v1-pj-name", "Not in a project"));
+      at.appendChild(el("span", "v1-pj-needs-n", "needs you: " + away));
+      a.appendChild(at);
+      sec.appendChild(a);
     }
+    if (!shown.length && !away) sec.appendChild(el("p", "v1-pj-quiet", "Nothing is going on right now."));
+    box.appendChild(sec);
+    fold(box, "Quiet", quiet);
+    fold(box, "Done earlier", done);
+  }
+  function fold(box, label, rows) {
+    if (!rows.length) return;
+    var d = el("details", "v1-pj-fold");
+    d.appendChild(el("summary", "", label + " \u00b7 " + rows.length));
+    rows.forEach(function (r) { d.appendChild(listRow(r)); });
+    box.appendChild(d);
   }
   function listRow(r) {
-    var st = r.state || {};
+    var status = r.status || (r.state && r.state.label) || "";
     var b = el("button", "v1-pj-row");
     b.type = "button";
     b.setAttribute("data-project", r.id);
-    b.setAttribute("data-word", st.word || "");
+    b.setAttribute("data-group", r.group || "idle");
+    // The first line: the dot, the name and "needs you: 2" right after it,
+    // then the sessions and the time; the status; the steps.
     var top = el("span", "v1-pj-row-top");
-    top.appendChild(mark(st.word));
+    top.appendChild(needsMark(r.needs_you));
     top.appendChild(el("span", "v1-pj-name", r.name));
-    top.appendChild(el("span", "v1-pj-count", countWords(r.count)));
+    if (r.needs_you) top.appendChild(el("span", "v1-pj-needs-n", "needs you: " + r.needs_you));
+    top.appendChild(el("span", "v1-pj-grow"));
+    if (touched(r)) top.appendChild(el("span", "v1-pj-age", touched(r)));
     b.appendChild(top);
-    var w = el("span", "v1-pj-word v1-pj-" + toneOf(st.word), st.label || "");
-    b.appendChild(w);
-    var line = el("span", "v1-pj-line", st.reason || "");
-    b.appendChild(line);
+    b.appendChild(el("span", "v1-pj-line", [r.sessions != null ? sessionsWords(r.sessions) : "", status].filter(Boolean).join(" \u00b7 ")));
     var foot = el("span", "v1-pj-foot");
-    var who = (r.who_waits || []).length ? "For " + andList(r.who_waits) + "." : "Nobody named as waiting for it.";
-    foot.appendChild(el("span", "", who));
+    if (r.steps && r.steps.length) foot.appendChild(stepsEl(r.steps));
+    if ((r.reports_to || []).length) foot.appendChild(el("span", "v1-pj-quiet", "reports to " + andList(r.reports_to)));
     b.appendChild(foot);
-    // When it will be done, with its basis (an older server: last touched).
-    if (r.estimate && r.estimate.text) b.appendChild(estLine(r.estimate));
-    else if (touched(r)) foot.appendChild(el("span", "v1-pj-age", touched(r)));
+    b.setAttribute("aria-label", r.name + (r.needs_you ? ": needs you: " + r.needs_you : "") + ": " + status + ": open it");
+    b.addEventListener("click", function () { openProject(r.id); });
     var wrap = el("div", "v1-pj-row-wrap");
     wrap.appendChild(b);
-    // "slipped, not told" / "owed news": Tell, as a sheet, from the list.
-    if (r.owed) {
-      var one = (r.who_waits || []).length === 1 ? r.who_waits[0] : "";
-      var owed = btn("v1-pj-owed", r.owed, function () { tellFromList(r, one); });
-      owed.setAttribute("aria-label", r.owed + ": tell " + (one || "them") + " what changed");
-      wrap.appendChild(owed);
-    }
-    // Someone else's move: the reminder, ready to copy (the server's words).
-    var rem = st.whose_move && st.whose_move.reminder;
-    if (rem) {
-      var box = el("div", "v1-pj-reminder");
-      box.appendChild(el("span", "v1-pj-quiet v1-pj-block", "Reminder, ready to copy:"));
-      box.appendChild(el("p", "", rem));
-      box.appendChild(btn("v1-pj-btn", "Copy", function () {
-        copyText(rem).then(function (ok) { say(ok ? "Copied" : "Couldn't copy it. Select the words and copy them yourself."); });
-      }));
-      wrap.appendChild(box);
-    }
-    b.setAttribute("aria-label", r.name + ", " + (st.label || "") + ", " + countWords(r.count) + ": open it");
-    b.addEventListener("click", function () { openProject(r.id); });
     return wrap;
-  }
-  // The offer's first words, the desktop's (FirstSort.tsx offerHead): one
-  // session is a piece of work of its own, never "These 1 sessions".
-  function offerHead(n) {
-    return n === 1 ? "This session looks like a piece of work of its own:" : "These " + n + " sessions look like one piece of work:";
-  }
-  function offerCard(o, rows) {
-    var c = el("div", "v1-pj-offer");
-    var n = (o.sessions || []).length;
-    c.appendChild(el("p", "v1-pj-offer-head", offerHead(n) + " " + o.name));
-    if (o.why) c.appendChild(el("p", "v1-pj-quiet", o.why));
-    var acts = el("div", "v1-pj-acts");
-    acts.appendChild(btn("v1-pj-btn v1-pj-primary", "Make it a project", function () {
-      post("/api/projects/make", { offer_id: o.offer_id }).then(function (r) {
-        if (!r.ok) { say(errWords(r, "Couldn't make the project.")); return; }
-        readList();
-      });
-    }));
-    acts.appendChild(btn("v1-pj-btn", "Not one", function () {
-      post("/api/projects/not-one", { offer_id: o.offer_id }).then(function (r) {
-        if (!r.ok) { say(errWords(r, "Couldn't skip it.")); return; }
-        readList();
-      });
-    }));
-    c.appendChild(acts);
-    return c;
   }
 
   function estLine(e) {
@@ -422,142 +416,112 @@ var MindFlockProjects = (function () {
     }
     return w;
   }
+  // A project's page (w200, the desktop's): arriving, two lines say where
+  // it stands (what it is doing now, what finished since you last looked);
+  // then "Open <session>", its cards, its sessions, what is left, History.
   function paintPage(box) {
     backRow(box, "Projects", function () { openProject(""); });
-    var row = ((P.list && P.list.projects) || []).filter(function (r) { return r.id === P.open; })[0];
+    var listed = ((P.list && P.list.projects) || []).filter(function (r) { return r.id === P.open; })[0];
     var p = P.page;
     if (P.pageErr === "gone") { box.appendChild(el("p", "v1-empty", "This project is gone.")); return; }
     if (!p) {
-      box.appendChild(el("h2", "v1-pj-title", row ? row.name : "Project"));
+      box.appendChild(el("h2", "v1-pj-title", listed ? listed.name : "Project"));
       if (P.pageErr) box.appendChild(el("p", "v1-empty", "Couldn't read this project. It tries again by itself."));
       return;
     }
-    var st = p.state || {};
+    var r = p.row || listed || { now: {}, since: {}, cards: [], steps: [], reports_to: [] };
     var h = el("div", "v1-pj-head");
+    h.appendChild(needsMark(r.needs_you));
     h.appendChild(el("h2", "v1-pj-title", p.name));
-    h.appendChild(el("span", "v1-pj-word v1-pj-" + toneOf(st.word), st.label || ""));
+    if (r.needs_you) h.appendChild(el("span", "v1-pj-needs-n", "needs you: " + r.needs_you));
     box.appendChild(h);
-    var people = (p.people || []).map(function (x) { return x.name; });
-    box.appendChild(el("p", "v1-pj-quiet", [touched(p) ? "last touched " + touched(p) : "", people.length ? "for " + andList(people) : ""].filter(Boolean).join(" \u00b7 ")));
-    var target = people[0] || "";
-    var tell = btn("v1-pj-btn", target ? "Tell " + target + "\u2026" : "Tell someone\u2026", function () { tellSheet(p, target); });
-    tell.id = "v1-pj-tell";
-    box.appendChild(tell);
-
-    var lede = ledeShown(p);
-    var est = estimateShown(p);
-    if (lede.length) {
-      var l = el("p", "v1-pj-lede");
-      l.textContent = lede.map(function (s) { return s.text; }).join(" ");
-      box.appendChild(l);
-      if (est) box.appendChild(estLine(est));
-      // Only how old it is when a computer is not answering.
-      var foot = ((p.lede && p.lede.foot) || "").split(" \u00b7 ").filter(function (x) { return x.indexOf("as of") === 0; })[0] || "";
-      if (foot) box.appendChild(el("p", "v1-pj-quiet", foot.charAt(0).toUpperCase() + foot.slice(1) + "."));
-    } else if (est) box.appendChild(estLine(est));
-    // What is in the way and its one action first; the setting for how far
-    // the routes go after (above them, on a phone, it pushed the action
-    // below the fold).
-    box.appendChild(threeBoxes(p));
-    if (p.limit) box.appendChild(limitLine(p));
-    box.appendChild(finishLine(p));
-    box.appendChild(workList(p));
-  }
-  function threeBoxes(p) {
-    var w = el("div", "v1-pj-boxes");
-    var way = (p.in_the_way || {});
-    var mv = way.whose_move || {};
-    var whose = mv.who === "you" ? "your move" : mv.who ? mv.who + "\u2019s move" : "nobody\u2019s move";
-    var a = el("section", "v1-pj-box" + (mv.who === "you" ? " v1-pj-box-you" : ""));
-    a.appendChild(el("h3", "v1-pj-box-head", "In the way \u00b7 " + whose));
-    a.appendChild(el("p", way.text ? "" : "v1-pj-unknown", way.text || "Nothing in the way that MindFlock knows of."));
-    if (way.card) {
-      a.appendChild(el("p", "v1-pj-quiet", ifNoAnswer(way.card.if_no_answer)));
-      a.appendChild(btn("v1-pj-btn v1-pj-primary", "Answer", function () { hook("card")(way.card.id, way.card.hash); }));
-    }
-    if (mv.move === "finish_line" && noFinish(p)) {
-      var sayIt = btn("v1-pj-btn v1-pj-primary", "Say the finish line", function () {
-        var f = document.getElementById("v1-pj-finish-text");
-        if (f) { f.scrollIntoView({ block: "center" }); f.focus(); }
+    // One line: the last change, who it reports to, then what it is tied to.
+    var meta = [];
+    if (r.touched_words) meta.push("last change " + r.touched_words);
+    if ((r.reports_to || []).length) meta.push("reports to " + andList(r.reports_to));
+    var prs = (p.tied_to && p.tied_to.prs) || [];
+    var tix = (p.tied_to && p.tied_to.tickets) || [];
+    var tied = el("p", "v1-pj-tied");
+    if (meta.length) tied.appendChild(el("span", "v1-pj-quiet", meta.join(" \u00b7 ")));
+    if (meta.length || prs.length || tix.length) box.appendChild(tied);
+    if (prs.length || tix.length) {
+      prs.forEach(function (x) {
+        var a = el("a", "v1-pj-link", x.number ? "PR #" + x.number + (x.merged ? " (merged)" : "") : "pull request");
+        a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        tied.appendChild(a);
       });
-      sayIt.id = "v1-pj-say-finish";
-      a.appendChild(sayIt);
+      // Its tickets (made from a ticket or an epic): "SC-12 Refunds", a done one ticked.
+      tix.forEach(function (k) {
+        var id = String(k.id || "").toUpperCase();
+        var words = (k.done ? "\u2713 " : "") + (k.name && k.name.toUpperCase() !== id ? id + " " + k.name : id);
+        var t;
+        if (k.url) { t = el("a", "v1-pj-link", words); t.href = k.url; t.target = "_blank"; t.rel = "noopener noreferrer"; }
+        else t = el("span", "v1-pj-link", words);
+        if (k.done) t.className += " v1-pj-link-done";
+        tied.appendChild(t);
+      });
     }
-    var act = wayAct(way);
-    if (act) {
-      var go = btn("v1-pj-btn" + (way.card ? "" : " v1-pj-primary"), act.label, function () { followAct(act); });
-      go.id = "v1-pj-way-act";
-      a.appendChild(go);
+    // The two lines on arrival: how many things need you, or what moves,
+    // with the one filled button named for its session; what moves
+    // meanwhile; what changed since you looked.
+    var nw = r.now || {};
+    var now = el("p", "v1-pj-now v1-pj-now-" + (nw.kind || "idle"));
+    // With cards the line is their count: the first card, right under it,
+    // says what it is, so it is said once.
+    var nc = (r.cards || []).length;
+    if (!nc) now.appendChild(el("b", "", nowWord(nw.kind) || "Now"));
+    now.appendChild(document.createTextNode(nc ? (nc === 1 ? "1 thing needs you" : nc + " things need you") : " " + (nw.text || r.status || "")));
+    box.appendChild(now);
+    if (p.go && p.go.title) {
+      var go = btn("v1-pj-btn v1-pj-primary v1-pj-go", "Open " + p.go.title + " \u203a", function () { hook("open")(p.go.title); });
+      go.id = "v1-pj-go";
+      box.appendChild(go);
     }
-    w.appendChild(a);
-    var now = el("section", "v1-pj-box");
-    now.appendChild(el("h3", "v1-pj-box-head", "Happening now"));
-    now.appendChild(el("p", p.now && p.now.text ? "" : "v1-pj-unknown", (p.now && p.now.text) || "No session is working on it."));
-    w.appendChild(now);
-    var nx = el("section", "v1-pj-box");
-    nx.appendChild(el("h3", "v1-pj-box-head", "Next"));
-    nx.appendChild(el("p", p.next && p.next.text ? "" : "v1-pj-unknown", (p.next && p.next.text) || "Nothing is planned next."));
-    w.appendChild(nx);
-    return w;
+    if (nw.moving) box.appendChild(el("p", "v1-pj-moving", nw.moving));
+    if (r.since && r.since.text) box.appendChild(el("p", "v1-pj-quiet v1-pj-since", r.since.text));
+    if (r.steps && r.steps.length) box.appendChild(stepsEl(r.steps));
+    // Needs you: each card whole, its button named for what it is; only
+    // the first filled.
+    if ((r.cards || []).length) {
+      var wait = el("section", "v1-pj-waiting");
+      wait.appendChild(el("h3", "v1-pj-h", "Needs you \u00b7 " + r.cards.length));
+      r.cards.forEach(function (c, i) {
+        var card = el("div", "v1-pj-card");
+        card.appendChild(el("p", "", c.text || "A question for you"));
+        card.appendChild(el("p", "v1-pj-quiet", [c.title, c.age_words].filter(Boolean).join(" \u00b7 ")));
+        card.appendChild(btn("v1-pj-btn" + (i ? "" : " v1-pj-primary"), cardAct(c.kind), function () { hook("card")(c.id, c.hash); }));
+        wait.appendChild(card);
+      });
+      box.appendChild(wait);
+    }
+    box.appendChild(workList(p));
+    var left = p.left || [];
+    if (left.length || (p.statements || []).length) {
+      var ls = el("section", "v1-pj-left");
+      ls.appendChild(el("h3", "v1-pj-h", "Left before it is done"));
+      var ul = el("ul", "");
+      left.forEach(function (t) { ul.appendChild(el("li", "", t)); });
+      if (!left.length) ul.appendChild(el("li", "", "Nothing: it is done."));
+      ls.appendChild(ul);
+      box.appendChild(ls);
+    }
+    if ((p.statements || []).length) box.appendChild(finishLine(p));
+    // The phone has no ⋯: how far it goes stays reachable, at the foot.
+    if (p.limit) box.appendChild(limitLine(p));
+    var hist = p.history || [];
+    if (hist.length) {
+      var d = el("details", "v1-pj-fold");
+      d.appendChild(el("summary", "", "History \u00b7 " + hist.length));
+      hist.forEach(function (x) { d.appendChild(el("p", "", x.text + (x.age_words ? " \u00b7 " + x.age_words : ""))); });
+      box.appendChild(d);
+    }
   }
   function finishLine(p) {
     var sec = el("section", "v1-pj-finish");
     var fl = p.finish_line || {};
     var sts = p.statements || [];
     sec.appendChild(el("h3", "v1-group-head", "Finish line"));
-    if (!sts.length) {
-      // The desktop's editor, on the phone (it had only the question, as
-      // plain text, and no way to answer it).
-      var ask0 = fl.ask || {};
-      var form = el("div", "v1-pj-ask v1-pj-finish-form");
-      var lab = el("label", "", ask0.question || "What will be true when this is done?");
-      lab.setAttribute("for", "v1-pj-finish-text");
-      form.appendChild(lab);
-      var ta = el("textarea", "v1-pj-draft");
-      ta.id = "v1-pj-finish-text";
-      ta.rows = 3;
-      ta.placeholder = "One point a line: The site shows the new opening hours";
-      ta.value = P.finishDraft[p.id] != null ? P.finishDraft[p.id] : String(ask0.start || "");
-      ta.addEventListener("input", function () { P.finishDraft[p.id] = ta.value; });
-      form.appendChild(ta);
-      form.appendChild(el("p", "v1-pj-quiet", "One point a line. Each is true only with proof: merged, deployed, checked live, or you saying it works."));
-      var save = btn("v1-pj-btn v1-pj-primary", "Save the finish line", function () {
-        var edit = finishPoints(ta.value);
-        if (!edit.length) { say("Write what will be true when it is done, one point a line."); ta.focus(); return; }
-        save.disabled = true;
-        post("/api/project/" + encodeURIComponent(p.id) + "/statements", { edit: edit }).then(function (r) {
-          save.disabled = false;
-          if (!r.ok) { say(errWords(r, "Couldn't save the finish line.")); return; }
-          delete P.finishDraft[p.id];
-          if (r.body && r.body.id === p.id) { P.page = r.body; hook("changed")(); }
-          readPage(p.id);
-          readList();
-          say(edit.length === 1 ? "Finish line saved: 1 point." : "Finish line saved: " + edit.length + " points.");
-        }, function () { save.disabled = false; say("Couldn't save the finish line."); });
-      });
-      save.id = "v1-pj-finish-save";
-      var acts0 = el("div", "v1-pj-acts");
-      acts0.appendChild(save);
-      form.appendChild(acts0);
-      sec.appendChild(form);
-      return sec;
-    }
     sec.appendChild(el("p", "v1-pj-quiet", countWords(p.count) + (fl.agreed ? (fl.agreed_words ? " \u00b7 agreed " + fl.agreed_words : " \u00b7 agreed") : " \u00b7 not agreed yet")));
-    if (!fl.agreed) {
-      var ask = el("div", "v1-pj-ask");
-      ask.appendChild(el("p", "", "Is this the finish line?"));
-      var acts = el("div", "v1-pj-acts");
-      acts.appendChild(btn("v1-pj-btn v1-pj-primary", "Sounds good", function () {
-        post("/api/project/" + encodeURIComponent(p.id) + "/statements", { agree: true }).then(function (r) {
-          if (!r.ok) { say(errWords(r, "Couldn't agree to it.")); return; }
-          readPage(p.id);
-          readList();
-        });
-      }));
-      ask.appendChild(acts);
-      ask.appendChild(el("p", "v1-pj-quiet", "To change a point, open the project on your computer."));
-      sec.appendChild(ask);
-    }
     var ol = el("ol", "v1-pj-points");
     sts.forEach(function (s) {
       var li = el("li", "v1-pj-point v1-pj-pt-" + (s.state || "open"));
@@ -579,14 +543,15 @@ var MindFlockProjects = (function () {
   function workList(p) {
     var sec = el("section", "v1-pj-work");
     var work = p.work || [];
-    sec.appendChild(el("h3", "v1-group-head", "Work in it"));
+    sec.appendChild(el("h3", "v1-pj-h", "Sessions \u00b7 " + work.length));
     if (!work.length) { sec.appendChild(el("p", "v1-pj-unknown", "No session in it yet.")); return sec; }
     work.forEach(function (w) {
       var b = btn("v1-pj-work-row", "", function () { hook("open")(w.device ? w.device + "::" + w.title : w.title); });
       b.appendChild(el("span", "v1-pj-name", w.title));
       var line = w.line || w.why || "";
       if (line) b.appendChild(el("span", "v1-pj-line", line));
-      if (w.device) b.appendChild(el("span", "v1-pj-age", w.device));
+      // The computer only when it is another one.
+      if (w.device) b.appendChild(el("span", "v1-pj-age", "on " + w.device));
       sec.appendChild(b);
     });
     return sec;
@@ -772,7 +737,8 @@ var MindFlockProjects = (function () {
     open: openProject, opened: function () { return P.open; },
     take: function (body) { P.list = body; },
     // For tests (verify/ and tests/unit): the pure parts.
-    countWords: countWords, ifNoAnswer: ifNoAnswer, wayAct: wayAct, ageWords: ageWords, andList: andList, draftFrom: draftFrom, toneOf: toneOf, proofText: proofText, offerHead: offerHead,
+    countWords: countWords, ifNoAnswer: ifNoAnswer, wayAct: wayAct, ageWords: ageWords, andList: andList, draftFrom: draftFrom, toneOf: toneOf, proofText: proofText,
+    sessionsWords: sessionsWords, nowWord: nowWord, cardAct: cardAct,
     finishPoints: finishPoints, ledeShown: ledeShown, estimateShown: estimateShown,
   };
 })();

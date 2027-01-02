@@ -22,7 +22,6 @@ import PANE_STATUS_TSX from "../components/grid/PaneStatus.tsx?raw";
 import WORDS_JSON from "../words/words.json?raw";
 import HOME_CSS from "../components/home/home.css?raw";
 import DECISIONS_TSX from "../components/decisions/DecisionsView.tsx?raw";
-import FIRST_SORT_TSX from "../components/projects/FirstSort.tsx?raw";
 import PROJECT_VIEW_TSX from "../components/projects/ProjectView.tsx?raw";
 import FINISH_LINE_TSX from "../components/projects/FinishLine.tsx?raw";
 import DIFF_TAB_TSX from "../components/grid/DiffTab.tsx?raw";
@@ -51,7 +50,6 @@ const { sessionMenuEntries } = await import("../components/sidebar/SessionMenu")
 const { queryClient } = await import("../state/queries");
 const { heldRows } = await import("../components/home/homeActs");
 const { HomeTop } = await import("../components/home/HomePane");
-const { offerHead } = await import("../components/projects/FirstSort");
 
 const FILES: Record<string, string> = {
   "lib/sessionMenu.ts": MENU_TS,
@@ -62,7 +60,6 @@ const FILES: Record<string, string> = {
   "words/words.json": WORDS_JSON,
   "components/home/home.css": HOME_CSS,
   "components/decisions/DecisionsView.tsx": DECISIONS_TSX,
-  "components/projects/FirstSort.tsx": FIRST_SORT_TSX,
   "components/projects/ProjectView.tsx": PROJECT_VIEW_TSX,
   "components/projects/FinishLine.tsx": FINISH_LINE_TSX,
   "components/grid/DiffTab.tsx": DIFF_TAB_TSX,
@@ -216,20 +213,6 @@ describe("19: said once", () => {
     expect(mixed.map((r) => r.label)).toEqual(["api · studio", "api · mac-mini"]);
   });
 
-  it("the first sort says how many of your sessions its offers cover", async () => {
-    // The desktop walk: "Your sessions look like 3 pieces of work" with 7
-    // open (only the newest sessions alone are offered).
-    const { sortLede } = await import("../components/projects/FirstSort");
-    const one = { sessions: [{}] } as never;
-    const two = { sessions: [{}, {}] } as never;
-    expect(sortLede([one, one, one], 0, 7)).toBe("Of your 7 sessions, 3 look like 3 pieces of work.");
-    expect(sortLede([two, one], 0, 3)).toBe("Your sessions look like 2 pieces of work.");
-    expect(sortLede([one], 0, 4)).toBe("Of your 4 sessions, 1 looks like 1 piece of work.");
-    expect(sortLede([one, one], 1, 9)).toBe("Left to sort: 2 pieces of work.");
-    // Before the list has come: as before.
-    expect(sortLede([one, one], 0, 0)).toBe("Your sessions look like 2 pieces of work.");
-  });
-
   it("the finish line says who proposed it, truly", async () => {
     // The desktop walk: MindFlock's own line from the first prompt read
     // "proposed by fix-broken-footer-links’s agent".
@@ -245,29 +228,14 @@ describe("19: said once", () => {
     expect(provenance(page([], null))).toBe("not agreed yet");
   });
 
-  it("an offer of one session reads right", () => {
-    expect(offerHead({ sessions: [{}] } as never)).toBe("This session looks like a piece of work of its own:");
-    expect(offerHead({ sessions: [{}, {}, {}] } as never)).toBe("These 3 sessions look like one piece of work:");
-  });
-
-  it("keeping a project in the first sort says so once: the Kept line, no toast", () => {
-    const src = read("components/projects/FirstSort.tsx");
-    expect(src).toContain("onClick={() => void a.keep(last, true)}");
-    expect(src).toContain("if (!quiet) toast(");
-  });
-
-  it("keeping the last group opens its page, where its finish line asks", () => {
-    const src = read("components/projects/FirstSort.tsx");
-    expect(src).toContain("last={offers.length === 1}");
-    expect(src).toContain("if (open) openProjects({ id: p.id });");
-  });
 });
 
 describe("13: Projects, no finish line", () => {
-  it("the lede carries the one press; the When line and the empty Finish line section go", () => {
+  it("nothing asks for a finish line: adding one is a menu entry, and an empty section draws nothing", () => {
+    // w200: "The finish line is optional and is never asked for."
     const view = read("components/projects/ProjectView.tsx");
-    expect(view).toContain("Propose a finish line");
-    expect(view).toContain('page.estimate && !(none && page.estimate.kind === "no_finish")');
+    expect(view).toContain('label: "Add a finish line"');
+    expect(view).not.toContain("Propose a finish line");
     expect(read("components/projects/FinishLine.tsx")).toContain("if (none && !editing && onEditing) return null;");
   });
 });

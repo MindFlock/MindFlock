@@ -148,45 +148,112 @@ describe("the lower bar", () => {
     expect(ids).not.toContain("lower.reports");
   });
 
-  it("shows All · Numbers in the middle on Projects and on Numbers", () => {
+  it("shows All · Numbers in the middle on Numbers only: under Projects a lone All went (the judge)", async () => {
     const pages = barItems("lower").find((i) => i.id === "lower.projects.pages")!;
     expect(pages.zone).toBe("middle");
-    expect(pages.view).toEqual(["projects", "reports"]);
+    expect(pages.view).toEqual(["reports"]);
+    const { src: read } = await import("./sourceText");
+    expect(read("components/projects/ProjectsList.tsx")).toContain("onClick={() => openReports()}");
   });
 });
 
-describe("In the way: the server's action", () => {
-  const way = (extra: object) =>
-    ({ text: "The deploy never came. Nobody's move.", whose_move: { who: null }, ...extra }) as never;
-  it("is a button only when the server sends words and a place", async () => {
-    const { wayAct } = await import("../components/projects/ProjectView");
-    expect(wayAct(way({}))).toBeNull();
-    expect(wayAct(way({ act: null }))).toBeNull();
-    expect(wayAct(way({ act: { label: " ", hash: "#x" } }))).toBeNull();
-    expect(wayAct(way({ act: { label: "Ask it", hash: "https://x" } }))).toBeNull();
-    expect(wayAct(way({ act: { label: " Ask partner-keys to deploy PR #312 ", hash: "#projects/p-1" } }))).toEqual({
-      label: "Ask partner-keys to deploy PR #312",
-      hash: "#projects/p-1",
-    });
+describe("a project's page: where it stands on arrival (w200, THE MEASURE)", () => {
+  const row = {
+    id: "p-0123456789",
+    name: "Invoices",
+    hash: "#projects/p-0123456789",
+    kept: true,
+    sessions: 2,
+    status: "1 working, nothing merged yet",
+    steps: [
+      { key: "built", label: "built", state: "now" },
+      { key: "checked", label: "checked", state: "todo" },
+      { key: "merged", label: "merged", state: "todo" },
+      { key: "shipped", label: "shipped", state: "todo" },
+    ],
+    step: "built",
+    needs_you: 1,
+    needs_you_hash: "#needs-you/csv",
+    cards: [{ id: "c1", hash: "#needs-you/csv", kind: "question", text: "Which branch should the export go on, main or release?", title: "csv", since: 1, age_words: "2 min ago" }],
+    reports_to: ["Dana"],
+    touched_at: 1,
+    touched_words: "2 min ago",
+    group: "you",
+    done_at: 0,
+    folded: false,
+    live: true,
+    now: { kind: "moving", text: "csv is on step 2 of 3: Run the tests", moving: "" },
+    since: {
+      since_at: 1,
+      since_words: "3 h ago",
+      text: "Since you last looked, 2 things finished: pdf merged, csv built and checked",
+      count: 2,
+      items: [
+        { text: "pdf: merged", session: "pdf", at: 2, age_words: "1 h ago", link: "https://example.test/pull/4" },
+        { text: "csv: built and checked", session: "csv", at: 1, age_words: "2 h ago", link: "" },
+      ],
+    },
+  };
+  it("says what it is doing now and what finished since you last looked, in two lines", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Arrival } = await import("../components/projects/ProjectView");
+    const calm = { ...row, cards: [], needs_you: 0 };
+    const html = renderToStaticMarkup(createElement(Arrival, { row: calm as never }));
+    expect(html).toContain('class="pj-now is-moving"');
+    expect(html).toContain("csv is on step 2 of 3: Run the tests");
+    expect(html).toContain("Since you last looked, 2 things finished: pdf merged, csv built and checked");
+    expect(html).toContain('aria-label="Now: built"');
   });
-  it("takes the two the server sends for a Stuck project (core.projects._stuck_act)", async () => {
-    const { wayAct } = await import("../components/projects/ProjectView");
-    expect(wayAct(way({ act: { label: "Open the merged session", hash: "#needs-you/partner-keys" } }))).toEqual({
-      label: "Open the merged session",
-      hash: "#needs-you/partner-keys",
-    });
-    expect(wayAct(way({ act: { label: "Start a new session", hash: "#new" } }))).toEqual({ label: "Start a new session", hash: "#new" });
+  it("with cards, says their count once (the first card right under it says what it is), what moves beside it, and names its one button", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Arrival } = await import("../components/projects/ProjectView");
+    const busy = { ...row, now: { kind: "waiting", text: "csv asks: Which branch?", moving: "docs is working: Build the search index" } };
+    const html = renderToStaticMarkup(createElement(Arrival, { row: busy as never, go: { lineage_id: "l1", title: "csv" } }));
+    expect(html).toContain("1 thing needs you");
+    expect(html).not.toContain("Which branch");
+    expect(html).toContain('<p class="pj-moving">docs is working: Build the search index</p>');
+    expect(html).toMatch(/id="pj-go"[^>]*>Open csv/);
   });
-  it("work waiting to ship keeps its session: the button opens its diff (core.projects._ship_act)", async () => {
-    const { wayAct } = await import("../components/projects/ProjectView");
-    const act = { label: "Open footer-links to ship it", hash: "#needs-you/footer-links", ship: "footer-links" };
-    expect(wayAct(way({ act }))).toEqual(act);
-    expect(wayAct(way({ act: { ...act, ship: " " } }))).toEqual({ label: act.label, hash: act.hash });
+  it("answers a question in place with the one answer block, the rest named for what each is; nothing that asks first", async () => {
     const { src: read } = await import("./sourceText");
     const src = read("components/projects/ProjectView.tsx");
-    expect(src).toContain('useUi.getState().setView("grid");');
-    expect(src).toContain("useUi.getState().openDiff(act.ship)");
-    expect(src).toContain('onClick={() => doAct(act)}');
+    expect(src).toContain('id="pj-go"');
+    expect(src).not.toContain("Go to it");
+    expect(src).not.toContain("Waiting on you");
+    expect(src).toContain('<h2 id="pj-wait-h">Needs you</h2>');
+    const place = read("components/projects/CardInPlace.tsx");
+    // The one answer block Needs you, Home and the corner card use.
+    expect(place).toContain("<AnswerBlock title={title} model={model} cardKey={card.id}");
+    expect(place).toContain("normAnswer(served.answer)");
+    const { cardAct } = await import("../components/projects/CardInPlace");
+    expect([cardAct("review"), cardAct("failed_stop"), cardAct("question")]).toEqual(["Look it over", "See what failed", "Answer"]);
+    // Rename, reports to, merge, split and "not a project" live in menus.
+    for (const w of ['"Rename"', "Reports to…", '"Merge into…"', "Make it a project of its own", '"Not a project"']) expect(src).toContain(w);
+    // Since you last looked counts from when the person leaves the page.
+    expect(src).toContain("useEffect(() => () => markLooked(page.id), [page.id]);");
+  });
+  it("a session row goes to its session in one press, with the sessions list's marks and the computer only when it is another", async () => {
+    const { src: read } = await import("./sourceText");
+    const src = read("components/projects/ProjectView.tsx");
+    expect(src).toContain("STATES[STATE_OF[r.state_icon]");
+    expect(src).toContain('"on " + r.device');
+    expect(read("components/projects/projects.css")).toMatch(/\.pj-work-open::after \{\s*content: "";\s*position: absolute;\s*inset: 0;/);
+  });
+  it("the rail is names only, with the needs-you number", async () => {
+    const { src: read } = await import("./sourceText");
+    const src = read("components/projects/ProjectsPage.tsx");
+    expect(src).toContain('<span className="pj-rail-name">{r.name}</span>');
+    expect(src).toContain('{n > 0 && <span className="pj-rail-n">{n}</span>}');
+    expect(src).not.toContain("pj-rail-words");
+  });
+  it("an older server's page (no row) still draws from the few words it had", async () => {
+    const { rowOf } = await import("../components/projects/ProjectView");
+    const r = rowOf({ id: "p-1", name: "Old", work: [], people: [{ name: "Lee" }], state: { label: "On track" }, now: { text: "x" }, touched_at: 0 } as never);
+    expect(r.status).toBe("On track");
+    expect(r.reports_to).toEqual(["Lee"]);
+    expect(r.cards).toEqual([]);
   });
   it("a session named on the page opens its tile on the grid, not behind Projects", async () => {
     const { src: read } = await import("./sourceText");
@@ -194,14 +261,81 @@ describe("In the way: the server's action", () => {
     expect(src.indexOf('useUi.getState().setView("grid");')).toBeGreaterThan(-1);
     expect(src.indexOf('useUi.getState().setView("grid");')).toBeLessThan(src.indexOf("openSession(t);"));
   });
-  it("draws it as the box's primary, and nothing when it is absent", async () => {
+});
+
+describe("the counts agree with the nav (the judge)", () => {
+  it("ends the list with what needs you outside every project", async () => {
     const { createElement } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const { InTheWay } = await import("../components/projects/ProjectView");
-    const page = (w: object) => ({ in_the_way: way(w) }) as never;
-    const with_ = renderToStaticMarkup(createElement(InTheWay, { page: page({ act: { label: "Ask partner-keys to deploy PR #312", hash: "#projects/p-1" } }) }));
-    expect(with_).toMatch(/<button[^>]*class="btn btn-primary btn-sm"[^>]*id="pj-way-act"[^>]*>Ask partner-keys to deploy PR #312<\/button>/);
-    const without = renderToStaticMarkup(createElement(InTheWay, { page: page({}) }));
-    expect(without).not.toContain("<button");
+    const { ProjectsList } = await import("../components/projects/ProjectsList");
+    const data = { projects: [{ id: "o-1", name: "acme", needs_you: 3, status: "1 working", group: "you", folded: false }], summary: {}, done_earlier: 0, not_in_project: 2, devices_quiet: [], oldest_fact_age_s: 0 };
+    const html = renderToStaticMarkup(createElement(ProjectsList, { data: data as never }));
+    expect(html).toContain("Not in a project");
+    expect(html).toContain("needs you: 2");
+    const none = renderToStaticMarkup(createElement(ProjectsList, { data: { ...data, not_in_project: 0 } as never }));
+    expect(none).not.toContain("Not in a project");
+    // The list the page reads keeps the number (projectsApi asList).
+    const { asList } = await import("../components/projects/projectsApi");
+    expect(asList(data).not_in_project).toBe(2);
+  });
+});
+
+describe("projects from a ticket or an epic (w200)", () => {
+  it("the merged step counts a project's tickets", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Steps } = await import("../components/projects/ProjectsList");
+    const html = renderToStaticMarkup(
+      createElement(Steps, {
+        steps: [
+          { key: "built", label: "built", state: "done" },
+          { key: "checked", label: "checked", state: "done" },
+          { key: "merged", label: "merged", state: "now", note: "3 of 7 tickets" },
+          { key: "shipped", label: "shipped", state: "todo" },
+        ],
+      })
+    );
+    expect(html).toContain('<span class="pj-step-note">(3 of 7 tickets)</span>');
+  });
+  it("offers epics first, then tickets, each with where it comes from", async () => {
+    const { ticketItems } = await import("../components/projects/TicketStart");
+    const items = ticketItems(
+      [{ source: "linear", source_label: "Linear", id: "ENG-7", slug: "eng-7", name: "Usage report" }],
+      [{ source: "shortcut", source_label: "Shortcut", id: "12", name: "Payments revamp", stories_total: 5 }]
+    );
+    expect(items.map((i) => [i.group, i.label, i.detail])).toEqual([
+      ["Epics", "Payments revamp", "Shortcut · 5 tickets"],
+      ["Tickets", "Usage report", "ENG-7 · Linear"],
+    ]);
+    expect(items[0].id).toBe("e:shortcut:12");
+  });
+  it("the page links its tickets by id and name; a done one is checked", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TiedTo } = await import("../components/projects/ProjectView");
+    const page = {
+      tied_to: {
+        prs: [],
+        tickets: [
+          { id: "sc-12", name: "Refunds", url: "https://app.example.test/story/12", done: false },
+          { id: "sc-11", name: "Card form", url: "", done: true },
+        ],
+      },
+    };
+    const html = renderToStaticMarkup(createElement(TiedTo, { page: page as never }));
+    expect(html).toContain('href="https://app.example.test/story/12"');
+    expect(html).toContain("SC-12 Refunds");
+    expect(html).toContain('class="pj-link is-done"');
+    expect(html).toContain("SC-11 Card form");
+  });
+  it("the list starts a project from a ticket; the menu adds one and copies the resume command", async () => {
+    const { src: read } = await import("./sourceText");
+    expect(read("components/projects/ProjectsList.tsx")).toContain("<TicketStart />");
+    expect(read("components/projects/TicketStart.tsx")).toContain("New project from a ticket or an epic");
+    const view = read("components/projects/ProjectView.tsx");
+    expect(view).toContain('label: "Add a ticket…"');
+    // Only when the server sent one (this computer's own browser).
+    expect(view).toContain("...(page.go?.resume");
+    expect(view).toContain('label: "Copy resume command"');
   });
 });

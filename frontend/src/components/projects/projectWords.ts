@@ -2,6 +2,7 @@
  * no state, count or reason is worked out here (PROJECTS-API.md "What a
  * page must know"). Pure, so the tests read them without a page. */
 
+import { stateWord } from "../../words";
 import type { Count, ListRow, ProjectState, ProofKind, StatementState, StateWord, Summary } from "./projectsApi";
 
 /** A state word's tone: Stuck is the one red, waiting on you (or on you to
@@ -128,3 +129,14 @@ export function kindsForNew(neighbours: readonly { proof_kinds: ProofKind[] }[])
   for (const s of neighbours) for (const k of s.proof_kinds || []) seen.add(k);
   return seen.size ? Array.from(seen) : ["you_said"];
 }
+
+/** "1 session", "3 sessions". */
+export function sessionsWords(n: number): string {
+  return n === 1 ? "1 session" : `${n} sessions`;
+}
+
+/** The word beside "Now": moving, stuck, waiting on you, idle, done. */
+export function nowWord(kind: string | undefined): string {
+  return { moving: stateWord("moving"), stuck: "Stuck", waiting: "Now", idle: stateWord("idle"), done: "Done" }[kind || ""] || "";
+}
+

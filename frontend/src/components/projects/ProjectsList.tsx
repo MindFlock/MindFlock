@@ -1,133 +1,118 @@
-/** Projects' list (PROJECTS-DESIGN §3): "which one is slipping?" in five
- * seconds. One row a project, two lines:
+/** Projects' list (w200): "how is X doing?" at a glance. MindFlock sorts
+ * the work into projects by itself (core.projects `derive`); nothing here
+ * asks the person to sort. One row a project, every word the server's
+ * (core.project_rows, the same words Home and the phone say):
  *
- *   ● Name  State word            4 of 6 true ●●●●○○     About 3 days
- *     the reason, who waits for it            2 of 6 points met in 4 days
- *     owed news
+ *   • acme-web: theme toggle  needs you: 1            2 sessions   3 h ago
+ *     2 working · nothing merged yet
+ *     ✓ built  ● checking  merged  shipped              reports to Dana
  *
- * The server sorts it (Stuck, then Waiting on you oldest first, …) and words
- * every reason; a row someone else must move carries the reminder ready to
- * copy. Under the rows: Done earlier, then the groups MindFlock offers as
- * projects. With no project yet the offers are the page (./FirstSort); with
- * nothing at all, one sentence and one button. */
+ * The dot and "needs you: N" only when something needs the person; the
+ * numbers plus "Not in a project: N" add up to the nav's Needs you.
+ * Needing you first, then working, then idle, then done. A project done
+ * more than a day ago folds under "Done earlier", an idle one with no
+ * change for a week under "Quiet"; each opens on a press. */
 
 import { useState } from "react";
 import { Icon } from "../../icons";
-import { Button, btnClass } from "../ui/Button";
-import { toast } from "../../lib/toast";
-import { copyText } from "../../lib/clipboard";
+import { btnClass } from "../ui/Button";
 import { openHomeNew } from "../home/homeOpen";
-import { openProjects } from "./address";
-import { countParts, dotTone, forWords, stateLabel, summaryParts, toneOf, touchedWords } from "./projectWords";
-import { type ListRow, type Offer, type ProjectsList as ListData } from "./projectsApi";
-import { FirstSort, OfferCard } from "./FirstSort";
+import { openHash, openProjects } from "./address";
+import { openReports } from "../reports/address";
+import { andList, sessionsWords, touchedWords } from "./projectWords";
+import { TicketStart } from "./TicketStart";
+import { type ListRow, type ProjectsList as ListData, type Step } from "./projectsApi";
 
-export function Dots({ states, label }: { states: readonly string[]; label?: string }) {
-  if (!states.length) return null;
+/** The four steps to done: done ones ticked, the current one a filled dot
+ * and its -ing word from the server ("merging"), the rest grey. Read apart
+ * without a legend, the same on the list, the page and the phone. */
+export function Steps({ steps }: { steps: readonly Step[] | undefined }) {
+  if (!steps || !steps.length) return null;
+  const now = steps.find((s) => s.state === "now");
   return (
-    <span className="pj-dots" aria-hidden={label ? undefined : true} aria-label={label} role={label ? "img" : undefined}>
-      {states.map((s, i) => (
-        <span key={i} className={"pj-dot is-" + dotTone(s)} />
+    <span className="pj-steps" role="img" aria-label={now ? `Now: ${now.label}` : "Every step done"}>
+      {steps.map((s) => (
+        <span key={s.key} className={"pj-step is-" + s.state} aria-hidden="true">
+          {s.state === "done" && <Icon name="check" size={12} />}
+          {s.state === "now" && <span className="pj-step-dot" />}
+          {s.label}
+          {s.note && <span className="pj-step-note">({s.note})</span>}
+        </span>
       ))}
     </span>
   );
 }
 
-/** A project's state mark: a filled dot in its tone, a dashed ring while it
- * waits on someone else, an empty ring on track. */
-export function StateMark({ word }: { word: string }) {
-  const shape = word === "other" ? "wait" : word === "track" ? "ring" : "fill";
-  return <span className={"pj-mark is-" + toneOf(word) + " is-" + shape} aria-hidden="true" />;
+/** A project's mark: a dot only when it needs the person; an empty place
+ * otherwise, so the names line up. */
+export function StateMark({ needs }: { needs: number | undefined }) {
+  return <span className={"pj-mark" + (needs ? " is-you" : "")} aria-hidden="true" />;
 }
 
-function CountCell({ row }: { row: Pick<ListRow, "count" | "statements_dots"> }) {
-  const c = countParts(row.count);
-  if (!c) return <span className="pj-count is-none">No finish line yet</span>;
+/** "needs you: 2", opening the oldest of its cards; nothing at 0. */
+export function NeedsYou({ row, n: counted }: { row: Pick<ListRow, "needs_you" | "needs_you_hash" | "name">; n?: number }) {
+  const n = counted ?? (row.needs_you || 0);
+  if (!n) return null;
   return (
-    <span className="pj-count">
-      <b>{c.n}</b> {c.rest}
-      <Dots states={row.statements_dots} />
-    </span>
-  );
-}
-
-/** When it will be done, with its basis beside it; an older server's row
- * keeps its "last touched". */
-export function EstimateCell({ row }: { row: Pick<ListRow, "estimate" | "touched_words" | "touched_age_s" | "touched_at"> }) {
-  const e = row.estimate;
-  if (!e) return <span className="pj-when">{touchedWords(row)}</span>;
-  return (
-    <span className={"pj-when pj-est is-" + e.kind} title={e.text}>
-      <span className="pj-est-short">{e.short}</span>
-      <span className="pj-est-basis">{e.basis}</span>
-    </span>
-  );
-}
-
-function Reminder({ who, text }: { who: string; text: string }) {
-  return (
-    <div className="pj-reminder">
-      <span className="pj-reminder-head">Reminder, ready to copy:</span>
-      <span className="pj-reminder-text">{text}</span>
-      <Button size="sm" onClick={() => void copyText(text).then((ok) => toast(ok ? `Copied. Paste it to ${who}.` : "Couldn't copy: select the words instead."))}>
-        Copy
-      </Button>
-    </div>
+    <button
+      type="button"
+      className={btnClass("quiet", "sm") + " pj-needs"}
+      aria-label={`${row.name} needs you: ${n}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        openHash(row.needs_you_hash || "#needs-you");
+      }}>
+      needs you: {n}
+    </button>
   );
 }
 
 export function ProjectRow({ row }: { row: ListRow }) {
-  const st = row.state;
-  const who = forWords(row.who_waits);
-  const wm = st.whose_move || { who: null };
-  const reminder = wm.who && wm.who !== "you" && wm.reminder ? wm.reminder : "";
   const open = () => openProjects({ id: row.id });
-  // "slipped, not told" / "owed news": Tell, in one click — for the one person
-  // waiting, or with the pick of who when several are.
-  const tellWho = row.who_waits.length === 1 ? row.who_waits[0] : "";
+  const touched = touchedWords(row);
+  const status = row.status || row.state?.label || "";
+  const n = row.needs_you || 0;
   // The whole row opens the project: the name's button stretches over it
-  // (projects.css), and the owed words and the reminder sit above it.
+  // (projects.css); "needs you" sits above it and opens the cards. The
+  // sessions and the time are fixed columns, so nothing shifts row to row.
   return (
-    <li className="pj-row" data-project={row.id} data-word={st.word}>
+    <li className="pj-row" data-project={row.id} data-group={row.group || "idle"}>
       <span className="pj-row-a">
-        <StateMark word={st.word} />
-        <button type="button" className="pj-row-main" onClick={open} aria-label={`${row.name}: ${stateLabel(st)}`}>
+        <StateMark needs={n} />
+        <button type="button" className="pj-row-main" onClick={open} aria-label={`${row.name}: ${status}`}>
           <span className="pj-name">{row.name}</span>
         </button>
-        <span className={"pj-word is-" + toneOf(st.word)}>{stateLabel(st)}</span>
+        <NeedsYou row={row} n={n} />
+        <span className="pj-grow" />
+        {row.sessions !== undefined && <span className="pj-quiet pj-n">{sessionsWords(row.sessions)}</span>}
+        <span className="pj-quiet pj-when">{touched}</span>
       </span>
-      <CountCell row={row} />
-      <EstimateCell row={row} />
-      <span className="pj-row-b">
-        {st.reason}
-        {who ? <span className="pj-for"> {who}</span> : <em className="pj-unknown"> Nobody named as waiting for it.</em>}
+      <span className="pj-row-b">{status}</span>
+      <span className="pj-row-c">
+        <Steps steps={row.steps} />
+        {row.reports_to && row.reports_to.length > 0 && <span className="pj-quiet pj-reports">reports to {andList(row.reports_to)}</span>}
       </span>
-      {row.owed && (
-        <button
-          type="button"
-          className={btnClass("quiet", "sm") + " pj-owed"}
-          title={tellWho ? `Tell ${tellWho} what changed` : "Tell them what changed"}
-          onClick={() => openProjects({ id: row.id, tell: tellWho })}>
-          {row.owed}
-        </button>
-      )}
-      {reminder && <Reminder who={wm.who as string} text={reminder} />}
     </li>
   );
 }
 
-function Summary({ data }: { data: ListData }) {
-  const parts = summaryParts(data.summary);
-  if (!parts.length) return null;
+function Fold({ label, rows }: { label: string; rows: readonly ListRow[] }) {
+  const [open, setOpen] = useState(false);
+  if (!rows.length) return null;
   return (
-    <p className="pj-summary">
-      {parts.map((p) => (
-        <span key={p.key} className={"pj-sum is-" + p.tone}>
-          <b>{p.n}</b> {p.words}
-          {p.note && <span className="pj-quiet"> {p.note}</span>}
-        </span>
-      ))}
-    </p>
+    <section className="pj-fold" aria-label={label}>
+      <button type="button" className={btnClass("quiet", "sm") + " pj-fold-head"} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "chev-d" : "chev-r"} size={12} />
+        {label} · {rows.length}
+      </button>
+      {open && (
+        <ul className="pj-rows" aria-label={label}>
+          {rows.map((r) => (
+            <ProjectRow key={r.id} row={r} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -141,12 +126,24 @@ export function AsOf({ quiet, words }: { quiet: string[]; words: string }) {
   );
 }
 
-/** Sorting the offered groups, for this visit: set on the first list with
- * offers and no project, kept while groups are left. */
-let sortingVisit: boolean | null = null;
+/** What needs the person outside every project, so the list's numbers add
+ * up to the nav's: "Not in a project: needs you: 2", opening Needs you. */
+function NotInAProject({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <li className="pj-row pj-row-away">
+      <span className="pj-row-a">
+        <StateMark needs={n} />
+        <button type="button" className="pj-row-main" onClick={() => openHash("#needs-you")} aria-label={`Not in a project: needs you: ${n}`}>
+          <span className="pj-name">Not in a project</span>
+        </button>
+        <span className="pj-needs-n">needs you: {n}</span>
+      </span>
+    </li>
+  );
+}
 
 export function ProjectsList({ data }: { data: ListData | undefined }) {
-  const [, redraw] = useState(0);
   if (!data) {
     // The first start ever, before the server answers: the frame, no table.
     return (
@@ -157,36 +154,35 @@ export function ProjectsList({ data }: { data: ListData | undefined }) {
     );
   }
   const rows = data.projects;
-  if (sortingVisit === null) sortingVisit = !rows.length && data.offers.length > 0;
-  if (sortingVisit && data.offers.length)
-    return (
-      <FirstSort
-        offers={data.offers}
-        kept={rows}
-        onDone={() => {
-          sortingVisit = false;
-          redraw((n) => n + 1);
-        }}
-      />
-    );
   if (!rows.length) return <NoProjects />;
+  const shown = rows.filter((r) => !r.folded);
+  const quiet = rows.filter((r) => r.folded && r.group !== "done");
+  const done = rows.filter((r) => r.folded && r.group === "done");
+  // The rows plus this add up to the nav's Needs you number.
+  const away = data.not_in_project || 0;
   return (
     <div className="pj-col">
       <div className="pj-head">
         <h1 className="pj-title">Projects</h1>
-        <span className="pj-quiet">sorted by what is slipping</span>
+        <span className="pj-grow" />
+        <button type="button" className={btnClass("quiet", "sm")} onClick={() => openReports()} title="Merged, sent back and time, over every project">
+          Numbers
+        </button>
+        <TicketStart />
       </div>
-      <Summary data={data} />
-      <ul className="pj-rows" aria-label="Projects">
-        {rows.map((r) => (
-          <ProjectRow key={r.id} row={r} />
-        ))}
-      </ul>
-      {data.done_earlier > 0 && <p className="pj-earlier">Done earlier · {data.done_earlier}</p>}
+      {shown.length > 0 || away > 0 ? (
+        <ul className="pj-rows" aria-label="Projects">
+          {shown.map((r) => (
+            <ProjectRow key={r.id} row={r} />
+          ))}
+          <NotInAProject n={away} />
+        </ul>
+      ) : (
+        <p className="pj-quiet">Nothing is going on right now.</p>
+      )}
+      <Fold label="Quiet" rows={quiet} />
+      <Fold label="Done earlier" rows={done} />
       <AsOf quiet={data.devices_quiet} words={ageFoot(data.oldest_fact_age_s)} />
-      {data.offers.map((o: Offer) => (
-        <OfferCard key={o.offer_id} offer={o} projects={rows} />
-      ))}
     </div>
   );
 }
@@ -201,11 +197,12 @@ function NoProjects() {
   return (
     <div className="pj-col pj-none">
       <h1 className="pj-title">Projects</h1>
-      <p>A project is a finish line someone waits for. Start work from a prompt and MindFlock offers to make it one.</p>
+      <p>Projects appear here by themselves as soon as you start work.</p>
       <button type="button" className={btnClass("primary", "md")} onClick={() => openHomeNew()}>
         <Icon name="plus" size={14} />
         Start work
       </button>
+      <TicketStart />
     </div>
   );
 }

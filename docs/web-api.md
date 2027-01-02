@@ -1641,7 +1641,74 @@ on two real servers.
 
 ### Projects
 
-A project is a finish line someone waits for: a few plain statements, each
+**Projects sort themselves (w200).** Nothing is offered and nothing asks
+first: a project exists as soon as work does. Sessions in no kept project
+are grouped by repository; inside one, sessions one effort links (one worker
+tree, the same team run, pull request or branch name) are one project,
+named "<repository>: <what it is for>", and the repository's lone sessions
+are one more, named after the repository (with one effort and no lone
+session, the effort takes the plain name). No name is shown twice.
+Received files and General sessions have no repository and are in none.
+These derived projects are worked out on every read and written nowhere;
+their ids are `o-` and 10 hex characters (the ids an older version's offers
+had, so its "Not one" still holds). The first change a person makes to one
+(rename, reports to, a finish line, merge, split) stores it as a kept
+project with its name and sessions and nothing proposed; the answer's `id`
+is then its `p-` id. A kept repository project (`links.repos`) takes that
+repository's later lone sessions. The finish line is optional and never
+asked for: no `finish_line` card is raised.
+
+**The row** (`backend/web/core/project_rows.py`), the same on every page,
+Home included: `{id, name, hash, kept, sessions, status, steps: [{key:
+built|checked|merged|shipped, label, state: done|now|todo|skip}] (the
+current step's label is its -ing word: "building", "checking", "merging",
+"shipping"), step,
+needs_you, needs_you_hash, cards: [{id, hash, kind, text, title, since,
+age_words}], reports_to: [name], touched_at, touched_words, group:
+you|working|idle|done, done_at, folded, live, now: {text, kind:
+moving|stuck|waiting|idle|done, moving}, since: {since_at, since_words,
+text, count, items: [{text, session, lineage_id, at, age_words, link}]}}`.
+`now` and `since` are the two lines on arrival. `now.text` is the person's
+move when a card waits, said by its kind: finished work "release-notes
+finished: drafted the notes. Look it over", a failure "flaky-ci: Run the
+tests failed", a question "csv asks: Which branch?"; with more than one,
+"3 things need you; first: …". Else what moves ("csv is working: Add the
+CSV export", "csv is on step 2 of 3: Run the tests"), "The live check
+failed on csv", or the status sentence. `now.moving` is what moves while
+cards wait ("" when nothing does). `since` is what finished since the
+person last opened it, a count and the two newest, no time ("Since you
+last looked, 2 things finished: csv merged, pdf built and checked"; never
+opened: "2 things finished so far: …"), from the sessions' facts (merged, shipped,
+checked, reported done) and the deliverables store when this version has
+one (`core.deliverables.since`). The "last looked" mark is this
+computer's own (`looked` in `projects.json`, never synced), set by `POST
+/api/project/{id}/looked`. `status` is ONE sentence
+built from the sessions' states, no model call, saying what moves and how
+far it is, never what needs the person (every page puts "needs you: N" by
+the name): "2 working · nothing merged yet", "Built and checked, ready to
+merge", "1 of 3 pieces merged", "Merged, not shipped yet", "The live check
+failed", "Nothing built yet", "No session open · …", "Done: merged 2 h
+ago" / "Done: shipped 2 h ago" (a kept project with a finish line is done
+when its finish line is: "Done: finish line met 2 h ago"); one session at
+work says just "Working". `needs_you` counts the Needs you cards
+(`decisions.decisions()`, the list the nav counts) of its sessions;
+`needs_you_hash` opens the oldest. `reports_to` is who waits for it
+(`people`). `folded`: done more than a day ago ("Done earlier"), or idle
+with no change for a week ("Quiet"). The list's order: `you` (most cards
+first), `working`, `idle`, `done`, each newest change first.
+
+A project made from a ticket or an epic (`core.project_tickets`) keeps its
+tickets in its own synced field `tickets` (`{slug: {name, url, source, id,
+done}}`) and their slugs in `links.tickets`, so a session whose branch
+carries a slug as a whole token (a ticket's session starts on
+`feature/<slug>/…`; an epic's lead on `feature/<epic slug>/…`) joins it by
+itself. Its row adds `tickets: {done, of}` (a ticket is done when its
+source said so when it was read, or a session of it merged); `status`
+counts them ("1 working · 3 of 7 tickets done"; every ticket done: "Done:
+all 7 tickets done"), the merged step carries `note: "3 of 7 tickets"`,
+and `left` ends with "Finish its tickets: 4 left".
+
+A kept project can also carry a finish line: a few plain statements, each
 true only with proof (`backend/web/core/projects.py` for the store and the
 joining, `projects_facts.py` for the rules, `projects_words.py` for the
 template sentences; routes in `backend/web/routes/project_board.py`). One
@@ -1655,11 +1722,18 @@ follow a rename (`core.rename_stores`, `projects`).
 
 | Method | Path | What |
 |---|---|---|
-| GET | `/api/projects` | `{projects, summary, knows, offers, done_earlier, as_of, oldest_fact_age_s, devices_quiet}`: slipping first (Stuck, then Waiting on you oldest first, No finish line yet, then someone else, On track, Done). `summary` counts `stuck`, `you`, `no_finish`, `track`, `done_week` (and `other` only once `knows.waiting_on_people` is true). With no projects: empty lists, and nothing else is read |
-| GET | `/api/project/{id}` | the whole page: `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash, ship?}}`; `act` while Stuck, or waiting on you to start or send a session on an agreed finish line: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`; on an agreed finish line with nothing at work and a session's work not merged (its diff-stat, committed or not: "invoice-csv has work that is not merged yet", `whose_move.move: "ship"`), "Open invoice-csv to ship it" with `ship: <title>`, which opens its diff, where it ships), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work` (`[{lineage_id, title, device, state_icon, line, joined}]`; a member whose session is gone says how it ended here: "Deleted: its folder is in Left over", "Closed: Recently closed can reopen it", else "Not open on any computer that answers"; a member's line changing is a `projects.changed`), `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
+| GET | `/api/projects` | `{projects, summary, knows, offers, needs_you, not_in_project, done_earlier, quiet, as_of, oldest_fact_age_s, devices_quiet}` (`offers` is always `[]`, for an older page): one row a project (the row above, plus the older fields `state`, `count`, `statements_dots`, `who_waits`, `estimate`), in the row order above. `summary` counts each `group`; `done_earlier` and `quiet` count the folded rows; `not_in_project` counts the Needs you cards no project holds, so the rows' `needs_you` plus it are the nav's number ("Not in a project: 2") |
+| GET | `/api/projects/now` | Home's lines: `{projects: [{id, name, status, needs_you, needs_you_hash, hash, group, now: {text, kind}, since: {text, count}}]}`, the rows with an open session that are not folded, in the list's order and words |
+| GET | `/api/project/{id}` | the whole page, for a kept (`p-`) or derived (`o-`) id: `kept`, `row` (the row above), `left` (what is left before it is done, in plain words: the finish line's open points, then "Check it", "Merge it", "Ship it: …"), `tied_to` (`{prs: [{url, number, merged}], tickets: [{id, name, url, done}]}`, open tickets first), `go` (the session "Open <name>" opens, `{lineage_id, title, resume?}` or null: the one asking, else the newest at work, else the one last touched; `resume`, the session's resume command, only for this computer's own browser, never over the device link), `history` (everything that finished, newest first, as `since.items`), `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash, ship?}}`; `act` while Stuck, or waiting on you to start or send a session on an agreed finish line: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`; on an agreed finish line with nothing at work and a session's work not merged (its diff-stat, committed or not: "invoice-csv has work that is not merged yet", `whose_move.move: "ship"`), "Open invoice-csv to ship it" with `ship: <title>`, which opens its diff, where it ships), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work` (`[{lineage_id, title, device, state_icon, line, joined}]`; `device` only for another computer's session; `state_icon` the sessions list's state id, `asks` while it has a card, `landed` once merged; `line` "Needs you" while it has a card; a member whose session is gone says how it ended here: "Deleted: its folder is in Left over", "Closed: Recently closed can reopen it", else "Not open on any computer that answers"; a member's line changing is a `projects.changed`), `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
 | GET | `/api/projects/line?for=<lineage_id>[,…]` | `{lines: {lineage_id: null \| {id, name, statement: {id, n, of, text} \| null, behind, proposed, state, state_word, rank}}}` (`state`: the state as the list words it, without its age; `rank`: the project's place in the list, 0 first); the server side is `projects.project_line_for(row_or_card)` |
-| POST | `/api/projects/make` | `{offer_id}` or `{name, sessions: [lineage_id], from_prompt?}` → the project, **201** |
-| POST | `/api/projects/not-one` | `{offer_id}` → the list; that group is never offered again |
+| POST | `/api/projects/make` | `{offer_id}` (a derived project's id) or `{name, sessions: [lineage_id], from_prompt?}` → the project, **201** |
+| POST | `/api/projects/from-ticket` | "New project from a ticket or an epic": `{source, epic_id}` (the epic's stories become its tickets, read from the source now) or a ticket as `GET /api/tickets` lists it (`{source, id, slug, name, url}`) → the project, **201**; a ticket some project already holds answers that project. **404** `no_source`, **409** `empty_epic`, **502** `source_failed` |
+| POST | `/api/project/{id}/tickets` | "Add a ticket…": `{add: {source, id, slug, name, url}}` or `{add: "SC-123"}`, or `{remove: slug}` → the project. **400** `bad_ticket` for an id it can't use |
+| POST | `/api/projects/not-one` | `{offer_id}` → the list; that derived project is never shown again (an older page's "Not one") |
+| POST | `/api/project/{id}/looked` | → `{ok}`: the person opened it now; its `since` counts from here. An answer-only phone may mark it; an agent is **403** `person_only` |
+| POST | `/api/project/{id}/not-a-project` | → the list. A derived project is never shown again; a kept one is deleted (its sessions stay) and the groups its sessions would form are not shown either |
+| POST | `/api/project/{id}/merge` | `{into: id}` → the project merged into: every session moves there and `{id}` goes. **400** `same` for itself |
+| POST | `/api/project/{id}/split` | `{lineage_id, name?}` → the new project (**201**), named `name` or after the session |
 | POST | `/api/project/{id}/move` | `{lineage_id, to: id \| null}` → the project; automatic joining never moves it back (`to` = the same id keeps it there) |
 | POST | `/api/project/{id}/statements` | `{agree: true}` or `{edit: [{id?, text, proof_kinds}], remove: [id]}` → the project. **400** `{code: "no_proof_kind", id, n}` for a statement with no way to prove it (`merged`, `deployed`, `checked_live`, `you_said`, `test`) |
 | POST | `/api/project/{id}/rename` | `{name}` → the project |

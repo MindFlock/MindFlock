@@ -17,6 +17,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../api/client";
 import { queryClient } from "../../state/queries";
+import { openProjects, useProjectsAt } from "./address";
 
 // ---- shapes ---------------------------------------------------------------------
 
@@ -119,7 +120,72 @@ export interface Limit {
   alone: { key: string; text: string; at_words: string; undo: boolean; link?: string; cant_undo?: string }[];
 }
 
-export interface ListRow {
+/** One of the four steps to done (core.project_rows): built · checked ·
+ * merged · shipped, `now` the first one not reached, `skip` shipped for
+ * done work nothing says runs anywhere. */
+export interface Step {
+  key: "built" | "checked" | "merged" | "shipped";
+  label: string;
+  state: "done" | "now" | "todo" | "skip";
+  /** A project with tickets, on its merged step: "3 of 7 tickets". */
+  note?: string;
+}
+
+/** A Needs you card of the project's sessions, as the row lists it. */
+export interface RowCard {
+  id: string;
+  hash: string;
+  kind: string;
+  text: string;
+  title: string;
+  since: number;
+  age_words: string;
+}
+
+/** What finished, for "Since you last looked" and History. */
+export interface Delivered {
+  text: string;
+  session: string;
+  lineage_id?: string;
+  at: number;
+  age_words: string;
+  link: string;
+}
+
+export type NowKind = "moving" | "stuck" | "waiting" | "idle" | "done";
+export type Group = "you" | "working" | "idle" | "done";
+
+/** The row every page shows for a project (core.project_rows; the same
+ * words on Home, the phone and the project's own page). */
+export interface Row {
+  id: string;
+  name: string;
+  hash: string;
+  kept: boolean;
+  sessions: number;
+  status: string;
+  steps: Step[];
+  step: string;
+  needs_you: number;
+  needs_you_hash: string;
+  cards: RowCard[];
+  reports_to: string[];
+  touched_at: number;
+  touched_words: string;
+  group: Group;
+  done_at: number;
+  folded: boolean;
+  live: boolean;
+  /** A project made from a ticket or an epic: how many of its tickets are done. */
+  tickets?: { done: number; of: number } | null;
+  /** The person's move when something needs them, else what moves;
+   * `moving`: what moves meanwhile ("" when nothing does). */
+  now: { text: string; kind: NowKind; moving?: string };
+  since: { since_at: number; since_words: string; text: string; count: number; items: Delivered[] };
+}
+
+/** A list row: the row, plus the older fields an older page read. */
+export interface ListRow extends Partial<Row> {
   id: string;
   name: string;
   state: ProjectState;
@@ -135,20 +201,6 @@ export interface ListRow {
   estimate?: Estimate;
 }
 
-export interface OfferSession {
-  lineage_id: string;
-  title: string;
-  device: string | null;
-}
-
-export interface Offer {
-  offer_id: string;
-  name: string;
-  sessions: OfferSession[];
-  why: string;
-  proposed_statement?: string | null;
-}
-
 export interface Summary {
   stuck: number;
   you: number;
@@ -160,9 +212,13 @@ export interface Summary {
 
 export interface ProjectsList {
   projects: ListRow[];
-  summary: Summary;
-  offers: Offer[];
+  summary: Summary | Record<Group, number>;
+  /** How many projects were done more than a day ago (folded). */
   done_earlier: number;
+  /** Needs you cards no project holds (the rows plus this are the nav's number). */
+  not_in_project?: number;
+  /** How many idle projects had no change for a week (folded). */
+  quiet: number;
   as_of: number;
   oldest_fact_age_s: number;
   devices_quiet: string[];
@@ -215,6 +271,16 @@ export interface Decision {
 export interface ProjectPage {
   id: string;
   name: string;
+  /** Kept by the person (`p-`), or sorted by MindFlock itself (`o-`). */
+  kept?: boolean;
+  /** The row (absent from an older server). */
+  row?: Row;
+  /** What is left before it is done, in plain words. */
+  left?: string[];
+  tied_to?: { prs: { url: string; number: number | null; merged: boolean }[]; tickets: TicketLink[] };
+  /** The session "Open <name>" opens; `resume` (its resume command) only on this computer's own browser. */
+  go?: { lineage_id: string; title: string; resume?: string } | null;
+  history?: Delivered[];
   state: ProjectState;
   count: Count;
   touched_at: number;
@@ -310,9 +376,10 @@ export function asList(b: unknown): ProjectsList {
   const o = (b && typeof b === "object" ? b : {}) as Partial<ProjectsList>;
   return {
     projects: Array.isArray(o.projects) ? o.projects : [],
-    summary: o.summary || { stuck: 0, you: 0, track: 0, done_week: 0 },
-    offers: Array.isArray(o.offers) ? o.offers : [],
+    summary: o.summary || { you: 0, working: 0, idle: 0, done: 0 },
     done_earlier: Number(o.done_earlier) || 0,
+    not_in_project: Number(o.not_in_project) || 0,
+    quiet: Number(o.quiet) || 0,
     as_of: Number(o.as_of) || 0,
     oldest_fact_age_s: Number(o.oldest_fact_age_s) || 0,
     devices_quiet: Array.isArray(o.devices_quiet) ? o.devices_quiet : [],
@@ -391,16 +458,82 @@ export function useTell(id: string, person: string) {
 
 // ---- acting -----------------------------------------------------------------------
 
+/** One of a project's tickets, as its page links it. */
+export interface TicketLink {
+  id: string;
+  name?: string;
+  url?: string;
+  done?: boolean;
+}
+
+/** A ticket Intake lists (GET /api/tickets), the fields a project keeps. */
+export interface SourceTicket {
+  source: string;
+  source_label?: string;
+  id: string;
+  slug?: string;
+  name: string;
+  url?: string;
+  bucket?: string;
+}
+
+/** An epic Intake lists (GET /api/epics). */
+export interface SourceEpic {
+  source: string;
+  source_label?: string;
+  id: string;
+  name: string;
+  title?: string;
+  stories_total?: number;
+}
+
+/** What "New project from a ticket or an epic" offers: both lists, read
+ * when it opens (a source that fails leaves its part empty). */
+export async function readTicketsAndEpics(): Promise<{ tickets: SourceTicket[]; epics: SourceEpic[] }> {
+  const [t, e] = await Promise.allSettled([
+    api<{ tickets?: SourceTicket[] }>("/api/tickets"),
+    api<{ epics?: SourceEpic[] }>("/api/epics"),
+  ]);
+  return {
+    tickets: t.status === "fulfilled" ? t.value.tickets || [] : [],
+    epics: e.status === "fulfilled" ? e.value.epics || [] : [],
+  };
+}
+
+export async function projectFromTicket(t: SourceTicket): Promise<ProjectPage> {
+  const body = { source: t.source, id: t.id, slug: t.slug || "", name: t.name, url: t.url || "", done: t.bucket === "Done" };
+  return landed(await post<ProjectPage>("/api/projects/from-ticket", body)) as ProjectPage;
+}
+
+export async function projectFromEpic(e: SourceEpic): Promise<ProjectPage> {
+  return landed(await post<ProjectPage>("/api/projects/from-ticket", { source: e.source, epic_id: e.id })) as ProjectPage;
+}
+
+/** "Add a ticket…": its id as the person typed it ("SC-123"). */
+export async function addTicket(id: string, ticket: string): Promise<ProjectPage> {
+  return landed(await post<ProjectPage>(P(id) + "/tickets", { add: ticket }), id) as ProjectPage;
+}
+
+export async function removeTicket(id: string, slug: string): Promise<ProjectPage> {
+  return landed(await post<ProjectPage>(P(id) + "/tickets", { remove: slug }), id) as ProjectPage;
+}
+
 function post<T>(path: string, json: unknown): Promise<T> {
   return api<T>(path, { method: "POST", json });
 }
 
 const P = (id: string) => "/api/project/" + encodeURIComponent(id);
 
-/** The page an action answered with, put in the cache; the list refetches. */
-function landed(page: ProjectPage | null | undefined) {
+/** The page an action answered with, put in the cache; the list refetches.
+ * A project MindFlock sorted (`o-…`) is kept by the person's first change
+ * and answers with its new `p-…` id: the open page follows it there. */
+function landed(page: ProjectPage | null | undefined, asked = "") {
   if (page && page.id) queryClient.setQueryData(pageKey(page.id), page);
   void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+  if (page && page.id && asked && page.id !== asked) {
+    queryClient.removeQueries({ queryKey: pageKey(asked) });
+    if (useProjectsAt.getState().id === asked) openProjects({ id: page.id });
+  }
   return page;
 }
 
@@ -412,48 +545,72 @@ function listLanded(list: unknown) {
   } else void queryClient.invalidateQueries({ queryKey: LIST_KEY });
 }
 
-export async function makeFromOffer(offer_id: string): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>("/api/projects/make", { offer_id })) as ProjectPage;
-}
-
 export async function makeProject(name: string, sessions: string[]): Promise<ProjectPage> {
   return landed(await post<ProjectPage>("/api/projects/make", { name, sessions })) as ProjectPage;
 }
 
-export async function notOne(offer_id: string): Promise<void> {
-  listLanded(await post("/api/projects/not-one", { offer_id }));
+/** "Not a project", from its menu: it is not shown again (a kept one goes;
+ * its sessions stay). */
+export async function notAProject(id: string): Promise<void> {
+  listLanded(await post(P(id) + "/not-a-project", {}));
+  queryClient.removeQueries({ queryKey: pageKey(id) });
+}
+
+/** Merge into another project → that project's page. */
+export async function mergeProject(id: string, into: string): Promise<ProjectPage> {
+  const page = await post<ProjectPage>(P(id) + "/merge", { into });
+  queryClient.removeQueries({ queryKey: pageKey(id) });
+  return landed(page) as ProjectPage;
+}
+
+/** One session becomes a project of its own → the new project's page. */
+export async function splitOut(id: string, lineage_id: string): Promise<ProjectPage> {
+  const page = await post<ProjectPage>(P(id) + "/split", { lineage_id });
+  void queryClient.invalidateQueries({ queryKey: pageKey(id) });
+  return landed(page) as ProjectPage;
+}
+
+/** Who it reports to (the project's people), from its menu. */
+export async function setReportsTo(id: string, names: string[]): Promise<ProjectPage> {
+  return landed(await post<ProjectPage>(P(id) + "/people", { set: names.map((name) => ({ name })) }), id) as ProjectPage;
+}
+
+/** The person left the project's page: "Since you last looked" counts from
+ * now. Never an error the person sees. */
+export function markLooked(id: string): void {
+  void post(P(id) + "/looked", {}).catch(() => undefined);
 }
 
 /** Move one session to another project (`to` null: out of every project). */
 export async function moveSession(from: string, lineage_id: string, to: string | null): Promise<void> {
-  landed(await post<ProjectPage>(P(from) + "/move", { lineage_id, to }));
+  landed(await post<ProjectPage>(P(from) + "/move", { lineage_id, to }), from);
   if (to) void queryClient.invalidateQueries({ queryKey: pageKey(to) });
 }
 
 export async function agreeFinish(id: string): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/statements", { agree: true })) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/statements", { agree: true }), id) as ProjectPage;
 }
 
 export type StatementEdit = { id?: string; text: string; proof_kinds: ProofKind[] };
 
 export async function editFinish(id: string, edit: StatementEdit[], remove: string[]): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/statements", { edit, remove })) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/statements", { edit, remove }), id) as ProjectPage;
 }
 
 export async function setLimit(id: string, body: { to: LimitTo; check?: string; rollback?: string; track?: number }): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/limit", body)) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/limit", body), id) as ProjectPage;
 }
 
 export async function goAhead(id: string, key: string): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/go", { key })) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/go", { key }), id) as ProjectPage;
 }
 
 export async function undoAlone(id: string, key: string): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/undo", { key })) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/undo", { key }), id) as ProjectPage;
 }
 
 export async function renameProject(id: string, name: string): Promise<ProjectPage> {
-  return landed(await post<ProjectPage>(P(id) + "/rename", { name })) as ProjectPage;
+  return landed(await post<ProjectPage>(P(id) + "/rename", { name }), id) as ProjectPage;
 }
 
 export async function deleteProject(id: string): Promise<void> {

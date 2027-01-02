@@ -111,12 +111,14 @@ def test_the_project_line_carries_the_projects_lists_order(rows):
 
 def test_no_decision_card_carries_the_project_question(rows):
     """Judge fault 12: "New project: …? Make it / No" sat above every
-    decision. Whether a session is a new project is asked on Projects only:
-    with a single-session offer standing for it, its cards carry none."""
+    decision. w200: nothing asks it anywhere; the session sits in its
+    repository's project by itself, and its cards carry no question."""
     rows += [
         row("l1", "alpha", task="Fix the login redirect on mobile", created_at=NOW)
     ]
-    assert [o["name"] for o in P.offers(rows, now=NOW)] == ["Login redirect"]
+    assert [[x["lineage_id"] for x in d["sessions"]] for d in P.derive(rows)] == [
+        ["l1"]
+    ]
     for kind in ("question", "permission", "stop", "review", "paused"):
         [c] = listed([card("c-" + kind, "alpha", "l1", kind=kind)])
         assert "project_offer" not in c, kind
@@ -165,31 +167,20 @@ def test_order_rule_4_then_oldest_first_and_bands_still_come_first(rows):
 # --------------------------------------------------------------------------- #
 # Is this the finish line?
 # --------------------------------------------------------------------------- #
-def test_one_finish_line_card_per_proposed_project_gone_once_agreed(rows):
+def test_a_proposed_finish_line_raises_no_card(rows):
+    """w200: the finish line is optional and never asked for. What was "Is
+    this the finish line?" (one card per proposed project) raises nothing;
+    the points stay on the project's page, proposed, until a person agrees
+    there."""
     rows += [row("l1", "alpha")]
     pid = project("Invoice export", "l1", ["One CSV a month", "PDF too"])
-    asks = P.finish_line_asks()
-    assert [a["project_id"] for a in asks] == [pid]
-    [c] = [c for c in listed([], asks) if c["kind"] == "finish_line"]
-    assert c["headline"] == "Is this the finish line?" and c["band"] == "to_check"
-    assert c["session"] is None and c["subject"] == "Invoice export"
-    assert [s["text"] for s in c["finish_line"]["statements"]] == [
-        "One CSV a month",
-        "PDF too",
-    ]
-    assert c["finish_line"]["hash"] == "#projects/%s/finish-line" % pid
-    assert (c["yes"]["label"], c["no"]["label"]) == ("Sounds good", "Let's change it…")
-    assert c["no"]["note_required"] is False
-    assert c["look_at"]["text"] == "1. One CSV a month · 2. PDF too"
-    assert c["yes"]["effect"] == "The project is done when these 2 points are true"
-    assert c["if_no_answer"]["text"] == (
-        "Nothing happens, it waits. The finish line stays proposed."
-    )
-    built = D.build([], [], now=NOW, finish_lines=asks)
-    assert D.acts(built[0], "yes")[0]["path"] == "/api/project/%s/statements" % pid
-    assert D.acts(built[0], "yes")[0]["json"] == {"agree": True}
-    P.edit_statements(pid, {"agree": True}, person=True)
     assert P.finish_line_asks() == []
+    assert [
+        c for c in listed([], P.finish_line_asks()) if c["kind"] == "finish_line"
+    ] == []
+    page = P.project_view(pid)
+    assert [s["text"] for s in page["statements"]] == ["One CSV a month", "PDF too"]
+    assert page["finish_line"]["agreed"] is False
 
 
 def test_no_finish_line_card_without_points_or_without_projects(rows):

@@ -43,14 +43,10 @@ def test_with_nothing_the_list_is_empty(c):
     r = c.get("/api/projects")
     assert r.status_code == 200
     body = r.json()
-    assert body["projects"] == [] and body["offers"] == []
-    assert body["summary"] == {
-        "stuck": 0,
-        "you": 0,
-        "no_finish": 0,
-        "track": 0,
-        "done_week": 0,
-    }
+    assert body["projects"] == [] and body["offers"] == []  # never offered
+    # w200: counted by what the list is grouped by
+    assert body["summary"] == {"you": 0, "working": 0, "idle": 0, "done": 0}
+    assert body["needs_you"] == 0 and body["done_earlier"] == 0
     # "Waiting on <name>" has no fact to come from yet: no count to promise
     assert body["knows"] == {"waiting_on_people": False}
 

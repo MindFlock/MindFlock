@@ -181,24 +181,19 @@ before any other card, even in the moment before the server lists its ask.
   and last, in one quiet line, **If you don't answer:** and what then
   happens, with what waits behind it ("Nothing happens, it waits. Point 5
   waits with it."). A card from an older computer has no project line and
-  no such line. No card asks whether its session is a new project: that
-  question is asked on Projects only. A choice on a route says what the pick lets go on ("Your
+  no such line. No card asks whether its session is a new project:
+  MindFlock sorts the work into projects by itself. A choice on a route says what the pick lets go on ("Your
   pick lets it go on with “Write the stats tables”, stop 2 of 5 of “Ship
   the dashboard”."), and offers no Details: kind, session and repo help
   nobody decide. A failed stop says which stop failed and why, in plain
   words ("“Run the tests”, stop 3 of 4 of “Fix flaky CI”, failed: 2 of 43
   tests fail, in the app's test file."); the test runner's own line is then
-  under **What it said**. A project's proposed finish line comes as its own
-  card, **Is this the finish line?**, listing its points, each with what
-  proves it ("Proof: merged, checked live"): **Sounds good** agrees to them,
-  **Let's change it…** opens the finish line on the project's page and
-  agrees to nothing. The list on the left says each decision, on up to two
+  under **What it said**. The list on the left says each decision, on up to two
   lines, with its project and session under it. When cards serve projects
   the list is grouped by project, each heading its name and its state in
   the Projects page's words ("Invoice export · Waiting on you"; "Stuck",
   "No finish line yet", "On track", "Done 30 Dec"), with a dot in that
-  state's colour, in the server's order (most waiting behind it first);
-  a proposed finish line is said on the card's point, not in the heading.
+  state's colour, in the server's order (most waiting behind it first).
   Cards of no project follow under today's groups. A card to check keeps what changed and its
   checks under **Details**, shut, with one line ("2 files changed, checks:
   all 2 passed"); how far its Yes goes is changed there too, since the Yes
@@ -739,41 +734,57 @@ stop, run it again, save it, schedule it.
 
 ## Projects
 
-**Projects** in the lower bar shows each piece of work and its finish line,
-sorted by what is slipping: **Stuck** first, then **Waiting on you**, **No
-finish line yet**, **On track** and **Done**. Each row says why, in one
-line, how much of its finish line is true ("4 of 6 true") and who waits for
-it.
+**Projects** in the lower bar lists each piece of work. MindFlock sorts the
+work into projects by itself: one repository and one effort make one
+project, and a lone session is a line in its repository's project. Nothing
+asks you to sort or keep anything. Each row gives the project's name with
+**needs you: N** right after it (which opens its cards; a dot before the
+name only then), how many sessions it has and when it last changed (in
+fixed columns), one sentence saying what moves and how far it is ("1
+working · 1 of 3 pieces merged"; with one session just "Working"), the four
+steps to done (**built · checked · merging · shipped**: done ones ticked,
+the current one a filled dot and its -ing word, the rest grey) and who it
+reports to when set. Projects that need you come first, then working, then
+idle, then done; **Not in a project: needs you N** ends the list when cards
+wait outside every project, so the numbers add up to the nav's **Needs
+you**. A project done over a day ago folds under **Done earlier · N**, and
+one idle for a week folds under **Quiet · N**.
 
-Open a project to read, top to bottom: its name and state word; a few
-sentences on how it is going (each opens the fact behind it); **In the way**
-(whose move it is, with **Answer** when the answer is yours), **Happening
-now** and **Next**; the **finish line**, each point with its proof (merged,
-deployed, checked live, you said it works, its test passes); who waits for
-it; and the sessions in it. Nothing MindFlock doesn't know is left blank: it
-says so.
+Open a project and two lines say where it stands: how many things need you
+(or, with none, what is moving: **Moving**, **Stuck**, **Now**, **Idle**
+or **Done**, then what), ending in the page's one filled button, **Open
+<session>** (the session that needs you, or the one working); what moves
+meanwhile; and what finished since you last looked. Then the steps; under
+the name, one line says when it last changed, who it reports to and the
+pull requests and tickets it is tied to. **Needs you** answers a question
+or a permission right there, with the same answers Needs you shows;
+finished work and a failure say what they are, with **Look it over** or
+**See what failed**, which opens that card; its
+**Sessions** (a press opens one, with the sessions list's marks and the
+computer only when it is another, "on mac-mini"), **Left before it is
+done**, and **History**, folded. On a wide window the projects run down
+the left, names only, each with its needs-you number.
 
-- **Sounds good** agrees to a proposed finish line; **Change…** edits it in
-  place. A point is true only with proof.
-- **Move…** on a session puts it in another project, or out of this one.
-- **⋯** renames or deletes the project (with Undo for a few seconds).
-- **Tell Sam…** (or **Tell someone…**) shows what changed since you last
-  told them, already ticked, and a draft to edit. **Copy** puts it on the
-  clipboard and marks them told, with Undo. MindFlock never sends it.
+- **New project from a ticket or an epic**, at the top of the list, lists
+  the tickets and epics of your ticket sources (Shortcut, Jira, Linear,
+  GitHub Issues, Asana). An epic becomes one project whose tickets are its
+  stories. A session started from one of its tickets joins it by itself,
+  and its row counts them: "3 of 7 tickets done".
+- **⋯** renames the project, sets who it reports to, merges it into
+  another, adds a ticket, adds a finish line, sets how far its routes go
+  by themselves, copies the resume command of the session **Open
+  <session>** opens, or says it is **Not a project** (it is never shown again).
+- **⋯** on a session makes it a project of its own, moves it to another
+  project, or takes it out of this one.
+- A name, a finish line or a "reports to" you set stays as you set it.
 
-On a first visit, Projects shows the groups your sessions look like:
-**Keep**, **Not one** or **Merge into…** each. Keeping the last group
-opens that project, where the finish line it proposed asks *Is this the
-finish line?* With no project and nothing to group, it says so and offers
-**Start work**.
-
-**Numbers**, beside **All** in the bar, is what was Reports: how the work is
+**Numbers**, at the top of the list, is what was Reports: how the work is
 going in numbers, counted across your computers and kept for 180 days. Its
 tabs: **Repositories**, **Work**, **Sent back**, **Usage** and **Couldn't
 do**. **Export** saves them. Every old Reports link opens it.
 
 On the phone, the third pill reads "7 projects · 3 wait on you": one tap
-opens the list, another the project, and Tell opens as a sheet. Incoming
+opens the list, another the project, in the same words as on the computer. Incoming
 moved to ⋯, with a dot while something there waits for a start.
 
 ## Settings

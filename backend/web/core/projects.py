@@ -55,6 +55,8 @@ from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, stat_sig
 from backend.web.core import project_limits as L
+from backend.web.core import project_rows as R
+from backend.web.core import project_tickets as T
 from backend.web.core import projects_facts as F
 from backend.web.core import projects_words as W
 
@@ -72,16 +74,10 @@ MAX_NOT_ONE = 1000
 MAX_GONE = 2000
 MAX_EDITS = 50
 MAX_LINKS = 50
-#: Offers the list shows at most (§1: "5–8 best groups"), and of them
-#: single sessions started from a prompt (their own card asks too).
-MAX_OFFERS = 8
-MAX_SINGLE_OFFERS = 3
-#: A root session started this recently with no project is offered alone.
-PROMPT_OFFER_S = 7 * 86400
 #: Seconds after an event before the board is recomputed (one per burst).
 SETTLE_S = 0.5
 #: The project fields that sync, each as its own entry.
-FIELDS = ("name", "made", "finish", "people", "links", "limit")
+FIELDS = ("name", "made", "finish", "people", "links", "limit", "tickets")
 HOWS = ("certain", "prompt", "topic", "person")
 
 _PID_RX = re.compile(r"^p-[0-9a-f]{10}$")
@@ -152,6 +148,7 @@ def _blank() -> dict:
         "seen": {},
         "reports": {},
         "routes": {},
+        "looked": {},
     }
 
 
@@ -240,6 +237,12 @@ def _norm(raw: object) -> dict:
         key=lambda kv: float(kv[1].get("at") or 0) if _isnum(kv[1].get("at")) else 0.0
     )
     data["routes"] = dict(kept_routes[-L.MAX_ROUTES :])
+    looked = raw.get("looked") if isinstance(raw.get("looked"), dict) else {}
+    data["looked"] = {
+        k: float(v)
+        for k, v in looked.items()
+        if (_PID_RX.match(str(k)) or _OID_RX.match(str(k))) and _isnum(v)
+    }
     for pid in data["gone"]:
         data["projects"].pop(pid, None)
         data["members"].pop(pid, None)
@@ -377,6 +380,8 @@ def _norm_project(pid: str, p: dict) -> dict:
         for k in ("tickets", "prs", "plan_ids", "repos")
     }
     out["limit"] = L.norm_limit(p.get("limit"))
+    # Its tickets (made from a ticket or an epic): core.project_tickets.
+    out["tickets"] = T.norm(p.get("tickets"))
     return out
 
 
@@ -562,7 +567,8 @@ def sync_list() -> Dict[str, object]:
         out["gone~%s" % pid] = {"at": data["gone"][pid]}
     for pid, p in data["projects"].items():
         for field in FIELDS:
-            if field in p:
+            # No tickets: no entry (a computer before tickets reads none).
+            if field in p and (field != "tickets" or p[field]):
                 out["%s~%s" % (pid, field)] = p[field]
     for pid, ms in data["members"].items():
         if pid in data["gone"]:
@@ -871,7 +877,7 @@ def memberships(
                 elif row.get("branch") and str(row["branch"]) in branches:
                     why = "the same branch"
                 elif tickets and any(
-                    t in str(row.get("branch") or "").lower() for t in tickets
+                    T.in_branch(t, str(row.get("branch") or "")) for t in tickets
                 ):
                     why = "a ticket the project links"
                 if why:
@@ -1088,29 +1094,43 @@ def _default_kinds(rows: List[dict]) -> List[str]:
 
 
 # --------------------------------------------------------------------------- #
-# Offers
+# The projects MindFlock sorts by itself
 # --------------------------------------------------------------------------- #
 def _offer_id(anchor: str) -> str:
     return "o-" + hashlib.sha1(("offer:" + anchor).encode("utf-8")).hexdigest()[:10]
 
 
-def offers(
+def _repo_key(row: dict) -> str:
+    return _repo_name(row).lower()
+
+
+def derive(
     rows: List[dict],
     data: Optional[dict] = None,
     now: Optional[float] = None,
     *,
-    singles: Optional[int] = None,
-    limit: Optional[int] = None,
+    members: Optional[Dict[str, Dict[str, dict]]] = None,
+    joins: Optional[Dict[str, List[str]]] = None,
 ) -> List[dict]:
-    """Groups of sessions outside any project that look like one piece of
-    work, found by certain links (worker tree, team run, pull request,
-    branch name), then single sessions started from a prompt; at most
-    :data:`MAX_OFFERS`, never one a person said "Not one" to."""
+    """The projects MindFlock sorts by itself (w200): nothing is offered and
+    nothing is written. Sessions in no kept project are grouped by their
+    repository; inside one, sessions one effort links (one worker tree, the
+    same team run, pull request or branch name) are one project, named
+    "<repository>: <what it is for>", and the repository's lone sessions
+    are one more, named after the repository. A repository with one effort
+    and no lone session is named after the repository alone. No name is
+    shown twice. Received files and General sessions have no repository
+    and are in none. A group a person called "not a project" (or "Not one"
+    on an older version) stays out.
+
+    → ``[{offer_id, name, repo, sessions: [{lineage_id, title, device}],
+    why, anchor_at, base}]``; the ids are stable while the group's first
+    session is open (an effort) or forever (a repository's lone sessions,
+    ``base``). Once a person kept a repository's own project (its
+    ``links.repos`` names the repository), that repository's lone sessions
+    join it instead: ``joins`` (when given) gets ``{pid: [lineage_id]}``."""
     data = data if data is not None else _load()
-    now = time.time() if now is None else now
-    max_singles = MAX_SINGLE_OFFERS if singles is None else (singles or None)
-    cap = MAX_OFFERS if limit is None else (limit or None)
-    members = memberships(rows, data)
+    members = members if members is not None else memberships(rows, data)
     placed = {lid for ms in members.values() for lid in ms}
     placed |= {
         lid
@@ -1118,15 +1138,15 @@ def offers(
         for lid, m in ms.items()
         if m.get("how") == "person"
     }
-    # Received files and General sessions are left to sort by hand: no
-    # offer is named after a transfer id or a line MindFlock wrote.
-    free = [r for r in rows if _lid(r) and _lid(r) not in placed and not _place(r)]
+    free = [
+        r
+        for r in rows
+        if _lid(r) and _lid(r) not in placed and not _place(r) and _repo_key(r)
+    ]
     if not free:
         return []
-    parent_of: Dict[str, str] = {}
+    parent_of: Dict[str, str] = {_lid(r): _lid(r) for r in free}
     by_title = {str(r.get("title") or ""): r for r in rows}
-    for r in free:
-        parent_of[_lid(r)] = _lid(r)
 
     def find(x: str) -> str:
         while parent_of[x] != x:
@@ -1143,11 +1163,11 @@ def offers(
             reasons.setdefault(ra, []).extend(reasons.pop(rb, []))
         reasons.setdefault(find(a), []).append(why)
 
-    keys: Dict[Tuple[str, str], str] = {}
+    keys: Dict[Tuple[str, str, str], str] = {}
     for r in free:
-        lid = _lid(r)
+        lid, repo = _lid(r), _repo_key(r)
         par = by_title.get(str(r.get("parent") or ""))
-        if par is not None and _lid(par) in parent_of:
+        if par is not None and _lid(par) in parent_of and _repo_key(par) == repo:
             union(_lid(par), lid, "one worker tree")
         for kind, val, why in (
             ("run", _run_id(r), "same team run"),
@@ -1156,65 +1176,117 @@ def offers(
         ):
             if not val:
                 continue
-            other = keys.get((kind, val))
+            other = keys.get((repo, kind, val))
             if other is None:
-                keys[(kind, val)] = lid
+                keys[(repo, kind, val)] = lid
             else:
                 union(other, lid, why)
     groups: Dict[str, List[dict]] = {}
     for r in free:
         groups.setdefault(find(_lid(r)), []).append(r)
-    out: List[dict] = []
-    alone: List[dict] = []
+    by_repo: Dict[str, dict] = {}
     for root, grp in groups.items():
-        grp.sort(key=lambda r: float(r.get("created_at") or 0))
-        anchor = _lid(grp[0])
-        oid = _offer_id(anchor)
-        if oid in data["not_one"]:
-            continue
-        task = next((str(r.get("task") or "") for r in grp if r.get("task")), "")
-        repo = next((_repo_name(r) for r in grp if _repo_name(r)), "")
-        name = W.name_from(task, repo) or W.clean(
-            grp[0].get("display_title") or grp[0].get("title"), W.NAME_CHARS
+        grp.sort(key=lambda r: (float(r.get("created_at") or 0), _lid(r)))
+        repo = _repo_key(grp[0])
+        slot = by_repo.setdefault(
+            repo, {"name": _repo_name(grp[0]), "efforts": [], "alone": []}
         )
-        offer = {
+        if len(grp) > 1:
+            slot["efforts"].append((root, grp))
+        elif _offer_id(_lid(grp[0])) not in data["not_one"]:
+            slot["alone"].extend(grp)
+
+    def entry(oid: str, name: str, repo: str, grp: List[dict], why: str) -> dict:
+        return {
+            "base": False,
             "offer_id": oid,
             "name": name,
+            "repo": repo,
             "sessions": [
                 {
                     "lineage_id": _lid(r),
                     "title": W.clean(r.get("display_title") or r.get("title"), 120),
                     "device": W.clean(r.get("device_label"), 60) or None,
                 }
-                for r in grp[:40]
+                for r in grp[:MAX_MEMBERS]
             ],
-            "proposed_statement": next(
-                (x["text"] for x in W.statements_from_prompt(task, ["merged"])),
-                None,
-            ),
-            "_newest": max(float(r.get("created_at") or 0) for r in grp),
+            "why": why,
+            "anchor_at": float(grp[0].get("created_at") or 0),
         }
-        if len(grp) > 1:
+
+    kept = projects()
+    taken = {str(p.get("name") or "").lower() for p in kept.values()}
+    home_of = {
+        str(r).lower(): pid
+        for pid, p in sorted(kept.items())
+        for r in (p.get("links") or {}).get("repos") or []
+    }
+
+    def unique(name: str, fallback: str) -> str:
+        for cand in (name, fallback):
+            if cand and cand.lower() not in taken:
+                taken.add(cand.lower())
+                return cand
+        n = 2
+        while ("%s (%d)" % (name, n)).lower() in taken:
+            n += 1
+        taken.add(("%s (%d)" % (name, n)).lower())
+        return "%s (%d)" % (name, n)
+
+    out: List[dict] = []
+    for repo in sorted(by_repo):
+        slot = by_repo[repo]
+        base = slot["name"]
+        efforts = sorted(
+            slot["efforts"], key=lambda e: float(e[1][0].get("created_at") or 0)
+        )
+        alone = sorted(slot["alone"], key=lambda r: float(r.get("created_at") or 0))
+        only = len(efforts) == 1 and not alone
+        for root, grp in efforts:
+            oid = _offer_id(_lid(grp[0]))
+            if oid in data["not_one"]:
+                continue
+            task = next((str(r.get("task") or "") for r in grp if r.get("task")), "")
+            what = W.name_from(task, "") if task else ""
+            if not what:
+                what = W.clean(grp[0].get("display_title") or grp[0].get("title"), 40)
+            name = base if only else "%s: %s" % (base, what)
             devices = len({r.get("device") or "" for r in grp})
-            offer["why"] = W.offer_why(reasons.get(root, []), devices)
-            out.append(offer)
-        elif (
-            task
-            and not grp[0].get("parent")
-            and now - float(grp[0].get("created_at") or 0) < PROMPT_OFFER_S
-        ):
-            offer["why"] = "Started from your prompt; no project fits it"
-            alone.append(offer)
-    out.sort(key=lambda o: (-len(o["sessions"]), -o["_newest"]))
-    alone.sort(key=lambda o: -o["_newest"])
-    if max_singles is not None:
-        alone = alone[:max_singles]
-    picked = out + alone
-    if cap is not None:
-        picked = picked[:cap]
-    for o in picked:
-        o.pop("_newest", None)
-    return picked
+            out.append(
+                entry(
+                    oid,
+                    unique(name, "%s: %s" % (base, what)),
+                    base,
+                    grp,
+                    W.offer_why(reasons.get(root, []), devices),
+                )
+            )
+        if alone and repo in home_of:
+            if joins is not None:
+                joins.setdefault(home_of[repo], []).extend(_lid(r) for r in alone)
+            continue
+        if alone:
+            oid = _offer_id("repo:" + repo)
+            if oid in data["not_one"]:
+                continue
+            e = entry(
+                oid,
+                unique(base, base + ": other sessions"),
+                base,
+                alone,
+                "Sessions in %s with no effort of their own" % base,
+            )
+            e["base"] = True
+            out.append(e)
+    return out
+
+
+def derived_one(pid: str, rows: Optional[List[dict]] = None) -> Optional[dict]:
+    """The derived project ``pid`` names now (:func:`derive`), or None."""
+    if not _OID_RX.match(str(pid or "")):
+        return None
+    rows = rows if rows is not None else _rows()
+    return next((d for d in derive(rows) if d["offer_id"] == pid), None)
 
 
 # --------------------------------------------------------------------------- #
@@ -1369,6 +1441,7 @@ def _session_fact(
         "working": working,
         "unshipped": unshipped,
         "repo": W.clean(row.get("repo"), 120),
+        "branch": W.clean(row.get("branch"), 200),
         "task": W.clean(row.get("task"), 600),
         "pr": pr,
         "merged_at": merged_at,
@@ -1379,6 +1452,20 @@ def _session_fact(
         "live": live,
         "you_said_at": you_said_at,
         "sent_back": str(answer.get("op") or "") in ("wrong", "send_back"),
+        # A Verify that passed on its work, before the merge or after: the
+        # "checked" step (the live check above is what "checked live" needs).
+        "verified": (check or {}).get("state") == "passed"
+        or (
+            isinstance(row.get("verify"), dict)
+            and row["verify"].get("state") == "passed"
+        ),
+        "verified_at": (
+            float(row["verify"].get("at") or 0.0)
+            if isinstance(row.get("verify"), dict)
+            and row["verify"].get("state") == "passed"
+            and _isnum(row["verify"].get("at"))
+            else 0.0
+        ),
         "card": card,
         "waiting_on": [],
         "report": report,
@@ -1409,12 +1496,13 @@ def _session_fact(
 def _gather(with_cards: bool = True) -> dict:
     """Everything the board is computed from, read once."""
     data = _load()
-    rows = _rows() if data["projects"] else []
+    rows = _rows()
+    some = bool(data["projects"] or rows)
     return {
         "data": data,
         "rows": rows,
-        "cards": _cards() if (with_cards and data["projects"]) else [],
-        "items": _work_items() if data["projects"] else {},
+        "cards": _cards() if (with_cards and some) else [],
+        "items": _work_items() if some else {},
     }
 
 
@@ -1423,6 +1511,24 @@ def _compute(src: dict, now: float) -> dict:
     data, rows = src["data"], src["rows"]
     members = memberships(rows, data)
     by_lid = {_lid(r): r for r in rows if _lid(r)}
+    joins: Dict[str, List[str]] = {}
+    derived = derive(rows, data, now, members=members, joins=joins)
+    kept_ids = set(members)
+    for pid, lids in joins.items():
+        for lid in lids:
+            members.setdefault(pid, {}).setdefault(
+                lid,
+                {
+                    "how": "certain",
+                    "why": "a session in its repository",
+                    "derived": True,
+                },
+            )
+    for d in derived:
+        members[d["offer_id"]] = {
+            s["lineage_id"]: {"how": "certain", "why": d["why"], "derived": True}
+            for s in d["sessions"]
+        }
     pending: Dict[str, float] = {}
     facts: Dict[str, dict] = {}
     needed = {lid for ms in members.values() for lid in ms}
@@ -1447,7 +1553,139 @@ def _compute(src: dict, now: float) -> dict:
         out[pid] = _compute_one(
             p, members.get(pid, {}), facts, members, now, ghosts=ghosts
         )
-    return {"projects": out, "members": members, "facts": facts, "rows": rows}
+    for d in derived:
+        oid = d["offer_id"]
+        p = _norm_project(
+            oid, {"name": d["name"], "made": {"at": d["anchor_at"], "from": "auto"}}
+        )
+        out[oid] = _compute_one(p, members[oid], facts, members, now, ghosts={})
+        out[oid]["auto"] = True
+    by_title = {str(r.get("title") or ""): _lid(r) for r in rows if _lid(r)}
+    cards_by = R.cards_by_session(src["cards"], by_title)
+    for pid, c in out.items():
+        c["row"] = _row_of(pid, c, cards_by, now)
+    return {
+        "projects": out,
+        "members": members,
+        "facts": facts,
+        "rows": rows,
+        "kept": kept_ids,
+        "cards_by": cards_by,
+        "cards": src["cards"],
+    }
+
+
+def _row_of(pid: str, c: dict, cards_by: Dict[str, List[dict]], now: float) -> dict:
+    """The row every page shows for one project (``core.project_rows``)."""
+    p = c["p"]
+    cards: List[dict] = []
+    for lid in c["members"]:
+        cards.extend(cards_by.get(lid) or [])
+    cards.sort(key=lambda x: x["since"] or 0.0)
+    finish = None
+    if p["finish"]["statements"]:
+        finish = {
+            "done": c["state"]["word"] == "done",
+            "since": float(c["state"].get("since") or 0.0),
+        }
+    lids = set(c["members"])
+    return R.row(
+        pid,
+        p.get("name") or "",
+        c["facts"],
+        cards,
+        p.get("people") or [],
+        c["touched_at"],
+        now,
+        kept=not c.get("auto"),
+        finish=finish,
+        delivered=[
+            d
+            for d in _delivered()
+            if d.get("lineage_id") in lids or d.get("project") == pid
+        ],
+        looked_at=float((_load().get("looked") or {}).get(pid) or 0.0),
+        tickets=T.counts(p, c["facts"]),
+    )
+
+
+def _tied_to(p: dict, facts: List[dict]) -> dict:
+    """What a project is tied to, each a link where there is one: its pull
+    requests (its sessions' and the ones it links) and its tickets."""
+    prs: Dict[str, dict] = {}
+    for s in facts:
+        pr = s.get("pr") or {}
+        if pr.get("url"):
+            prs[pr["url"]] = {
+                "url": pr["url"],
+                "number": pr.get("number"),
+                "merged": bool(s.get("merged_at")),
+            }
+    for url in (p.get("links") or {}).get("prs") or []:
+        m = _PR_NUM_RX.search(url)
+        prs.setdefault(
+            url,
+            {"url": url, "number": int(m.group(1)) if m else None, "merged": False},
+        )
+    tickets = T.tied(p, facts)
+    if not tickets:
+        # A project from before tickets were kept whole: the ids it links.
+        tickets = [
+            {"id": t, "name": t, "url": "", "done": False}
+            for t in (p.get("links") or {}).get("tickets") or []
+            if t
+        ]
+    return {"prs": list(prs.values()), "tickets": tickets}
+
+
+def _delivered() -> List[dict]:
+    """Finished work the deliverables store holds (``core.deliverables``,
+    when this version has it): ``[{lineage_id, session, project, words,
+    at, link}]`` as the project's "since" items; ``[]`` without it."""
+    try:
+        from backend.web.core import deliverables as _dl  # type: ignore
+    except ImportError:
+        return []
+    try:
+        got = _dl.since(0.0)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for d in got or []:
+        if not isinstance(d, dict) or not _isnum(d.get("at")):
+            continue
+        who = W.clean(d.get("session"), 120) or "a session"
+        out.append(
+            {
+                "text": "%s: %s" % (who, W.clean(d.get("words"), 400) or "finished"),
+                "session": who,
+                "lineage_id": str(d.get("lineage_id") or ""),
+                "project": str(d.get("project") or ""),
+                "at": float(d["at"]),
+                "link": W.clean(d.get("link"), 600),
+            }
+        )
+    return out
+
+
+def looked(pid: str) -> None:
+    """The person opened project ``pid`` now: "Since you last looked"
+    counts from here. Kept on this computer only (``looked``, never
+    synced); a derived project's mark is kept under its ``o-`` id."""
+    pid = str(pid or "")
+    if not (_PID_RX.match(pid) or _OID_RX.match(pid)):
+        raise ProjectError("No such project.", 404, "no_project")
+    now = time.time()
+
+    def apply(d: dict) -> None:
+        marks = d.setdefault("looked", {})
+        marks[pid] = now
+        if len(marks) > MAX_PROJECTS * 4:
+            for old in sorted(marks, key=lambda k: marks[k])[: len(marks) // 4]:
+                marks.pop(old, None)
+
+    _mutate(apply, person=False)
+    _bump()
 
 
 def _remember_seen(pending: Dict[str, float]) -> None:
@@ -1707,37 +1945,44 @@ def board_list() -> dict:
     return _aged(_board_list(), time.time())
 
 
+def _fresh_rows(b: dict, now: float) -> List[dict]:
+    """Every project's row worded as of ``now`` (the board is built on
+    events; an age in it would go stale), in the list's order."""
+    cards_by = b.get("cards_by") or {}
+    rows = [
+        dict(_summary_row(pid, c, now), **_row_of(pid, c, cards_by, now))
+        for pid, c in b["projects"].items()
+    ]
+    rows.sort(key=R.sort_key)
+    return rows
+
+
+def _not_in_project(cards: List[dict], rows: List[dict]) -> int:
+    """How many of the Needs you count's cards (core.needs_you: every card
+    in a band) belong to no project."""
+    from backend.web.core import needs_you as _needs_you
+
+    held = {c.get("id") for r in rows for c in r.get("cards") or []}
+    bands = set(_needs_you.BAND_ORDER)
+    return sum(
+        1
+        for c in cards
+        if isinstance(c, dict)
+        and str(c.get("band") or "") in bands
+        and c.get("id") not in held
+    )
+
+
 def _board_list() -> dict:
+    """``GET /api/projects`` (w200): one row a project, the ones waiting on
+    the person first, then working, idle and done; a project done more than
+    a day ago comes ``folded`` (the page shows them under "Done earlier")."""
     now = time.time()
-    data = _load()
-    if not data["projects"]:
-        rows = _rows()
-        offs = offers(rows, data, now) if rows else []
-        return {
-            "projects": [],
-            "summary": _empty_summary(),
-            "knows": dict(KNOWS),
-            "offers": offs,
-            "done_earlier": 0,
-            "as_of": now,
-            "oldest_fact_age_s": 0,
-            "devices_quiet": [],
-        }
     b = _board()
-    rows_out = []
-    summary = _empty_summary()
-    done_earlier = 0
-    for pid, c in b["projects"].items():
-        word = c["state"]["word"]
-        if word == "done":
-            if now - float(c["state"].get("since") or 0) > 7 * 86400:
-                done_earlier += 1
-                continue
-            summary["done_week"] += 1
-        else:
-            summary[word] = summary.get(word, 0) + 1
-        rows_out.append((F.sort_key(c["state"], c["touched_at"]), pid, c))
-    rows_out.sort(key=lambda t: (t[0], t[1]))
+    rows = _fresh_rows(b, now)
+    summary = {g: 0 for g in R.GROUP_ORDER}
+    for r in rows:
+        summary[r["group"]] += 1
     heard = [
         float(s["heard_at"])
         for c in b["projects"].values()
@@ -1753,15 +1998,32 @@ def _board_list() -> dict:
         }
     )
     return {
-        "projects": [_summary_row(pid, c, now) for _, pid, c in rows_out],
+        "projects": rows,
         "summary": summary,
         "knows": dict(KNOWS),
-        "offers": offers(b["rows"], data, now),
-        "done_earlier": done_earlier,
+        # Always empty: nothing is offered any more; a page from an older
+        # version (a cached app) still reads the list.
+        "offers": [],
+        "needs_you": sum(r["needs_you"] for r in rows),
+        # Cards in the Needs you count that no project holds, so the rows
+        # plus this add up to the nav's number ("Not in a project: 2").
+        "not_in_project": _not_in_project(b.get("cards") or [], rows),
+        "done_earlier": sum(1 for r in rows if r["folded"] and r["group"] == "done"),
+        "quiet": sum(1 for r in rows if r["folded"] and r["group"] == "idle"),
         "as_of": now,
         "oldest_fact_age_s": int(max((now - h for h in heard), default=0.0)),
         "devices_quiet": quiet,
     }
+
+
+def now_lines() -> dict:
+    """``GET /api/projects/now``: Home's project lines, the projects with
+    anything live, in the Projects page's order and words:
+    ``{"projects": [{id, name, status, needs_you, needs_you_hash, hash,
+    group}]}``."""
+    now = time.time()
+    rows = _fresh_rows(_board(), now)
+    return {"projects": [R.now_line(r) for r in rows if r["live"]]}
 
 
 def _ship_act(c: dict, rows: List[dict]) -> dict:
@@ -1814,13 +2076,14 @@ def project_view(pid: str) -> dict:
 
 
 def _project_view(pid: str) -> dict:
-    if pid not in projects():
+    if pid not in projects() and not _OID_RX.match(str(pid or "")):
         raise ProjectError("No such project.", 404, "no_project")
     now = time.time()
     b = _board()
     c = b["projects"].get(pid)
     if c is None:
         raise ProjectError("No such project.", 404, "no_project")
+    row = _row_of(pid, c, b.get("cards_by") or {}, now)
     p = c["p"]
     fin = p["finish"]
     st = _state_dto(c, now)
@@ -1860,8 +2123,22 @@ def _project_view(pid: str) -> dict:
         entry = {
             "lineage_id": lid,
             "title": (s or {}).get("title") or m.get("title") or None,
-            "device": (s or {}).get("device_label") or None,
-            "state_icon": (s or {}).get("state_icon") or "gone",
+            # The computer only when it is another one ("on mac-mini").
+            "device": (
+                ((s or {}).get("device_label") or (s or {}).get("device") or None)
+                if (s or {}).get("device")
+                else None
+            ),
+            # The sessions list's marks: a card is "asks", merged "landed".
+            "state_icon": (
+                "asks"
+                if (s or {}).get("card")
+                else (
+                    "landed"
+                    if (s or {}).get("merged_at")
+                    else (s or {}).get("state_icon") or "gone"
+                )
+            ),
             "line": _work_line(s, m),
             "joined": "certain" if how == "person" else how,
         }
@@ -1883,6 +2160,14 @@ def _project_view(pid: str) -> dict:
     return {
         "id": pid,
         "name": p.get("name") or "",
+        "kept": not c.get("auto"),
+        "row": row,
+        "left": R.left(
+            R.progress(c["facts"], now, T.counts(p, c["facts"])), c["statements"]
+        ),
+        "tied_to": _tied_to(p, c["facts"]),
+        "go": R.go_to(c["facts"], row["cards"]),
+        "history": R.history(c["facts"], now),
         "state": st,
         "count": c["count"],
         "touched_at": c["touched_at"],
@@ -2005,7 +2290,7 @@ def _work_line(s: Optional[dict], m: Optional[dict] = None) -> str:
             return ENDED_WORDS[ended]
         return "Not open on any computer that answers"
     if s.get("card"):
-        return "Waiting for your answer"
+        return "Needs you"
     if s.get("working"):
         return "Working"
     if s.get("check") and s["check"]["state"] == "failed":
@@ -2027,10 +2312,8 @@ def _ranks(board: dict) -> Dict[str, int]:
     first): a card's project line carries it, so Needs you can group by
     project in that order."""
     ranked = sorted(
-        board["projects"],
-        key=lambda q: F.sort_key(
-            board["projects"][q]["state"], board["projects"][q]["touched_at"]
-        ),
+        (q for q in board["projects"] if not board["projects"][q].get("auto")),
+        key=lambda q: R.sort_key(board["projects"][q]["row"]),
     )
     return {q: i for i, q in enumerate(ranked)}
 
@@ -2051,6 +2334,8 @@ def _line_index() -> dict:
     rank = _ranks(board)
     now = time.time()
     for pid, c in board["projects"].items():
+        if c.get("auto"):
+            continue  # a card's project line names kept projects only
         statements = c["statements"]
         waiting = c["who_waits"]
         # The state as the Projects page words it, without the age (a line is
@@ -2198,58 +2483,10 @@ def card_order(card: dict) -> tuple:
 
 
 def finish_line_asks() -> List[dict]:
-    """The projects whose proposed finish line is worth agreeing to (one
-    ``finish_line`` card each, person only): not agreed, with at least one
-    statement. ``[{project_id, name, hash, since, statements: [{id, n,
-    text, proof_kinds}], line}]``; nothing while nobody has a project."""
-    if not has_projects():
-        return []
-    board = _board(with_cards=False)
-    rank = _ranks(board)
-    out = []
-    for pid, p in sorted(projects().items()):
-        fin = p["finish"]
-        if fin["agreed"] or not fin["statements"]:
-            continue
-        c = board["projects"].get(pid)
-        label = (
-            W.state_words(c["state"], c["count"], time.time())["label"]
-            if c is not None
-            else "No finish line yet"
-        )
-        since = max(
-            float((p.get("made") or {}).get("at") or 0.0),
-            max((float(e.get("at") or 0.0) for e in fin.get("edits") or []), default=0),
-        )
-        out.append(
-            {
-                "project_id": pid,
-                "name": p.get("name") or "",
-                "hash": "#projects/%s/finish-line" % pid,
-                "since": since,
-                "statements": [
-                    {
-                        "id": st["id"],
-                        "n": i + 1,
-                        "text": st["text"],
-                        "proof_kinds": list(st.get("proof_kinds") or []),
-                    }
-                    for i, st in enumerate(fin["statements"])
-                ],
-                "line": {
-                    "id": pid,
-                    "name": p.get("name") or "",
-                    "proposed": True,
-                    "statement": None,
-                    "behind": "",
-                    "state": label.split(" · ")[0],
-                    "state_word": (c["state"].get("word") if c else None)
-                    or "no_finish",
-                    "rank": rank.get(pid, len(rank)),
-                },
-            }
-        )
-    return out
+    """Nothing (w200): a finish line is optional and never asked for; a
+    person adds one from the project's menu when they want one. Kept so an
+    older caller (``decisions.build(finish_lines=)``) still reads a list."""
+    return []
 
 
 # --------------------------------------------------------------------------- #
@@ -2277,19 +2514,25 @@ def make(
     name: str = "",
     sessions: object = None,
     from_prompt: str = "",
+    propose: bool = True,
 ) -> str:
-    """Make a project → its id. From an offer, or from a name and sessions
-    (and the prompt it came from, which proposes the finish line)."""
+    """Make a project → its id. From a derived project (``offer_id``, the
+    id :func:`derive` gives it), or from a name and sessions (and the
+    prompt it came from, which proposes the finish line). ``propose=False``
+    proposes nothing: no finish line, nobody waiting (a derived project a
+    person renamed, merged or gave a "reports to" is kept as it was)."""
     rows = _rows()
     prompt = W.clean(from_prompt, 2000)
     lids: List[str] = []
     via = "you"
+    base_repo = ""
     if offer_id:
-        offer = next((o for o in offers(rows) if o["offer_id"] == offer_id), None)
+        offer = derived_one(offer_id, rows)
         if offer is None:
-            raise ProjectError("That offer is gone.", 404, "no_offer")
+            raise ProjectError("That project is gone.", 404, "no_offer")
         lids = [s["lineage_id"] for s in offer["sessions"]]
         name = name or offer["name"]
+        base_repo = offer["repo"].lower() if offer.get("base") else ""
         by_lid = {_lid(r): r for r in rows}
         prompt = prompt or next(
             (
@@ -2329,12 +2572,16 @@ def make(
         raise ProjectError("Give the project a name.", 400, "no_name")
     kinds = _default_kinds([by_lid[l] for l in lids if l in by_lid])
     statements = []
-    for s in W.statements_from_prompt(prompt, kinds):
+    for s in W.statements_from_prompt(prompt, kinds) if propose else []:
         statements.append(dict(s, id=new_statement_id(), **{"from": "prompt"}))
     pid = new_project_id()
     now = time.time()
     first = next((by_lid[l] for l in lids if l in by_lid), None)
-    people = [dict(x, cares=[], **{"from": "prompt"}) for x in W.people_from(prompt)]
+    people = (
+        [dict(x, cares=[], **{"from": "prompt"}) for x in W.people_from(prompt)]
+        if propose
+        else []
+    )
 
     def apply(data: dict) -> None:
         if len(data["projects"]) >= MAX_PROJECTS:
@@ -2373,12 +2620,16 @@ def make(
                     "title": _title_of(by_lid.get(lid)),
                 }
             )
-        if offer_id:
-            data["not_one"][offer_id] = now  # made: never offered again
+        if offer_id and base_repo:
+            # A repository's own project: its lone sessions, now and later,
+            # sit in it (derive's ``joins``); nothing to hide.
+            data["projects"][pid]["links"]["repos"] = [base_repo]
+        elif offer_id:
+            data["not_one"][offer_id] = now  # kept: never derived again
 
     _mutate(apply)
-    _changed([pid])
-    if prompt and W.model_on():
+    _changed([pid] + ([offer_id] if offer_id else []))
+    if prompt and propose and W.model_on():
         threading.Thread(
             target=_sharpen, args=(pid, prompt), daemon=True, name="project-words"
         ).start()
@@ -2423,6 +2674,82 @@ def not_one(offer_id: str) -> None:
         data["not_one"][offer_id] = now
 
     _mutate(apply)
+
+
+def kept_id(pid: str) -> str:
+    """``pid`` as a kept project's id: a kept project's own, or a derived
+    project stored now as it is (its name and sessions, nothing proposed),
+    so a person's change to it lasts. 404 ``no_project`` for neither."""
+    pid = str(pid or "")
+    if pid in projects():
+        return pid
+    if _OID_RX.match(pid) and derived_one(pid) is not None:
+        return make(offer_id=pid, propose=False)
+    raise ProjectError("No such project.", 404, "no_project")
+
+
+def not_a_project(pid: str) -> None:
+    """ "Not a project", from a project's menu: a derived one is never shown
+    again; a kept one goes (its sessions stay) and the groups its sessions
+    would form are never shown either."""
+    pid = str(pid or "")
+    if _OID_RX.match(pid) and pid not in projects():
+        not_one(pid)
+        _changed([pid])
+        return
+    data = _load()
+    _live_or_404(data, pid)
+    rows = _rows()
+    lids = set(memberships(rows, data).get(pid) or {})
+    delete(pid)
+    ids = [
+        d["offer_id"]
+        for d in derive(rows)
+        if lids & {s["lineage_id"] for s in d["sessions"]}
+    ]
+    ids += [_offer_id(l) for l in lids]
+    now = time.time()
+
+    def apply(d: dict) -> None:
+        for i in ids:
+            d["not_one"][i] = now
+
+    if ids:
+        _mutate(apply)
+    _changed([pid] + ids)
+
+
+def merge(pid: str, into: str) -> str:
+    """Every session of ``pid`` moves into ``into`` and ``pid`` goes (a
+    derived one is stored first, so the move lasts) → the kept id of
+    ``into``."""
+    if str(pid) == str(into):
+        raise ProjectError("Pick another project to merge it into.", 400, "same")
+    target = kept_id(into)
+    src = kept_id(pid)
+    lids = list(_board(with_cards=False)["members"].get(src) or {})
+    for lid in lids:
+        move(src, lid, target)
+    delete(src)
+    _changed([pid, src, target])
+    return target
+
+
+def split(pid: str, lineage_id: str, name: str = "") -> str:
+    """One session of ``pid`` becomes a project of its own (named ``name``,
+    else after the session) → the new project's id."""
+    lid = str(lineage_id or "")
+    if not _LID_RX.match(lid):
+        raise ProjectError("lineage_id names the session.", 400, "bad_session")
+    src = kept_id(pid)
+    row = next((r for r in _rows() if _lid(r) == lid), None)
+    title = W.clean(
+        name or (row or {}).get("display_title") or (row or {}).get("title"),
+        W.NAME_CHARS,
+    )
+    new = make(name=title or "Split off", sessions=[lid], propose=False)
+    move(src, lid, new)
+    return new
 
 
 def move(pid: str, lineage_id: str, to: Optional[str]) -> List[str]:
@@ -3434,7 +3761,7 @@ def _on_event(env: dict) -> None:
             return
         if name == "settings.synced":
             _clear_damaged()
-        if not has_projects():
+        if not has_projects() and not _read_once():
             return
         title = str(env.get("session") or "")
         if (
@@ -3538,6 +3865,14 @@ def _clear_damaged() -> None:
         pass
 
 
+def _read_once() -> bool:
+    """Whether a page read the board since the server started: until one
+    does, an event with nothing kept costs nothing (every project is then
+    derived, and is worked out when a page first asks)."""
+    with _LOCK:
+        return _STATE.get("board") is not None or _STATE.get("board_lines") is not None
+
+
 def _schedule() -> None:
     with _LOCK:
         if _STATE["timer"] is not None:
@@ -3552,7 +3887,7 @@ def recompute() -> List[str]:
     """Rebuild the board and announce the projects whose page changed."""
     with _LOCK:
         _STATE["timer"] = None
-    if not has_projects():
+    if not has_projects() and not _read_once():
         return []
     try:
         board = _board()
@@ -3595,9 +3930,31 @@ def watch() -> None:
             return
     from backend.web.core import events as _events
 
-    unsub = _events.BUS.subscribe(_on_event)
+    off_bus = _events.BUS.subscribe(_on_event)
+    # The board reads the published session list, which can catch up after
+    # the event that made a session: a project made in between said "a
+    # session no computer lists now" until the next event. A change in the
+    # list itself recomputes it.
+    off_rows = _events.on_rows_changed(_on_rows)
+
+    def unsub() -> None:
+        off_bus()
+        off_rows()
+
     with _LOCK:
         _STATE["unsub"] = unsub
+
+
+def _on_rows() -> None:
+    """The published session list changed (from its publishing thread:
+    quick). Only when there are projects."""
+    try:
+        if not has_projects() and not _read_once():
+            return
+        _bump()
+        _schedule()
+    except Exception:  # noqa: BLE001 — a watcher never breaks a publish
+        pass
 
 
 def unwatch() -> None:
