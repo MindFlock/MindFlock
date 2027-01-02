@@ -351,6 +351,23 @@ def _first(*cands, limit: int = 240) -> str:
     return ""
 
 
+def _named(*cands, limit: int = 240) -> str:
+    """The first candidate that can be said whole, or by its first sentence
+    (or clause up to a ";") when it is too long: never a sentence chopped
+    with "…" (Needs you cuts nothing, laptop L7; the whole text is the
+    card's body)."""
+    for c in cands:
+        s = re.sub(r"\s+", " ", str(c or "")).strip()
+        if not s:
+            continue
+        if len(s) <= limit:
+            return s
+        first = re.split(r"(?<=[.!?;])\s+", s, maxsplit=1)[0].rstrip(";").strip()
+        if first and first != s and len(first) <= limit:
+            return first
+    return ""
+
+
 def _enc(part: str) -> str:
     return quote(str(part or ""), safe="")
 
@@ -2232,12 +2249,17 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
                     "imported_by": 0,
                 }
             )
-    headline = _first(
+    # A title stored cut (before the review store kept names whole) says
+    # the session's name instead: never "<start of the task>…".
+    named = str(c.get("title") or "").strip()
+    if named.endswith("…"):
+        named = str(c.get("session") or "").strip()
+    headline = _named(
         c.get("summary"),
         _report(row),
         # No summary or report: the web's question, the better of the two
         # texts it had (judge finding 3; the web now prints this headline).
-        c.get("title") and "Finished: %s — does it look right?" % c.get("title"),
+        named and "Finished: %s — does it look right?" % named,
         "Finished work on %s — does it look right?" % (c.get("branch") or "its branch"),
     )
     # The session's line while this is its card (see ``session_line``).

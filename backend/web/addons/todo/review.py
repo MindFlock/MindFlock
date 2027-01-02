@@ -437,11 +437,29 @@ def _parent(title: str, inst, row: dict) -> str:
         return ""
 
 
+#: The longest task line a review card's title takes whole.
+TITLE_MAX = 200
+
+
+def short_name(line: str, limit: int = TITLE_MAX) -> str:
+    """``line`` whole when it fits, else its first sentence (or clause up to
+    a ";") when that fits, else "": a name, never a sentence chopped with
+    "…" (the laptop's "Finished: <start of the task>… — does it look
+    right?"; the whole task is the card's body)."""
+    line = " ".join(str(line or "").split())
+    if len(line) <= limit:
+        return line
+    first = re.split(r"(?<=[.!?;])\s+", line, maxsplit=1)[0].rstrip(";").strip()
+    return first if 0 < len(first) <= limit and first != line else ""
+
+
 def _headline(title: str, inst, row: dict) -> str:
     for cand in (row.get("task_headline"), getattr(inst, "Task", "") or ""):
-        line = _one_line(str(cand or "").strip().split("\n")[0], 200)
+        line = " ".join(str(cand or "").strip().split("\n")[0].split())
         if line:
-            return line
+            # Too long to say whole and no short first sentence: the
+            # session's own title names it.
+            return short_name(line) or title
     return title
 
 

@@ -1304,3 +1304,37 @@ def test_a_question_in_steps_keeps_its_place_ahead_of_two_cards_behind_it():
         ], step
         firsts.append(cards[0]["id"])
     assert len(set(firsts)) == 1
+
+
+def test_a_review_headline_is_never_a_sentence_cut_short():
+    """Laptop L7: "Finished: <start of the task>… — does it look right?" came
+    from the server already cut. A headline is whole, or the first sentence
+    of a long text, or the session's name: never chopped with "…"."""
+    from backend.web.addons.todo import review as R
+
+    task = (
+        "Move the invoice export to a background job. "
+        + "Keep every column the page has today and the totals row, " * 6
+    )
+    assert R.short_name(task) == "Move the invoice export to a background job."
+    one_long = "Move the invoice export to a background job " + "and more " * 30
+    assert R.short_name(one_long) == ""
+    assert R._headline("csv-export", None, {"task_headline": one_long}) == "csv-export"
+    # A long summary: its first sentence, whole.
+    long_summary = "Invoices export as CSV. " + "It also keeps the totals row. " * 12
+    (card,) = D.build(
+        [_row("csv-export")],
+        [],
+        now=NOW,
+        reviews=[_review(summary=long_summary)],
+    )
+    assert card["headline"] == "Invoices export as CSV."
+    # A title stored cut (an older store): the session's name, not the cut.
+    (card,) = D.build(
+        [_row("csv-export")],
+        [],
+        now=NOW,
+        reviews=[_review(summary="", title="Move the invoice export to a backgr…")],
+    )
+    assert "…" not in card["headline"]
+    assert card["headline"] == "Finished: csv-export — does it look right?"
