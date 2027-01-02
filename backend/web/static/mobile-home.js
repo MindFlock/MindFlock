@@ -339,7 +339,11 @@ var MindFlockHome = (function () {
     var under = MindFlockMarks.mark("decisions");
     read("/api/decisions", function (body) {
       H.decisionsBusy = false;
-      var ok = !!(body && typeof body === "object" && Array.isArray(body.cards));
+      // An answer is any object, as take() has always read it: an older
+      // server sends only the count and its groups, no cards (the Home paints
+      // those; the stack and the card read cards themselves). Asking for
+      // cards here left such a Home on its grey rows for good.
+      var ok = !!(body && typeof body === "object");
       if (ok) {
         H.decisionsFails = 0;
         H.decisionsNext = 0;

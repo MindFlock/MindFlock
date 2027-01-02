@@ -126,3 +126,22 @@ def test_the_stack_and_the_card_ask_home_and_keep_their_own_read_only_without_it
     assert "h.share(force !== false);" in stack
     assert "read(false); }, READ_MS);" in stack  # the clock: not forced
     assert "h.share(!!force);" in work
+
+
+def test_an_answer_with_only_the_count_paints_home_and_is_not_a_failure():
+    """An older server answers the count and its groups, no cards: Home
+    paints them (take) and nothing backs off (CI, test_phone_away: Home
+    stayed on its grey rows)."""
+    out = _run("""
+global.fetch = (url) => { calls.push(url); return Promise.resolve({ok: true, json: () => Promise.resolve({count: 5, counts: {blocked: 2}})}); };
+(async () => {
+  const H = window.MindFlockHome;
+  let heard = 0;
+  H.listen(() => { heard += 1; });
+  H.share(true); await settle(); await settle();
+  const count = H.decisions() && H.decisions().count;
+  NOW += 2500; H.share(false); await settle(); await settle();
+  console.log(JSON.stringify({count, heard, reads: calls.length}));
+})();
+""")
+    assert out == {"count": 5, "heard": 2, "reads": 2}
