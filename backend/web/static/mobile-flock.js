@@ -786,10 +786,12 @@ var MindFlockFlock = (function () {
     var w = inst && inst.work;
     if (!w || !w.id || !w.stage) return null;
     var line = oneLine(w.line);
-    if (w.stage === "done") return { state: "landed", line: line, blocksLanded: false };
-    if (w.stage === "failed") return { state: "failed", line: line, blocksLanded: true };
     // Merged is the work's own fact when it says (judge 10, daily 7).
     var merged = typeof w.merged === "boolean" ? w.merged : !!inst.pr_merged;
+    // Done and not merged (set aside) never reads Landed: the session says
+    // itself, as the server's row_status does.
+    if (w.stage === "done") return merged ? { state: "landed", line: line, blocksLanded: false } : null;
+    if (w.stage === "failed") return { state: "failed", line: line, blocksLanded: true };
     if (w.stage === "building" && !merged) return null;
     if (w.stage === "you" && w.merged === false && inst.ready_to_check) return null;
     return { state: "waiting", line: line, blocksLanded: true };

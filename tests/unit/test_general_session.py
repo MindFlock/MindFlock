@@ -386,6 +386,26 @@ def client():
     return TestClient(server.app)
 
 
+def _why_no_start(title: str) -> str:
+    """What the server knew about a start that never reached Start."""
+    import threading
+
+    tasks = [
+        "%s%s" % (t.get_coro().__qualname__, " done" if t.done() else "")
+        for t in list(server._BG_TASKS)
+    ]
+    return (
+        "Start was not called in 10 s: create failure %r, still registered %s, "
+        "background tasks %s, threads %d"
+        % (
+            server._CREATE_FAILURES.get(title),
+            title in server.ENGINE.instances,
+            tasks,
+            threading.active_count(),
+        )
+    )
+
+
 def test_create_general_payload(monkeypatch, client):
     seen = {}
 
@@ -407,6 +427,10 @@ def test_create_general_payload(monkeypatch, client):
             if seen:
                 break
             time.sleep(0.05)
+        # Once, on a loaded CI runner, Start was not called within 10 s (and
+        # it does not come back under load here): if it happens again, say
+        # what the server knew, not only KeyError.
+        assert seen, _why_no_start(body["title"])
         assert seen["general"] is True and seen["in_place"] is True
     finally:
         server.ENGINE.instances.pop(r.json().get("title", ""), None)

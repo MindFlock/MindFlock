@@ -816,3 +816,107 @@ def test_a_member_going_away_changes_the_fingerprint_so_pages_hear_of_it(rows):
     after = P._board()["projects"][pid]
     assert after["state"]["word"] == P._board()["projects"][pid]["state"]["word"]
     assert P._fingerprint(after) != before
+
+
+def test_a_verify_on_the_branch_is_no_live_check(rows, monkeypatch):
+    """Day-two audit: a point asking "checked live" read true, and the
+    project Done, from a Verify run on the branch before anything merged.
+    Only the work's own live check (work_open.is_held_verify; a linked
+    computer's row comes marked ``live``) proves it."""
+    import time
+
+    now = time.time()
+    branch = {"state": "passed", "at": now - 60, "plan": "vp-branch"}
+    rows += [row("l1", "invoice-csv", verify=dict(branch), created_at=now - 600)]
+    pid = P.make(name="Invoice export", sessions=["l1"])
+    P.edit_statements(
+        pid,
+        {
+            "agree": True,
+            "edit": [
+                {"text": "The export works live", "proof_kinds": ["checked_live"]}
+            ],
+        },
+        person=True,
+    )
+    view = P.project_view(pid)
+    (st,) = view["statements"]
+    assert st["state"] == "open" and st["missing"] == ["checked_live"]
+    assert view["state"]["word"] != "done"
+    # The same result marked as the work's live check proves it.
+    rows[0]["verify"] = dict(branch, live=True)
+    P._bump()  # a row changed: what an event does
+    (st,) = P.project_view(pid)["statements"]
+    assert st["state"] == "true"
+    # ...and so does one the work holds as its check (the current round's).
+    rows[0]["verify"] = dict(branch)
+    monkeypatch.setattr(
+        P, "_work_items", lambda: {"l1": {"id": "l1", "check": {"plan": "vp-branch"}}}
+    )
+    P._bump()
+    (st,) = P.project_view(pid)["statements"]
+    assert st["state"] == "true"
+
+
+def test_a_closed_session_with_unmerged_work_still_holds_the_point(rows, monkeypatch):
+    """Day-two audit: a project of a merged session and one with the other
+    half unmerged read Done once that second session was closed (or its
+    computer went off): a member with no row dropped out of the facts. Its
+    work item still says unmerged, so it still holds merged back; a member
+    the person deleted does not (the work was thrown away)."""
+    import time
+
+    now = time.time()
+    rows += [
+        row("l1", "half-a", pr_merged=True, created_at=now - 900),
+        row("l2", "half-b", created_at=now - 800),
+    ]
+    items = {"l2": {"id": "l2", "title": "half-b", "stage": "building"}}
+    monkeypatch.setattr(P, "_work_items", lambda: dict(items))
+    pid = P.make(name="Invoice export", sessions=["l1", "l2"])
+    P.edit_statements(
+        pid,
+        {
+            "agree": True,
+            "edit": [{"text": "Both halves are in", "proof_kinds": ["merged"]}],
+        },
+        person=True,
+    )
+
+    def point():
+        P._bump()
+        view = P.project_view(pid)
+        return view["statements"][0], view["state"]["word"]
+
+    # Closed: its row is gone, its work is not merged.
+    del rows[1]
+
+    def ended(how):
+        def fn(d):
+            d["members"][pid]["l2"]["ended"] = how
+            d["members"][pid]["l2"]["title"] = "half-b"
+
+        return fn
+
+    P._mutate(ended("closed"))
+    st, word = point()
+    assert st["state"] == "open" and st["missing"] == ["merged"]
+    assert st["waits_on"] == ["half-b"] and word != "done"
+    # Deleted by the person: its work is thrown away, the point is true.
+    P._mutate(ended("deleted"))
+    st, word = point()
+    assert st["state"] == "true"
+    # Closed again, but its work merged meanwhile: true.
+    P._mutate(ended("closed"))
+    items["l2"]["merged_at"] = now - 60
+    st, word = point()
+    assert st["state"] == "true"
+    # Set aside: true.
+    items["l2"] = {
+        "id": "l2",
+        "title": "half-b",
+        "stage": "done",
+        "set_aside_at": now - 30,
+    }
+    st, word = point()
+    assert st["state"] == "true"

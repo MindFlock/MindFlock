@@ -242,12 +242,16 @@ export function workSays(inst: { work?: WorkRef | null; pr_merged?: boolean | nu
   const w = inst?.work;
   if (!w || !w.id || !w.stage) return null;
   const line = clean(w.line);
-  if (w.stage === "done") return { state: "landed", line, blocksLanded: false };
+  // Merged is the work's own fact when it says (judge 10, daily 7).
+  const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
+  // Done and merged has landed. Done and not merged (set aside, or said to
+  // work before any merge) never reads Landed: the session says itself, as
+  // the server's words.row_status does (day-two audit: green "Landed" on
+  // unmerged work the person set aside).
+  if (w.stage === "done") return merged ? { state: "landed", line, blocksLanded: false } : null;
   if (w.stage === "failed") return { state: "failed", line, blocksLanded: true };
   // Being built and not merged: the session's own state says it all; only
   // Landed is ruled out.
-  // Merged is the work's own fact when it says (judge 10, daily 7).
-  const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
   if (w.stage === "building" && !merged) return null;
   // Ready for your review, not merged: the row says that itself.
   if (w.stage === "you" && w.merged === false && inst?.ready_to_check) return null;

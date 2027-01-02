@@ -77704,17 +77704,17 @@ function workSays(inst) {
 	const w = inst?.work;
 	if (!w || !w.id || !w.stage) return null;
 	const line = clean$3(w.line);
-	if (w.stage === "done") return {
+	const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
+	if (w.stage === "done") return merged ? {
 		state: "landed",
 		line,
 		blocksLanded: false
-	};
+	} : null;
 	if (w.stage === "failed") return {
 		state: "failed",
 		line,
 		blocksLanded: true
 	};
-	const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
 	if (w.stage === "building" && !merged) return null;
 	if (w.stage === "you" && w.merged === false && inst?.ready_to_check) return null;
 	return {
