@@ -110,6 +110,20 @@ def test_the_phone_opens_a_sleeping_session_without_waking_it(fleet, surface):
     expect(said("Asleep. Wakes on your next message").first).to_be_visible(
         timeout=10_000
     )
+    # The line never covers the file bar (laptop L8): it starts under it, so
+    # the name of the file between the arrows stays readable however many
+    # rows the line takes (the restart wording wraps to two on a phone).
+    page.wait_for_timeout(300)
+    over = page.evaluate(
+        """() => { const h = document.getElementById('diff-head');
+          if (!h || !h.getBoundingClientRect().height) return 'no file bar';
+          const low = h.getBoundingClientRect().bottom;
+          return [...document.querySelectorAll('#status, #fl-session-toast')]
+            .filter(e => e.offsetParent !== null && e.getBoundingClientRect().height)
+            .filter(e => e.getBoundingClientRect().top < low - 0.5)
+            .map(e => [e.id, Math.round(e.getBoundingClientRect().top), Math.round(low)]); }"""
+    )
+    assert over == [], over
     page.locator('.tab[data-tab="shell"]').tap()
     shell_line = (
         r"^The agent is asleep\. It wakes on your next message in (Terminal|Agent)$"

@@ -39,6 +39,14 @@ describe("phone", () => {
   it("says the same line wherever it says the asleep line, and on the row and Shell", () => {
     expect(MOBILE).toContain('var RESTART_LINE = "' + RESTART_STOPPED_LINE + '";');
     expect(MOBILE).toContain("if (msg === ASLEEP_LINE && stoppedAtRestart(current)) msg = RESTART_LINE;");
+    // Swapped before anything shows it: the v1 page's toast (Terminal,
+    // Reader, Diff) said "Asleep" while Shell and the web were right.
+    const set = MOBILE.slice(MOBILE.indexOf("  function setStatus(msg) {"));
+    const body = set.slice(0, set.indexOf("\n  }\n"));
+    expect(body.indexOf("msg = RESTART_LINE;")).toBeGreaterThan(0);
+    expect(body.indexOf("msg = RESTART_LINE;")).toBeLessThan(body.indexOf("flockToast(msg)"));
+    // Woken on a tab with no terminal: the restart wording goes as "Asleep" does.
+    expect(MOBILE).toContain("(statusEl.textContent === ASLEEP_LINE || statusEl.textContent === RESTART_LINE)) setStatus(\"\");");
     expect(MOBILE).toContain('label: "Stopped at restart", tone: "muted", hint: RESTART_LINE');
     expect(MOBILE).toContain('"Stopped when MindFlock restarted" : ""');
     expect(MOBILE).toContain("stoppedAtRestart(title) ? RESTART_SHELL_LINE : ASLEEP_SHELL_LINE");

@@ -294,6 +294,7 @@ def test_a_sleeper_woken_on_the_reader_lets_its_asleep_line_go():
     script = (
         r"""
 var ASLEEP_LINE = "Asleep. Wakes on your next message";
+var RESTART_LINE = "Stopped when MindFlock restarted \u00b7 wakes on your next message";
 var statusEl = { textContent: "" };
 var awaitingReady, current, asleep, onScreen, connects;
 function isLoading() { return false; }
@@ -316,6 +317,7 @@ console.log(JSON.stringify({
   reader: run({ line: ASLEEP_LINE, asleep: false, onScreen: false }),
   term: run({ line: ASLEEP_LINE, asleep: false, onScreen: true }),
   other: run({ line: "pushed", asleep: false, onScreen: false }),
+  restart: run({ line: RESTART_LINE, asleep: false, onScreen: false }),
 }));
 """
     )
@@ -329,3 +331,6 @@ console.log(JSON.stringify({
     assert out["term"] == {"line": line, "waiting": "", "connects": 1}
     # Only its own line: another message is left alone.
     assert out["other"]["line"] == "pushed"
+    # A session the restart stopped says so in the asleep line's place: woken
+    # on the Reader, that wording goes too.
+    assert out["restart"]["line"] == "" and out["restart"]["waiting"] == ""

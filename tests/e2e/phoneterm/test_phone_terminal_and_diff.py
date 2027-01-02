@@ -763,3 +763,61 @@ def test_the_whole_file_opens_from_the_diff_finds_and_back_returns(kb, fleet, w)
     page.wait_for_function(
         "document.getElementById('app').dataset.screen === 'home'", timeout=5_000
     )
+
+
+def test_the_terminal_fits_its_box_when_the_sessions_card_comes_and_goes(kb, fleet):
+    """The session's card above the terminal changes the terminal's box
+    without a window resize: the rows follow the card, both ways (xterm
+    kept 30 rows in a 17-row box for seconds, the prompt below the fold)."""
+    import json as _json
+
+    page = _phone(kb, 390)
+    hide = {"on": True}
+
+    def decisions(route):
+        if not hide["on"]:
+            return route.continue_()
+        resp = route.fetch()
+        body = resp.json()
+        body["cards"] = [
+            c
+            for c in body.get("cards") or []
+            if ((c.get("session") or {}).get("title") or "") != "flaky-ci"
+        ]
+        route.fulfill(response=resp, body=_json.dumps(body))
+
+    page.route("**/api/decisions*", decisions)
+    page.goto(fleet.base_url + "/m?s=flaky-ci")
+    expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
+    _tab(page, "shell")
+    _wait_live(page, 1)
+    # (The box may still hold the session's route line: the card is the test.)
+    expect(page.locator("#wk-session .wk-card")).to_have_count(0)
+    tall = _settled_rows(page)
+    rows = "document.querySelectorAll('#term .xterm-rows > div').length"
+    # Its card comes (the next read of the list has it).
+    hide["on"] = False
+    page.evaluate("() => window.MindFlockWork.tick(true)")
+    expect(page.locator("#wk-session .wk-card")).to_be_visible(timeout=10_000)
+    page.wait_for_function("(n) => %s < n" % rows, arg=tall, timeout=1_500)
+    page.wait_for_function(FITS, timeout=1_500)
+    # And goes: the rows fill the box again (compared with the box, not with
+    # the count before: that one may be read before the first fit landed).
+    hide["on"] = True
+    page.evaluate("() => window.MindFlockWork.tick(true)")
+    expect(page.locator("#wk-session .wk-card")).to_have_count(0, timeout=10_000)
+    page.wait_for_function("(n) => %s > n" % rows, arg=0, timeout=1_500)
+    page.wait_for_function(FITS, timeout=1_500)
+
+
+#: The terminal's rows are the fit for its box as it is now: the rows xterm's
+#: fit addon works out (its parent's height, less the terminal's own
+#: padding, over a row's height), so none waits below the fold.
+FITS = """() => { const x = document.querySelector('#term .xterm');
+  const rs = document.querySelectorAll('#term .xterm-rows > div');
+  if (!x || !rs.length) return false;
+  const h = rs[0].getBoundingClientRect().height; if (!h) return false;
+  const xs = getComputedStyle(x);
+  const avail = parseInt(getComputedStyle(x.parentElement).height, 10)
+    - parseInt(xs.paddingTop, 10) - parseInt(xs.paddingBottom, 10);
+  return rs.length === Math.max(1, Math.floor(avail / h)); }"""
