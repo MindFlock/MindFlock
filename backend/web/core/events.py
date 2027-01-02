@@ -98,6 +98,12 @@ EVENT_NAMES = (
     # merely booted to a bare prompt, and on any reading that settles to idle
     # out of offline. This is the one that is worth telling a human about.
     "session.turn_ended",
+    # The turn's end is the agent's own word (its Stop hook or reply file)
+    # and nothing is pending: said at once, before turn_ended's dwell, for
+    # the review card alone (data: {"withdrawn": false}); if the agent works
+    # again first, the same event with {"withdrawn": true} takes it back.
+    # Once per cycle of work; state_events ``_early_finish``.
+    "session.turn_finishing",
     # A session's reply ENDED with a question in plain words (core.asking):
     # once per distinct reply, after the same settle/boot gates as the idle
     # announcement (data: {"title", "text", "ts", "kind": "question",
