@@ -3222,3 +3222,16 @@ def test_ide_open_on_ticket_overrides_config_toml(monkeypatch, tmp_path):
     assert provisioned.open_ide_on_ticket() is False
     r = client.post("/api/ide/open-on-ticket", json={"enabled": True})
     assert r.json()["enabled"] is True
+
+
+def test_version_says_which_build_runs_and_nothing_else(monkeypatch):
+    """L5: which build is running was nowhere (GET /api/version was 404; the
+    bottom bar said only a session's branch). The route answers the version
+    and the commit, and only those: no path, remote or account."""
+    sha = "0123456789abcdef" * 2 + "01234567"
+    monkeypatch.setattr(server._self_update, "installed_version", lambda: "1.36.0")
+    monkeypatch.setattr(server._self_update, "installed_commit", lambda: sha)
+    body = client.get("/api/version").json()
+    assert body == {"version": "1.36.0", "commit": sha}
+    monkeypatch.setattr(server._self_update, "installed_commit", lambda: "")
+    assert client.get("/api/version").json() == {"version": "1.36.0", "commit": ""}

@@ -17,6 +17,7 @@
  * RETIRED_BAR_ITEMS; state/bars drops them from a saved layout). */
 
 import { useState, type ReactNode } from "react";
+import { buildWords, useBuild } from "../../../../lib/build";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../../api/client";
 import { useDevices, useInstances, useMemory, useMemoryDetail } from "../../../../state/queries";
@@ -102,10 +103,12 @@ export function ComputerItem({ ctx, folded }: BarItemProps) {
   const device = useWorkingDevice(ctx.session);
   const working = workingComputer(list, device);
   const view = computerItemView(working, list);
+  // Which build this server runs, in the hover: readable off any window.
+  const build = buildWords(useBuild());
   return (
     <>
       <BarButton
-        label={view.title}
+        label={build ? view.title + " · " + build : view.title}
         ariaLabel={view.title}
         icon="device"
         active={!!open}

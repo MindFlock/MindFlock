@@ -33,6 +33,8 @@ export interface DevCheckout {
 /** `GET /api/update/check`. */
 export interface UpdateCheck {
   current?: string;
+  /** The commit this server runs ("" when unknown); shown short after the version. */
+  commit?: string;
   latest?: string;
   tag?: string;
   release_url?: string;

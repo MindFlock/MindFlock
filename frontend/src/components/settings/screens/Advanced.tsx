@@ -5,6 +5,7 @@
  * ticket-sessions pointer that sat here is New work › Ticket sessions now. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shortCommit } from "../../../lib/build";
 import { useSettings } from "../useSettings";
 import { useServerRestart } from "../useServerRestart";
 import { api } from "../../../api/client";
@@ -372,6 +373,11 @@ function UpdatesBlock() {
   const versionLine = (info || shellInfo) && (
     <span id="upd-version">
       This is {current}
+      {shortCommit(info?.commit) ? (
+        <>
+          , build <span title={info?.commit}>{shortCommit(info?.commit)}</span>
+        </>
+      ) : null}
       {dev?.branch ? <> (a development checkout on {dev.branch})</> : null}
       {available && latest ? (
         <>

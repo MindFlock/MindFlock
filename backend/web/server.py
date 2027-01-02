@@ -4519,6 +4519,21 @@ async def post_update_mode(
     return JSONResponse({"mode": mode})
 
 
+@app.get("/api/version")
+async def get_version() -> JSONResponse:
+    """Which build this server is running → ``{"version", "commit"}``: the
+    engine's version and the full commit it was installed or checked out
+    from ("" when unknown). Nothing else: no path, no remote, no account —
+    what Settings and the bottom bar's hover say, and what a person can read
+    off a laptop to say which build they are on."""
+    return JSONResponse(
+        {
+            "version": _self_update.installed_version(),
+            "commit": _self_update.installed_commit(),
+        }
+    )
+
+
 @app.post("/api/update/start")
 async def post_update_start(
     request: Request, payload: Optional[dict] = None
