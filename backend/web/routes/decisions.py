@@ -109,13 +109,23 @@ def _refuse_guest(request: Request) -> Optional[JSONResponse]:
     return None
 
 
+def _read_cards() -> list:
+    """The list as a person reads it: the helper model may write the
+    paragraphs its cards lack (core.decisions_story.reading); the server's
+    own rebuilds never ask it."""
+    from backend.web.core import decisions_story as _story
+
+    with _story.reading():
+        return _decisions.decisions()
+
+
 @router.get("/api/decisions")
 async def decisions_list(request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
     session = str(request.query_params.get("session") or "")
-    cards = await asyncio.to_thread(_decisions.decisions)
+    cards = await asyncio.to_thread(_read_cards)
     _caught_up(cards)
     out = dict(_decisions.summary(cards), words=_decisions.button_words())
     if session:
