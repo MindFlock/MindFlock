@@ -5,8 +5,8 @@
  * The verify row that used to sit here retired with 1.0 (SPEC §6.8, T-038):
  *
  *  - a Verify that waits on you (your steps, Verified / Not verified…) or
- *    failed (Please fix it / Leave it) is the tile's decision card, in the
- *    status line (grid/PaneDecision), with the stack's words and answers;
+ *    failed (Please fix it / Leave it) is its card in Needs you, with the
+ *    stack's words and answers (the tile's status line says it needs you);
  *  - one under way is the session at work: its status line says so, and ⋯
  *    has Stop verifying;
  *  - a passed one is the status icon.

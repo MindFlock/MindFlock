@@ -120,8 +120,6 @@ HITS = r"""([sel, need, allow, skip, only, pairs]) => {
 DESK_ALLOW = [
     # A row's menu and close buttons sit 2 px apart, in the name line's room.
     [".inst .row-kebab, .inst .kill", 24, 28],
-    # The pane's route strip under a card: the pinned prompt starts at its foot.
-    [".tile-route-strip .prs-chip", 28, 25],
 ]
 
 #: Still open (docs/qa/1.0-a11y.md): the route editor's + between two stops

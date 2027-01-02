@@ -119,6 +119,7 @@ def _sheet(js: str) -> str:
                 "renderRecent",
                 "recentRow",
                 "reopenClosed",
+                "rebuiltWords",
             )
         )
     )
@@ -321,3 +322,28 @@ def test_the_recent_sheet_is_still_es5_shaped():
     )[0]
     for banned in ("=>", "const ", "let ", "async ", "await ", "..."):
         assert banned not in section, banned
+
+
+@needs_node
+def test_a_reopen_that_rebuilt_the_folder_says_the_servers_sentence():
+    """POST reopen answers ``rebuilt.words`` when the folder was gone and
+    Reopen rebuilt it from its branch: that sentence is the line, in place
+    of "Reopened <name>"."""
+    script = _sheet(_js()) + _NOW + r"""
+var ANSWERS = {
+  "/api/devices": { self: { host: "tower" }, devices: [] },
+  "/api/recently-closed": [ { id: "here-1", title: "here", closed_at: now - 2 * H } ],
+  "/api/recently-closed/here-1/reopen": { title: "here", rebuilt: { path: "/w/here", from: "me/here", words: "Rebuilt its folder from branch me/here" } },
+};
+openRecentSheet();
+settle().then(function () {
+  recentListEl.children[0].children[1].listeners.click();
+  return settle();
+}).then(function () {
+  console.log(JSON.stringify({ flash: flashed[0], pending: pendingNew }));
+});
+"""
+    assert _run(script) == {
+        "flash": "Rebuilt its folder from branch me/here",
+        "pending": "here",
+    }

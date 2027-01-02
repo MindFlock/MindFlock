@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { changedUnder, NOTHING_SHOWN, nextShowing, sameAsk } from "../lib/deckHold";
-import { code, squash } from "./sourceText";
+import { code } from "./sourceText";
 
 const unread = { key: "card:c-raw", title: "api", kind: "ask", want: "It asks you something on its screen", unread: true };
 const read = { key: "ask:api#4", title: "api", kind: "permission", want: "Wants to run a command: touch a.txt" };
@@ -32,8 +32,5 @@ describe("an unread prompt, read a moment later", () => {
 describe("every place that answers passes it on", () => {
   it("the deck's held card", () => {
     expect(code("components/decisions/DecisionsView.tsx")).toMatch(/loading: !!card\.loading, unread: !!card\.unread, exact:/);
-  });
-  it("a tile's card", () => {
-    expect(squash(code("components/grid/PaneDecision.tsx"))).toContain("loading: !!card.loading, unread: !!card.unread } : null, {");
   });
 });

@@ -1,7 +1,7 @@
 /** A press never answers a question that came up under it — on every place
  * that answers, not only Needs you's deck (wave 1.20, the follow-up to D4).
  *
- * The corner card, a tile's Yes/No, the ask pop-up and the answer strips
+ * The corner card, the ask pop-up and the answer strips
  * keep one clock (lib/deckHold `nextShowing`): for ANSWER_GUARD_MS after
  * what they show appears or becomes ANOTHER question, a press is not taken
  * (`pressVerdict`), and when it replaced a question the person had not
@@ -10,7 +10,7 @@
  * prompt that was only read, or redrawn, is the same one. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Dialog, Instance } from "../api/types";
+import type { Dialog } from "../api/types";
 import { code, squash } from "./sourceText";
 
 const storage = new Map<string, string>();
@@ -28,9 +28,6 @@ vi.mock("../lib/decisionsRun", async (orig) => ({ ...((await orig()) as object),
 
 const { ANSWER_GUARD_MS } = await import("../lib/askGuard");
 const { sameAsk, nextShowing, pressVerdict, signChange, dialogFace, NOTHING_SHOWN, CHANGED_NOW, TOP_SETTLE_MS } = await import("../lib/deckHold");
-const { decisionCards } = await import("../lib/decisions");
-const { cardFace } = await import("../lib/cardFace");
-const { tileCard, pressOnTile } = await import("../components/grid/PaneDecision");
 const { cornerFace, cornerSays } = await import("../components/decisions/CornerCard");
 
 const face = (key: string, title: string, kind: string, want = "", loading = false) => ({ key, title, kind, want, loading });
@@ -129,46 +126,6 @@ describe("the clock follows the ask, as the deck's hold does", () => {
     // system.css is a cascade layer: the deck card's own (unlayered) ::after
     // is its drag tint, so the sign is said again there or it never draws.
     expect(squash(code("components/decisions/Decisions.css"))).toContain(".dc-card[data-changed-now]::after { content: attr(data-changed-now); inset: auto 8px 8px 8px;");
-  });
-});
-
-describe("the tile's Yes/No", () => {
-  const NOW = 1_797_000_000;
-  const asking = (title: string) =>
-    ({ title, program: "claude", provider: "claude", status: "running", started: true, stage: "agent", activity: "clarify", activity_since: NOW, diff_stat: null, workspace_missing: false, last_turn: null, asking: { kind: "dialog", ts: NOW, dialog_id: "d1", parsed: true, text: "npm test", source: null } }) as unknown as Instance;
-  const dlg = { id: "d1", parsed: true, kind: "dialog", question: "Bash command", command: "npm test", options: [{ key: "1", label: "Yes", kind: "yes" }, { key: "3", label: "No", kind: "no" }] } as unknown as Dialog;
-  const permission = () => tileCard(decisionCards({ instances: [asking("billing-export")], dialogs: { "billing-export": dlg } }), "billing-export", new Set())!;
-  const ctx = () => ({ dialog: dlg, loadedAt: Date.now(), hide: vi.fn(), returned: vi.fn() });
-  const shownAs = (card: ReturnType<typeof permission>, at: number, changed: boolean) => ({ face: { key: card.key, title: card.title || "", kind: card.kind, want: card.want }, at, changed });
-
-  it("a press just after the card became another question takes nothing and says so", () => {
-    const card = permission();
-    const el = fakeEl();
-    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), shownAs(card, Date.now(), true), el);
-    expect(run).not.toHaveBeenCalled();
-    expect(el.attrs.get("data-changed-now")).toBe(CHANGED_NOW);
-  });
-
-  it("a card that just appeared takes no press either (before, its first press always went)", () => {
-    const card = permission();
-    const el = fakeEl();
-    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), shownAs(card, Date.now(), false), el);
-    expect(run).not.toHaveBeenCalled();
-    expect(el.attrs.has("data-changed-now")).toBe(false);
-  });
-
-  it("past the guard the press goes", () => {
-    const card = permission();
-    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), shownAs(card, Date.now() - ANSWER_GUARD_MS, true), fakeEl());
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  it("the tile's clock follows the ask, and its own answers are no change", () => {
-    const src = squash(code("components/grid/PaneDecision.tsx"));
-    expect(src).toContain("shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || \"\", kind: card.kind, want: card.want, loading: !!card.loading, unread: !!card.unread } : null, {");
-    expect(src).toContain("acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k),");
-    expect(src).toContain('if (!opens && !words && shown && pressVerdict(shown) !== "take") return void signChange(el, shown);');
-    expect(src).toContain("onPress={(b, words) => onPress(card, b, words, box.current)}");
   });
 });
 

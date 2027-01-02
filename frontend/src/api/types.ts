@@ -395,6 +395,9 @@ export interface MoveWait {
 export interface Instance {
   title: string;
   branch: string;
+  /** Only on POST /api/recently-closed/<id>/reopen's answer: the folder was
+   * gone and Reopen rebuilt it from its branch; `words` says so. */
+  rebuilt?: { path?: string; from?: string; conversation?: string; words?: string } | null;
   repo: string;
   folder: string;
   folder_label: string;

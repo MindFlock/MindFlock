@@ -2998,19 +2998,15 @@ id = "P22"
 area = "Tile (pane)"
 was = "Answer strip in the pane"
 status = "works"
-way = "Tile status line compact decision card"
-where = ["frontend/src/components/grid/Pane.tsx", "frontend/src/components/grid/PaneDecision.tsx"]
+way = "The pane's own terminal answers it; its card is in Needs you (the owner: no box over a session's terminal)"
+where = ["frontend/src/components/grid/Pane.tsx", "frontend/src/components/decisions/DecisionsView.tsx"]
 walked = "code"
 spec = "§6.7 (X15)"
 note = "needs a session asking something"
 [[row.checks]]
 kind = "symbol"
-path = "frontend/src/components/grid/Pane.tsx"
-name = "usePaneDecision"
-[[row.checks]]
-kind = "symbol"
-path = "frontend/src/components/grid/PaneDecision.tsx"
-name = "PaneDecisionCard"
+path = "frontend/src/components/decisions/DecisionsView.tsx"
+name = "DecisionsView"
 
 [[row]]
 id = "P23"

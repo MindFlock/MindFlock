@@ -765,10 +765,12 @@ def test_the_whole_file_opens_from_the_diff_finds_and_back_returns(kb, fleet, w)
     )
 
 
-def test_the_terminal_fits_its_box_when_the_sessions_card_comes_and_goes(kb, fleet):
-    """The session's card above the terminal changes the terminal's box
-    without a window resize: the rows follow the card, both ways (xterm
-    kept 30 rows in a 17-row box for seconds, the prompt below the fold)."""
+def test_the_terminal_fits_its_box_when_the_asking_line_comes_and_goes(kb, fleet):
+    """What sits above the terminal changes its box without a window resize:
+    the rows follow, both ways (xterm kept 30 rows in a 17-row box for
+    seconds, the prompt below the fold). No card sits there any more; off the
+    agent's terminal (here the Shell tab) an ask is one line, "Asking in
+    Terminal", which comes and goes with the ask."""
     import json as _json
 
     page = _phone(kb, 390)
@@ -782,30 +784,40 @@ def test_the_terminal_fits_its_box_when_the_sessions_card_comes_and_goes(kb, fle
         body["cards"] = [
             c
             for c in body.get("cards") or []
-            if ((c.get("session") or {}).get("title") or "") != "flaky-ci"
+            if ((c.get("session") or {}).get("title") or "") != "billing-export"
         ]
         route.fulfill(response=resp, body=_json.dumps(body))
 
     page.route("**/api/decisions*", decisions)
-    page.goto(fleet.base_url + "/m?s=flaky-ci")
+    page.goto(fleet.base_url + "/m?s=billing-export")
+    # /m?s= is a push's link: its answer sheet opens by design; Later.
+    sheet = page.locator("#asking-sheet")
+    try:
+        expect(sheet).to_be_visible(timeout=5_000)
+        sheet.click(position={"x": 4, "y": 4})
+        expect(sheet).to_be_hidden(timeout=10_000)
+    except AssertionError:
+        pass
     expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
     _tab(page, "shell")
     _wait_live(page, 1)
-    # (The box may still hold the session's route line: the card is the test.)
-    expect(page.locator("#wk-session .wk-card")).to_have_count(0)
+    line = page.locator("#wk-session .wk-asking")
+    expect(line).to_be_hidden()
+    assert page.locator("#wk-session .wk-card").count() == 0
     tall = _settled_rows(page)
     rows = "document.querySelectorAll('#term .xterm-rows > div').length"
-    # Its card comes (the next read of the list has it).
+    # Its ask comes (the next read of the list has it): the line, no card.
     hide["on"] = False
     page.evaluate("() => window.MindFlockWork.tick(true)")
-    expect(page.locator("#wk-session .wk-card")).to_be_visible(timeout=10_000)
+    expect(line).to_be_visible(timeout=10_000)
+    assert page.locator("#wk-session .wk-card").count() == 0
     page.wait_for_function("(n) => %s < n" % rows, arg=tall, timeout=1_500)
     page.wait_for_function(FITS, timeout=1_500)
     # And goes: the rows fill the box again (compared with the box, not with
     # the count before: that one may be read before the first fit landed).
     hide["on"] = True
     page.evaluate("() => window.MindFlockWork.tick(true)")
-    expect(page.locator("#wk-session .wk-card")).to_have_count(0, timeout=10_000)
+    expect(line).to_be_hidden(timeout=10_000)
     page.wait_for_function("(n) => %s > n" % rows, arg=0, timeout=1_500)
     page.wait_for_function(FITS, timeout=1_500)
 

@@ -348,7 +348,7 @@ describe("continue there (New)", () => {
 describe("the tile's line keeps its place", () => {
   it("takes the status row's place: no new row, no height", () => {
     const status = code("components/grid/PaneStatus.tsx");
-    expect(status).toMatch(/\) : hint \? \(\s*hint\s*\) : \(/);
+    expect(status).toMatch(/\{hint \? \(\s*hint\s*\) : \(/);
     const sheet = css("components/dispatch/tileHint.css");
     expect(sheet).not.toMatch(/height\s*:/);
     expect(code("components/dispatch/TileLine.tsx")).toContain('className="tile-status tile-hint"');

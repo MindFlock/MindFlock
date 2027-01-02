@@ -232,10 +232,11 @@ before any other card, even in the moment before the server lists its ask.
   Number keys press an answer, Enter sends the box's words or goes on, Esc
   leaves a box; the answer shows as sent at once. A No with a box for words
   opens its box on its number; that number again in the empty box, or
-  Enter, sends the No, with the words if any typed. In a tile whose terminal
-  shows the prompt it is one slim line of numbered answers, never two rows:
-  the answers that don't fit go under **More**, whole (a tile's Shell or
-  Diff tab shows the whole block, `TileAnswer`). A prompt MindFlock can't read shows the live terminal. On
+  Enter, sends the No, with the words if any typed. A session's own tabs
+  (Claude, Shell, Diff, Queue, Route, and its tile in the grid) never show
+  the block or a card over or above the terminal: that terminal is where the
+  session is answered, and its card lives in Needs you; the tab keeps its
+  "needs you" mark. A prompt MindFlock can't read shows the live terminal. On
   the phone the card draws the same block; a question with steps or boxes,
   **Type something else**, **Chat about this** and a question in words open
   the phone's question sheet, never "answer it in the session". The corner
@@ -2257,8 +2258,7 @@ column, nearest the corner first: the corner card (a question from a
 session you can't see; it places itself and takes one of the places), then
 the warnings (the connection, memory, a long command), then the toasts (an
 Undo first) and the welcome card. At most two show at once. The column is
-never drawn over a card (the Needs you card, a pane's compact card, the
-corner card), the Not now line, Routes' row buttons or anything marked
+never drawn over a card (the Needs you card, the corner card), the Not now line, Routes' row buttons or anything marked
 `data-corner-clear`: it rises to the lowest place clear of them, under the
 two top bars, and a panel with no place or no room waits, unseen, and
 shows when one frees. A waiting toast's timer holds, so an Undo is up for
@@ -3232,10 +3232,11 @@ its project's setup commands*) takes the line while it lasts; right after you se
 something it says *You sent: …* until the agent replies. Idle with other
 sessions' messages held behind words you left in its box, it says *Idle. 2
 messages wait until you send what you typed* (the row's `queue.mail_held`;
-they go in once the words are sent or cleared). Its two slots: the
-compact decision card takes the sentence's place while the session needs you,
-and the route strip folds into the line's right end (or sits under the card).
-A tile alone on screen shows the full route line under it. The tile's frame
+they go in once the words are sent or cleared). Its slot: the route strip
+folds into the line's right end. It never takes a Needs you card: the
+session's terminal is where it is answered, and the card is in Needs you (the
+sentence keeps saying it needs you). A tile alone on screen shows the full
+route line under it. The tile's frame
 is a hairline; the focused tile's is the accent, and nothing else colours it.
 An asleep tile shows *Asleep · Wakes on your next message* in place of its
 terminal (and opens no terminal, which would wake it), with the box that takes
@@ -11887,7 +11888,7 @@ A few screens got quieter:
   (`core/setup_trust.py`, [configuration.md](configuration.md) "Trust"). Each
   open request is **one card** the server builds (`core/decision_kinds.py`
   `trust_card`), and every place shows that card with the same words: Needs
-  you, the session's pane (its compact card), the corner card, the phone and
+  you, the corner card, the phone and
   `mindflock answer`. Its headline asks the question ("acme/app wants to run
   its setup commands", "Install dependencies for api?", "Start claude in
   pr-7?", "Is the code in old-one yours?", "Run npm test in api?"); its

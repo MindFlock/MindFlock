@@ -17101,9 +17101,6 @@ body:has(#topbar):has(.mf-lower-bar) {
     display: none;
   }
 }
-.pane-decision[data-focused="false"] .dcc-eff {
-  display: none;
-}
 .sky-shelf {
   flex: none;
   position: relative;
@@ -33788,13 +33785,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .scrolled-back .scrolled-back-live {
   color: var(--accent);
 }
-.tile-answer {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  padding: var(--s2) var(--s3);
-  border-bottom: 1px solid var(--border);
-}
 }
 @layer components{
 .stagechip {
@@ -38632,31 +38622,6 @@ button.ct-chip:hover {
   overflow-y: visible;
   font-size: var(--fs-micro);
   color: var(--muted);
-}
-.tile-decision {
-  border-bottom: 1px solid var(--hair);
-  min-width: 0;
-}
-.tile-route-strip {
-  box-sizing: border-box;
-  height: var(--route-strip-h);
-  min-height: var(--route-strip-h);
-  display: flex;
-  align-items: center;
-  padding: 0 var(--s3);
-  border-bottom: 1px solid var(--hair);
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  min-width: 0;
-  overflow-x: clip;
-  overflow-y: visible;
-}
-.tile-route-strip .prs-chip::before {
-  top: -3px;
-  bottom: 0;
-}
-.pane:not(.focused) .tile-decision .dcc-eff {
-  display: none;
 }
 .tile-full-line {
   padding: var(--s2) var(--s3);

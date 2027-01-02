@@ -24,7 +24,8 @@ describe("the half second counts from when the card is on the screen", () => {
 
   it("every place that notes what it shows starts the clock there", () => {
     const places = Object.entries(SOURCES).filter(([path, text]) => path !== "lib/fromPaint.ts" && /\.current = nextShowing\(/.test(text));
-    expect(places.length).toBe(4);
+    // The deck, the corner card, the ask pop-up (the tile holds no card).
+    expect(places.length).toBe(3);
     for (const [path, text] of places) {
       const ref = /(\w+)\.current = nextShowing\(/.exec(text)![1];
       expect(text, path).toContain("useFromPaint(" + ref + ");");

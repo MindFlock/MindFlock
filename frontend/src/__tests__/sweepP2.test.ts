@@ -242,7 +242,8 @@ describe("#33 undo and confirm wording", () => {
     expect(reopenedText("")).toBe("Reopened session");
     // The row shows at the click (lib/sessionActions reopenFromList), and says so.
     expect(code("components/dialogs/RecentDialog.tsx")).toContain('void reopenFromList({ id: e.id, title: e.title || "" });');
-    expect(code("lib/sessionActions.ts")).toContain('toast(reopenedText(inst?.title || ent.title || ""));');
+    // A folder Reopen rebuilt says so instead (reopenRebuilt.test.ts).
+    expect(code("lib/sessionActions.ts")).toContain('toast(inst?.rebuilt?.words || reopenedText(inst?.title || ent.title || ""));');
   });
 
   it("the delete question on Incoming › Scheduled is the shared ui/Confirm: Keep it / Delete, Keep it focused", () => {

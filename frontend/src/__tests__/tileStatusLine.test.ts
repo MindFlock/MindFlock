@@ -1,9 +1,9 @@
 /** T-023 · the tile's status line, its slots and its frame (SPEC §5.3, §5.4).
  *
- *  - grid/PaneStatus: icon + sentence in one row; the card (T-038) takes the
- *    sentence's place while the session needs you and gets the tile's focus;
- *    the route (T-041) folds into the row's right end with no card and is
- *    its own strip under a card; the full line replaces the strip;
+ *  - grid/PaneStatus: icon + sentence in one row, never a Needs you card
+ *    (the session's terminal is where it is answered; its cards live in
+ *    Needs you); the route (T-041) folds into the row's right end; the full
+ *    line replaces it on a tile alone;
  *  - grid/Pane rendered (SSR): the line under the head, no chip, no tint,
  *    no coloured border class, a hairline frame; an asleep session shows the
  *    ui/Empty body in place of its terminal. */
@@ -69,36 +69,21 @@ describe("PaneStatus: one row, and its two slots", () => {
     expect(html).not.toContain("tile-route-strip");
   });
 
-  it("the card takes the sentence's place while the session needs you, above the strip", () => {
-    const seen: boolean[] = [];
+  it("a session that needs you keeps its sentence: no card over or above its terminal", () => {
     const html = renderToStaticMarkup(
       createElement(PaneStatus, {
         status: st({ icon: "st-asks", word: "Asks you", sentence: "Wants to run: uv add redis", needsYou: true }),
         focused: true,
-        decision: ({ focused }) => (seen.push(focused), createElement("div", { className: "card-here" })),
         route: (size) => createElement("i", { className: "route-here" }, size),
       }),
     );
-    expect(seen).toEqual([true]);
-    expect(html).not.toContain("tile-status-text");
-    expect(html).not.toContain("Wants to run");
-    const card = html.indexOf("card-here");
-    const strip = html.indexOf('<div class="tile-route-strip"><i class="route-here">strip</i>');
-    expect(card).toBeGreaterThan(0);
-    expect(strip).toBeGreaterThan(card);
-  });
-
-  it("under a card, a session on no route draws no strip: no empty band", () => {
-    const html = renderToStaticMarkup(
-      createElement(PaneStatus, {
-        status: st({ icon: "st-asks", word: "Asks you", sentence: "Which framework?", needsYou: true }),
-        focused: false,
-        decision: () => createElement("div", { className: "card-here" }),
-        route: (size) => (routeStripShown({ title: "page", flight: null, lane: undefined }, size) ? createElement("i", null, size) : null),
-      }),
-    );
-    expect(html).toContain("card-here");
+    expect(html).toContain("Wants to run: uv add redis");
+    expect(html).toContain('<i class="route-here">inline</i>');
+    expect(html).not.toContain("tile-decision");
     expect(html).not.toContain("tile-route-strip");
+    // No slot for one: the tile takes no card (grid/Pane passes none).
+    expect(code("components/grid/PaneStatus.tsx")).not.toMatch(/decision\??:/);
+    expect(code("components/grid/Pane.tsx")).not.toMatch(/PaneDecision|TileAnswer|decision=/);
   });
 
   it("a strip is shown on a route or a lane; inline always (its Put on a route)", () => {
@@ -108,33 +93,17 @@ describe("PaneStatus: one row, and its two slots", () => {
     expect(code("components/grid/Pane.tsx")).toContain("routeStripShown(inst, size) ? <PaneRouteStrip");
   });
 
-  it("no card for a session that does not need you, even when the slot is filled", () => {
-    const html = renderToStaticMarkup(
-      createElement(PaneStatus, { status: st(), focused: false, decision: () => createElement("div", { className: "card-here" }) }),
-    );
-    expect(html).not.toContain("card-here");
-    expect(html).toContain("tile-status-text");
-  });
-
-  it("a card slot that has nothing yet keeps the sentence", () => {
-    const html = renderToStaticMarkup(
-      createElement(PaneStatus, { status: st({ needsYou: true, sentence: "Wants to run: uv add redis" }), focused: false, decision: () => null }),
-    );
-    expect(html).toContain("Wants to run: uv add redis");
-  });
-
-  it("alone on screen: the full line replaces the strip, under the card", () => {
+  it("alone on screen: the full line replaces the folded route, under the sentence", () => {
     const html = renderToStaticMarkup(
       createElement(PaneStatus, {
-        status: st({ needsYou: true }),
+        status: st({ needsYou: true, sentence: "Which framework?" }),
         focused: true,
-        decision: () => createElement("div", { className: "card-here" }),
         route: (size) => createElement("i", { className: "route-here" }, size),
         line: createElement("div", { className: "full-line-here" }),
       }),
     );
     expect(html).not.toContain("route-here");
-    expect(html.indexOf("full-line-here")).toBeGreaterThan(html.indexOf("card-here"));
+    expect(html.indexOf("full-line-here")).toBeGreaterThan(html.indexOf("Which framework?"));
   });
 });
 
@@ -236,7 +205,7 @@ describe("the tile: status line under the head, a hairline frame, no tint", () =
   it("Pane mounts the line, the full line when alone, and the bodies; never a tint", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain(
-      "<PaneStatus\n        status={status}\n        focused={focused}\n        decision={decision}\n        route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}\n        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}\n        after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}\n        hint={tileLine && !theirs ? <TileLine title={title} /> : null}\n      />"
+      "<PaneStatus\n        status={status}\n        focused={focused}\n        route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}\n        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}\n        after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}\n        hint={tileLine && !theirs ? <TileLine title={title} /> : null}\n      />"
     );
     expect(pane).toContain('<PaneStatusBody key="rest" title={title} status={status} hidden={tab !== "agent"} />');
     expect(pane).not.toContain('" tile-" + tile.tone');

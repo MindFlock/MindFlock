@@ -7,16 +7,16 @@
  *
  * The slots, filled by the tickets that own what goes in them:
  *
- *   decision  the compact decision card (PaneDecision, T-038). While the
- *             session needs you it takes the sentence's place; it gets the
- *             tile's focus so only the focused tile fills its Yes and shows
- *             "Yes → what it does".
  *   route     the route chip and strip-size progress line (PaneRouteStrip,
- *             T-041). With no card it folds into the status row's right end
- *             ("inline": one 28 px row); under a card it is its own row
- *             ("strip"), so the card is always above the steps.
- *   line      a tile alone on screen: the full progress line, in place of
- *             the strip, with the card (or the sentence) above it.
+ *             T-041), folded into the status row's right end ("inline": one
+ *             28 px row).
+ *   line      a tile alone on screen: the full progress line, under the
+ *             sentence.
+ *
+ * Never a Needs you card, not even one MindFlock can turn into buttons: the
+ * session's own terminal is where it is answered, and its cards live in
+ * Needs you (Home, the bell and its count, the phone). The sentence and the
+ * row keep their "needs you" mark (lib/tileState).
  *
  * Bodies (ui/Empty): Moving… (dimmed, no buttons) and Asleep (Wakes on your
  * next message, with the box that takes that message and Wake it now). A session held after a crash keeps HeldBody (Agent closed
@@ -41,11 +41,8 @@ export type RouteSize = "inline" | "strip";
 
 export interface PaneStatusProps {
   status: TileStatus;
-  /** This tile has the keyboard: its card's Yes is the filled one. */
+  /** This tile has the keyboard. */
   focused: boolean;
-  /** The compact card, while the session needs you (T-038). Returning null
-   * keeps the sentence. */
-  decision?: ((at: { focused: boolean }) => ReactNode) | null;
   /** The route chip + strip line (T-041), drawn at `size`. */
   route?: ((size: RouteSize) => ReactNode) | null;
   /** The full progress line, when the tile is alone on screen. */
@@ -58,15 +55,11 @@ export interface PaneStatusProps {
   hint?: ReactNode;
 }
 
-export function PaneStatus({ status, focused, decision, route, line, after, hint }: PaneStatusProps) {
-  const card = status.needsYou && decision ? decision({ focused }) : null;
-  const inline = !card && !line && route ? route("inline") : null;
-  const strip = card && !line && route ? route("strip") : null;
+export function PaneStatus({ status, route, line, after, hint }: PaneStatusProps) {
+  const inline = !line && route ? route("inline") : null;
   return (
     <div className="tile-status-block" data-no-drag>
-      {card ? (
-        <div className="tile-decision">{card}</div>
-      ) : hint ? (
+      {hint ? (
         hint
       ) : (
         <div className="tile-status" data-state={status.icon}>
@@ -80,7 +73,6 @@ export function PaneStatus({ status, focused, decision, route, line, after, hint
           {inline ? <span className="tile-status-route">{inline}</span> : null}
         </div>
       )}
-      {strip ? <div className="tile-route-strip">{strip}</div> : null}
       {line ? <div className="tile-full-line">{line}</div> : null}
     </div>
   );

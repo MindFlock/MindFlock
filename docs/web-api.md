@@ -4580,8 +4580,9 @@ routes are never rewritten.
 ### Decisions
 
 **One card contract for every surface** (`core/decisions.py`,
-`routes/decisions.py`; SPEC §6.1–6.2): the stack, the tile's compact card,
-the route line and the phone draw the same cards, built once by the server.
+`routes/decisions.py`; SPEC §6.1–6.2): the stack, the corner card, the route
+line and the phone draw the same cards (a session's own tab never draws one:
+its terminal answers it), built once by the server.
 They are built **on top of the one "needs you" list** — the `waiting` group
 of `GET /api/outbox` (a dialog, a prose question, a ship you asked to see
 first, a team run's asks, a route stop parked on you, an unattended run, a
