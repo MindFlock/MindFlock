@@ -40,6 +40,11 @@ record are the same afterwards, and that nothing is lost when it fails:
 * ``back-stopped``  the laptop stops halfway through a Bring back: the
                session is still on the mac-mini with its work, and Bring
                back works once the laptop is back.
+* ``sent-stopped``  the laptop (the side that sends it, and drives the
+               move) stops halfway through a move, once the copy there
+               exists: when it is back, the move is settled one way, with
+               exactly one live copy, with its work; the moves list says
+               how; and moving it again (or Bring back) works.
 * ``noremote``  a project with no remote at all goes there as a bundle,
                gets a commit there, and Bring back lands it in its OWN
                folder on its own branch: the commits it left with keep
@@ -87,6 +92,7 @@ CASES = (
     "stopped",
     "stopped-late",
     "back-stopped",
+    "sent-stopped",
     "twice",
     "two",
     "asleep",
@@ -803,6 +809,130 @@ def case_back_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
 # Round trips and failures: after each, exactly one live copy, nothing lost,
 # and the person told where it is.
 # --------------------------------------------------------------------------- #
+def case_sent_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The laptop, which sends the session and drives the move, stops once
+    the copy there exists; its restart settles the move it wrote down
+    (core.placement_handoff.recover)."""
+    t = "sent-mid"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    t0 = time.time()
+    done: Dict[str, Any] = {}
+
+    def go() -> None:
+        try:
+            done["r"] = move_to(laptop, t, MINI)
+        except Exception as e:  # noqa: BLE001 — the laptop is killed under it
+            done["r"] = ("dropped", str(e))
+
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+
+    def copy_there() -> Optional[dict]:
+        m = last_move(laptop, t)
+        if m and float(m.get("started") or 0) >= t0 - 1 and m.get("remote_title"):
+            return m
+        if (
+            m
+            and float(m.get("started") or 0) >= t0 - 1
+            and m.get("state")
+            in (
+                "done",
+                "rolled_back",
+                "refused",
+            )
+        ):
+            raise RuntimeError("the move ended before the copy: %r" % (m,))
+        return None
+
+    m0 = wait("the copy started there", copy_there, 240, 0.05)
+    laptop.kill()
+    th.join(60)
+    laptop.restart()
+    wait("the devices to see each other again", lambda: relinked(laptop, mini), 120)
+    # The restart settles the move it wrote down (placement_handoff.recover):
+    # judged by where the session is, then by what the person is told — a
+    # move the restart finished is in the moves list, one it rolled back is
+    # in the placement log.
+    seen: List[Any] = []
+    one = None
+    on = ""
+    end = time.time() + 300
+    while time.time() < end:
+        w = copies([laptop, mini], t)
+        if not seen or seen[-1][1] != w:
+            seen.append([round(time.time() - t0), w])
+        for name in (LAPTOP, MINI):
+            if one_live(w, name):
+                one, on = w, name
+        if one:
+            break
+        time.sleep(3)
+    m = move_ended(laptop, t, t0) or {}
+    logged = [
+        {k: x.get(k) for k in ("kind", "reason")}
+        for x in (
+            (laptop.api("GET", "/api/placement/log?session=" + t)[1] or {}).get("rows")
+            or []
+        )
+        if x.get("session") == t and float(x.get("at") or 0) >= t0 - 1
+    ]
+    if not on:
+        on = MINI if m.get("state") == "done" else LAPTOP
+    dev = mini if on == MINI else laptop
+    after = (
+        fingerprint(dev, t)
+        if (dev.row(t) and (on == LAPTOP or arrived(mini, t)))
+        else {}
+    )
+    bad = differs(before, after) if after else ["not on " + on]
+    r.step(
+        "sent-stopped: the laptop stopped halfway through a move; once it is back "
+        "the move is settled, with exactly one live copy, with its work",
+        bool(one) and not bad,
+        killed_at=m0.get("steps", [])[-1:] if isinstance(m0.get("steps"), list) else "",
+        request=done.get("r"),
+        move=brief(m),
+        told=told(laptop, t, m),
+        on=on,
+        logged=logged,
+        seen=seen,
+        mini_moves=[brief(x) for x in mini.moves() if x.get("title") == t],
+        differs=bad,
+    )
+    r.step(
+        "sent-stopped: the moves list says how the restart settled it",
+        m.get("state") == ("done" if on == MINI else "rolled_back"),
+        in_moves_list=brief(m) if m else None,
+        in_log=logged,
+    )
+    if m.get("state") != "done":
+        # Rolled back: it is still here, and moving it again works.
+        t1 = time.time()
+        m2 = go_there(laptop, mini, t)
+        after = fingerprint(mini, t) if m2 and m2.get("state") == "done" else {}
+        bad = differs(before, after) if after else ["not there"]
+        r.step(
+            "sent-stopped: moving it again after the rolled-back move works, the same",
+            bool(after) and not bad and laptop.row(t) is None,
+            move=brief(m2),
+            took=round(time.time() - t1),
+            differs=bad,
+        )
+        return
+    # Home again with Bring back: the move settled by the restart offers it.
+    st, body, answers = bring_back(laptop, str(m.get("id") or ""))
+    home = wait("it back home", lambda: arrived(laptop, t), 180) if st == 200 else None
+    back = fingerprint(laptop, t) if home else {}
+    bad = differs_home(before, back) if home else ["not back"]
+    r.step(
+        "sent-stopped: Bring back after the settled move works, the same",
+        st == 200 and not bad and mini.row(t) is None,
+        answers=answers,
+        differs=bad,
+    )
+
+
 def copies(devs: List[PortDevice], title: str) -> Dict[str, Dict[str, bool]]:
     """Where ``title`` is: a row in the list, its agent running."""
     return {
@@ -1714,6 +1844,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "stopped": case_stopped,
         "stopped-late": case_stopped_late,
         "back-stopped": case_back_stopped,
+        "sent-stopped": case_sent_stopped,
         "twice": case_twice,
         "two": case_two,
         "asleep": case_asleep,

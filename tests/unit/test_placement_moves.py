@@ -163,6 +163,39 @@ class TestMoveItBack:
         m = Hd.move_by_id("abc123abc123")
         assert m["state"] == "done" and m["remote_title"] == "build"
 
+    def test_a_move_a_restart_rolled_back_is_listed_too(self, tmp_path, monkeypatch):
+        """The sending computer stopped mid-move, and its restart rolled the
+        move back: the moves list says so, as for a move rolled back while
+        running (a disk walk found it silent), and it is never undone."""
+        _write(
+            tmp_path,
+            {
+                "sent": {
+                    "id": "def456def456",
+                    "title": "sent",
+                    "device": "rig",
+                    "remote_title": "sent",
+                    "state": "running",
+                    "started": time.time() - 60,
+                }
+            },
+        )
+        words = "the move was cut short — sent stays here, nothing lost"
+
+        async def resolve(m):
+            return {"title": m["title"], "state": "rolled_back", "reason": words}
+
+        monkeypatch.setattr(Hd, "_resolve_one", resolve)
+        out = asyncio.run(Hd.recover())
+        assert out[0]["state"] == "rolled_back"
+        doc = _file(tmp_path)
+        assert doc["running"] == {} and "def456def456" in doc["done"]
+        _restart()
+        m = Hd.move_by_id("def456def456")
+        assert m["state"] == "rolled_back" and m["error"] == words
+        got = asyncio.run(Hd.undo("def456def456"))
+        assert got["ok"] is False and "did not finish" in got["error"]
+
     def test_the_newest_hundred_are_kept(self, tmp_path):
         now = time.time()
         _write(

@@ -4852,6 +4852,20 @@ async def recover() -> List[Dict[str, Any]]:
                         finished=time.time(),
                     )
                 )
+        elif got.get("state") == "rolled_back" and rec.get("id"):
+            # Listed as a move rolled back while running is: the moves list
+            # says it was cut short and stayed here (never undone). A disk
+            # walk stopped the sending computer mid-move and, after its
+            # restart, the list said nothing of the move (2027-01-02).
+            with _LOCK:
+                _remember_done(
+                    dict(
+                        rec,
+                        state="rolled_back",
+                        error=got.get("reason") or "",
+                        finished=time.time(),
+                    )
+                )
         # Reached only once resolved: a cancel (shutdown) mid-resolve keeps
         # the record written down for the next start.
         with _LOCK:
