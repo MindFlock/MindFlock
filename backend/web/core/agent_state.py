@@ -1659,10 +1659,13 @@ def _marker_key(name: str):
     from backend.providers import activity_markers as _am
 
     try:
-        st = os.stat(_am.marker_path(name))
+        path = _am.marker_path(name)
+        st = os.stat(path)
     except (OSError, ValueError):
         return None
-    return (st.st_mtime_ns, st.st_size, st.st_ino)
+    from backend.fsutil import stat_sig
+
+    return stat_sig(st, path)
 
 
 def _note_ask_seen(title: str, name: str) -> None:

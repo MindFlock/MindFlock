@@ -671,7 +671,9 @@ def _kept_file_rows() -> Dict[str, List[dict]]:
         st = os.stat(path)
     except Exception:  # noqa: BLE001 — missing: nothing kept on disk
         return {}
-    key = (path, st.st_mtime_ns, st.st_size)
+    from backend.fsutil import stat_sig
+
+    key = (path,) + stat_sig(st, path)
     if _KEPT_READ.get("key") != key:
         parsed: Dict[str, List[dict]] = {}
         try:

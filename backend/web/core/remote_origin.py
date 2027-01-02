@@ -59,7 +59,7 @@ import time
 from typing import Dict, List, Optional, Tuple
 
 from backend import log
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, stat_sig
 
 __all__ = [
     "BYS",
@@ -136,7 +136,7 @@ def _signature(p: str):
         st = os.stat(p)
     except OSError:
         return (p, None, None)
-    return (p, st.st_mtime_ns, st.st_size)
+    return (p,) + stat_sig(st, p)
 
 
 def _load() -> Dict[str, dict]:

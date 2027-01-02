@@ -53,7 +53,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from backend import log
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, stat_sig
 from backend.web.core import project_limits as L
 from backend.web.core import projects_facts as F
 from backend.web.core import projects_words as W
@@ -155,12 +155,14 @@ def _blank() -> dict:
     }
 
 
-def _sig(path: str) -> Optional[tuple]:
+def _sig(path: str, wrote: bool = False) -> Optional[tuple]:
+    """The store's signature; ``wrote``: taken just after our own write, so
+    an unsettled file's bytes are not vouched for (fsutil.stat_sig)."""
     try:
         st = os.stat(path)
     except OSError:
         return None
-    return (path, st.st_mtime_ns, st.st_size)
+    return (path,) + stat_sig(st, None if wrote else path)
 
 
 def _set_aside(path: str, why: str) -> None:
@@ -412,7 +414,7 @@ def _save(data: dict) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     atomic_write_json(path, data, mode=0o600, prefix=".proj.")
     with _LOCK:
-        _CACHE["sig"] = _sig(path)
+        _CACHE["sig"] = _sig(path, wrote=True)
         _CACHE["data"] = data
 
 
@@ -1872,7 +1874,10 @@ def _place(row: dict) -> str:
     if not row.get("device"):
         from backend.session import general as _general
 
-        if any(w and _general.IsGeneralFolder(w) for w in where):
+        # Only a whole path: a row's ``repo`` is often the repository's bare
+        # name ("shop"), which a realpath would read against the server's
+        # own folder.
+        if any(w and os.path.isabs(w) and _general.IsGeneralFolder(w) for w in where):
             return "general"
     return ""
 

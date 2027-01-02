@@ -54,7 +54,7 @@ from contextlib import contextmanager
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from backend.config.config import GetConfigDir
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, stat_sig
 
 _FileName = "unattended.json"
 #: The watchdog's own marks (``last_alive``, ``missed_at``, ``watch_since``):
@@ -815,7 +815,7 @@ def _cached() -> dict:
     path = store_path()
     try:
         st = os.stat(path)
-        sig = (path, st.st_mtime_ns, st.st_size)
+        sig = (path,) + stat_sig(st, path)
     except OSError:
         sig = (path, None, None)
     if _CACHE["sig"] != sig or _CACHE["data"] is None:
@@ -2771,7 +2771,7 @@ def stops_at_turn_end(title: str) -> bool:
     path = stops_path()
     try:
         st = os.stat(path)
-        key = (path, st.st_mtime_ns, st.st_size)
+        key = (path,) + stat_sig(st, path)
     except OSError:
         return False
     if _MARKS["key"] != key:

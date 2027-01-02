@@ -40,6 +40,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from backend.fsutil import stat_sig
 from backend.web.core import help_docs as _help_docs
 from backend.web.core import spoken as _spoken
 
@@ -367,7 +368,7 @@ def _signature(folder: Optional[Path]) -> tuple:
                 st = f.stat()
             except OSError:
                 continue
-            out.append((f.name, st.st_mtime_ns, st.st_size))
+            out.append((f.name,) + stat_sig(st, f))
     except OSError:
         return ()
     return (str(folder),) + tuple(out)

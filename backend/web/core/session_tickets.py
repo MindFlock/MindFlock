@@ -28,7 +28,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, read_json, stat_sig
 
 _FileName = "session_tickets.json"
 _LOCK = threading.Lock()
@@ -54,7 +54,7 @@ def _load() -> Dict[str, dict]:
     path = store_path()
     try:
         st = os.stat(path)
-        key = (path, st.st_mtime_ns, st.st_size)
+        key = (path,) + stat_sig(st, path)
     except OSError:
         return {}
     if _MEMO["key"] == key:

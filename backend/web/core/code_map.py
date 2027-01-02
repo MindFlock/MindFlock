@@ -48,7 +48,7 @@ import time
 from typing import IO, Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from backend import gitutil
-from backend.fsutil import atomic_write_bytes
+from backend.fsutil import atomic_write_bytes, settled
 
 
 def _server():
@@ -1659,6 +1659,8 @@ def _scan_file(
     if text is None:
         return _EMPTY_REC
     rec = _scan_text(text, lang, rel)
+    if not settled(st):
+        return rec  # a rewrite now would keep its stat: scanned again next time
     with _LOCK:
         if len(_SCAN_MEMO) >= _SCAN_MEMO_MAX:
             _SCAN_MEMO.clear()
@@ -1914,6 +1916,8 @@ def _load_json_memo(abs_path: str) -> Any:
         parsed = _lenient_json(raw.decode("utf-8", "replace"))
     except Exception:  # noqa: BLE001 — malformed config = no aliases
         parsed = None
+    if not settled(st):
+        return parsed
     with _LOCK:
         if len(_JSON_MEMO) > 2000:
             _JSON_MEMO.clear()

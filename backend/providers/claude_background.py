@@ -88,6 +88,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from backend import osflags
+from backend.fsutil import stat_sig
 
 # A job whose process tree used at least this fraction of one core since the
 # previous sample is doing work. A `sleep 5` polling loop costs well under 1%.
@@ -466,7 +467,7 @@ def _load_store() -> dict:
         st = path.stat()
     except OSError:
         return _empty_store()
-    sig = (str(path), st.st_mtime_ns, st.st_size)
+    sig = (str(path),) + stat_sig(st, path)
     if _store_cache["sig"] == sig and _store_cache["data"] is not None:
         return _store_cache["data"]
     try:

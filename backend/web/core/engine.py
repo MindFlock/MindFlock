@@ -46,6 +46,7 @@ import time
 from typing import Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional
 
 from backend import config, log
+from backend.fsutil import stat_sig
 from backend import session
 from backend.session import mux
 
@@ -518,8 +519,9 @@ def _sync_external_instances() -> int:
     now = time.time()
     sig = None
     try:
-        st = os.stat(os.path.join(config.GetConfigDir(), config.StateFileName))
-        sig = (st.st_mtime_ns, st.st_size)
+        state_path = os.path.join(config.GetConfigDir(), config.StateFileName)
+        st = os.stat(state_path)
+        sig = stat_sig(st, state_path)
     except Exception:  # noqa: BLE001 — stat trouble: fall through to a full sync
         pass
     if sig is not None and sig == _LAST_STATE_SIG[0] and _LAST_STATE_SIG[1] is not None:

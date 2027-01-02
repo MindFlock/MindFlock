@@ -63,6 +63,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend import log
+from backend.fsutil import stat_sig
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 
@@ -112,12 +113,12 @@ def runs_path() -> str:
     return os.path.join(os.path.dirname(store_path()), _RunsName)
 
 
-def _runs_key(path: str):
+def _runs_key(path: str, wrote: bool = False):
     try:
         st = os.stat(path)
     except OSError:
         return None
-    return (path, st.st_mtime_ns, st.st_size)
+    return (path,) + stat_sig(st, None if wrote else path)
 
 
 def _sync_runs_locked() -> None:
@@ -150,7 +151,7 @@ def _write_runs_locked() -> None:
         atomic_write_json(
             path, {"status": _STATUS, "recent": _RECENT}, indent=1, mode=0o600
         )
-        _RUNS_KEY["key"] = _runs_key(path)
+        _RUNS_KEY["key"] = _runs_key(path, wrote=True)
     except Exception as err:  # noqa: BLE001 — memory still has it
         _log("guard hooks: could not save the last runs: %s", err)
 
@@ -226,7 +227,7 @@ def load() -> List[dict]:
         with _LOCK:
             _CACHE["key"], _CACHE["hooks"] = None, []
         return []
-    key = (path, st.st_mtime_ns, st.st_size)
+    key = (path,) + stat_sig(st, path)
     with _LOCK:
         if _CACHE["key"] == key:
             return [dict(h) for h in _CACHE["hooks"]]

@@ -1243,7 +1243,7 @@ def test_dialog_marker_key_tracks_the_marker_file(monkeypatch, tmp_path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"state": "working"}')
     first = server._dialog_marker_key("mf_t")
-    assert isinstance(first, tuple) and len(first) == 3
+    assert isinstance(first, tuple) and len(first) == 4  # fsutil.stat_sig
     path.write_text('{"state": "clarify", "x": 1}')
     assert server._dialog_marker_key("mf_t") != first
 

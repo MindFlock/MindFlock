@@ -1049,6 +1049,20 @@ devices (stubbed off).
   index would otherwise get a new `sharedindex.<sha>` in the REAL gitdir on
   every poll). `tests/unit/test_spawn_review_fixes.py` pins both.
 
+- **A read cache keyed on a file's stat uses `fsutil.stat_sig`.** Two
+  writes inside one timestamp tick (1 to 10 ms on Linux, a whole second on
+  HFS+) that keep the size leave `(mtime_ns, size)` the same, and an edit
+  in place keeps the inode too: a cache keyed on them kept the older
+  contents until the next write. `stat_sig(st, path)` adds the inode and,
+  while the file is newer than `fsutil.settled` allows, a hash of its bytes
+  (no `path`: a value that matches nothing), the way git's racy-git rule
+  does. Take it BEFORE the read; take it without `path` just after your own
+  write. A memo kept in its own shape (the Code Map's scan records, the
+  file view's outlines) stores nothing read from a file that is not
+  `settled(st)` yet. A file only ever appended to (transcripts, tool feeds,
+  reflogs) grows with every write and keeps `(mtime_ns, size)`.
+  `tests/unit/test_stat_settle.py` pins the rule.
+
 - **Everything MindFlock makes has an owner and an end.** A file, folder,
   ref, tmux session or process the code creates goes in the table of
   `backend/web/core/made_by_us.py` (`THINGS`): where it lives, who owns it,

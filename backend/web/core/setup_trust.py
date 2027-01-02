@@ -122,7 +122,7 @@ from contextlib import contextmanager
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from backend import config
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, stat_sig
 from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
@@ -2295,8 +2295,9 @@ def _index() -> Dict[str, dict]:
     on. Read again only when the store file changed (the rows ask for it on
     every publish)."""
     try:
-        st = os.stat(_path())
-        stamp = (st.st_mtime_ns, st.st_size)
+        path = _path()
+        st = os.stat(path)
+        stamp = stat_sig(st, path)
     except OSError:
         stamp = None
     with _LOCK:

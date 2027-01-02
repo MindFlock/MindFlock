@@ -44,6 +44,17 @@ def _write(root: Path, rel: str, text: str = "") -> Path:
     return p
 
 
+def _settle(root: Path) -> Path:
+    """Every file under ``root`` an hour old, as in a checkout made a while
+    ago: a file written a moment ago is not memoized yet (fsutil.settled),
+    and these tests are about what the memo does once it is."""
+    t = time.time_ns() - 3600 * 10**9
+    for p in root.rglob("*"):
+        if p.is_file():
+            os.utime(p, ns=(t, t))
+    return root
+
+
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
@@ -449,7 +460,7 @@ def _graph_repo(root: Path) -> Path:
     }
     for rel, text in files.items():
         _write(root, rel, text)
-    return root
+    return _settle(root)
 
 
 def _edge_set(rows, graph):
@@ -555,6 +566,7 @@ def test_build_graph_partial_is_reported_and_always_converges(tmp_path, monkeypa
     n = 40
     for i in range(n):
         _write(root, f"m{i:02d}.py", f"import m{i + 1:02d}\n" if i + 1 < n else "")
+    _settle(root)
     rels = [f"m{i:02d}.py" for i in range(n)]
     wt = str(root)
     assert cm.last_graph_partial(wt) is False  # no build yet

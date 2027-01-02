@@ -9,7 +9,9 @@ worded answer replaces it.
 
 from __future__ import annotations
 
+import os
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,6 +116,11 @@ def docs(monkeypatch, tmp_path):
     (d / "other.md").write_text(
         "# Other\n\nNothing about it here at all.\n", encoding="utf-8"
     )
+    # Written a while ago: a page written a moment ago is read again until
+    # it settles (fsutil.stat_sig), and these tests are about the cache.
+    old = time.time_ns() - 3600 * 10**9
+    for page in d.iterdir():
+        os.utime(page, ns=(old, old))
     monkeypatch.setenv("MINDFLOCK_DOCS_DIR", str(d))
     # Our own pages: served whole (the real docs' list is core.help_docs).
     monkeypatch.setitem(help_docs.HELP_DOCS, "web-ui.md", help_docs.ALL)

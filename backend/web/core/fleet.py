@@ -94,7 +94,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import quote
 
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, stat_sig
 from backend import log
 
 #: Seconds between gossip passes (pull every reachable member's roster).
@@ -331,7 +331,7 @@ def _load() -> dict:
     path = _path()
     try:
         st = path.stat()
-        sig = (str(path), st.st_mtime_ns, st.st_size)
+        sig = (str(path),) + stat_sig(st, path)
     except OSError:
         return _empty()
     with _LOCK:

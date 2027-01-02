@@ -68,6 +68,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from backend.web.core import removals
 from backend.web.core import worktree_gc as gc
 from backend import gitutil as _gitutil
+from backend.fsutil import stat_sig
 
 #: An agent's session: its folder goes this long after the close (an Undo
 #: inside it finds the folder untouched).
@@ -1227,11 +1228,12 @@ def _ignored_seen(path: str) -> Optional[list]:
     seen = []
     for rel in (cp.stdout or "").split("\0"):
         try:
-            st = os.lstat(os.path.join(path, rel)) if rel else None
+            full = os.path.join(path, rel)
+            st = os.lstat(full) if rel else None
         except OSError:
             return None
         if st is not None:
-            seen.append((rel, st.st_size, st.st_mtime_ns))
+            seen.append((rel,) + stat_sig(st, full))
     return seen
 
 
