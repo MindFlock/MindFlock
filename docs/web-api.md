@@ -7437,7 +7437,7 @@ Card = {
   check: {session, state: "working"|"done"|"stopped", at, status?, summary?} | null,
   ship?: {far, effect},          // open cards: how far a Looks good carries it now (the session's Fast-track rung, which a route's ship stop arms too; "" = nothing ships) and the effect line, the same words GET /api/decisions puts under the review Yes
   source: "report"|"verify"|"turn",
-  closed: null|"shipped"|"merged"|"session_closed",
+  closed: null|"shipped"|"merged"|"session_closed"|"session_deleted",
   status, summary,               // the last report's, or null
   live                           // its session is still here
 }
@@ -7447,7 +7447,9 @@ A card is **open** while its verdict is `open` and `closed` is null. It
 closes on a verdict, its PR merging (`session.pr_state_changed` MERGED), its
 branch running out of unshipped commits, or its session closing with nothing
 unshipped (a session closed WITH unshipped commits keeps its card, `live:
-false`). New work reopens it: a `sent_back` card on the agent's next turn or
+false`), or its session being Deleted, unshipped work or not
+(`session_deleted`: the person is done with it, so "does it look right?"
+leaves Needs you; Reopen brings exactly these back). New work reopens it: a `sent_back` card on the agent's next turn or
 report; a `dismissed` one on new commits; a `looks_good` one only on a new
 `report_result` with new commits (a Fast-track's own commit doesn't); a
 closed one on new unshipped commits. A refresh on the same head keeps the

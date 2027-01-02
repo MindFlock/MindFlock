@@ -1625,9 +1625,17 @@ def on_moved(title: str, where: str) -> None:
     _close_session(title, "moved to %s" % (where or "another computer"))
 
 
-def on_deleted(title: str) -> None:
-    """A session closed: its cards with nothing unshipped close; a checker
-    that never reported leaves its card's check ``stopped``."""
+#: Why a card closed when its session was Deleted (not Closed): Reopen
+#: brings exactly these back (:func:`on_reopened`).
+DELETED = "session_deleted"
+
+
+def on_deleted(title: str, deleted: bool = False) -> None:
+    """A session ended: a checker that never reported leaves its card's check
+    ``stopped``. Closed, its cards with nothing unshipped close. Deleted
+    (``deleted``), every open card of it closes: the person is done with it,
+    and a "does it look right?" whose Yes has nothing left to act on never
+    stays in Needs you (the lead's ruling); Reopen brings them back."""
 
     def fn(data: dict, now: float):
         hit = ""
@@ -1642,7 +1650,11 @@ def on_deleted(title: str) -> None:
             if c.get("session") != title or not _is_open(c):
                 continue
             pr = c.get("pr") or {}
-            if int(c.get("ahead") or 0) <= 0 or pr.get("state") == "MERGED":
+            if deleted:
+                c["closed"] = DELETED
+                c["updated_at"] = now
+                hit = k
+            elif int(c.get("ahead") or 0) <= 0 or pr.get("state") == "MERGED":
                 c["closed"] = "session_closed"
                 c["updated_at"] = now
                 hit = k
@@ -1654,6 +1666,23 @@ def on_deleted(title: str) -> None:
 
     _mutate(fn)
     _SEEN.pop(title, None)
+
+
+def on_reopened(title: str) -> None:
+    """``title`` was reopened: the cards its Delete closed are open again,
+    as they were (their verdict was never given)."""
+
+    def fn(data: dict, now: float):
+        hit = ""
+        for k, c in data["cards"].items():
+            if c.get("session") == title and c.get("closed") == DELETED:
+                c["closed"] = ""
+                c["updated_at"] = now
+                hit = k
+        # A change, not "ready": the person who reopened it needs no notice.
+        return ("reopened", hit, "changed") if hit else None
+
+    _mutate(fn)
 
 
 def on_pr_state(title: str, new: str, url: str = "") -> None:
@@ -1784,7 +1813,9 @@ def handle(env: dict) -> None:
     if event == "session.turn_ended":
         on_turn_end(title, _num(env.get("ts")) or None)
     elif event == "session.deleted":
-        on_deleted(title)
+        data = env.get("data") if isinstance(env.get("data"), dict) else {}
+        # core.session_end: a Close says {"closed": true}; a Delete does not.
+        on_deleted(title, deleted=not data.get("closed"))
     elif event == "session.pr_state_changed":
         data = env.get("data") if isinstance(env.get("data"), dict) else {}
         on_pr_state(title, str(env.get("new") or ""), str(data.get("url") or ""))

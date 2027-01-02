@@ -861,6 +861,43 @@ def test_session_close_with_nothing_unshipped_closes(client, work):
     assert _cards(client, all_=True)[0]["closed"] == "session_closed"
 
 
+def test_a_deleted_session_takes_its_card_and_reopen_brings_it_back(client, work, bus):
+    """The lead's ruling: Delete means the person is done with it, so its
+    "does it look right?" leaves Needs you, unshipped work or not (a Yes
+    there had nothing left to act on); Reopen brings it back as it was. A
+    plain Close keeps it (above). core.session_end says which it was: a
+    Close's event carries {"closed": true}, a Delete's does not."""
+    _report(client)
+    R.handle({"event": "session.deleted", "session": LIVE, "data": {"closed": True}})
+    (card,) = _cards(client)
+    assert card["closed"] is None
+    R.handle({"event": "session.deleted", "session": LIVE, "data": None})
+    assert _cards(client) == []
+    assert _cards(client, all_=True)[0]["closed"] == R.DELETED
+    # Moved to Trash, then forgotten: nothing brings it back but Reopen.
+    R.handle({"event": "session.deleted", "session": LIVE, "data": {"cleaned": True}})
+    assert _cards(client) == []
+    del bus[:]
+    R.on_reopened(LIVE)
+    (card,) = _cards(client)
+    assert card["closed"] is None and card["verdict"]["state"] == "open"
+    # Back without a "ready for you to check" notice: the person reopened it.
+    assert [e["new"] for e in bus if e["event"] == "todo.review"] == ["changed"]
+
+
+def test_reopen_brings_back_only_what_a_delete_closed(client, work):
+    R.on_turn_end(LIVE)
+    with R._LOCK:
+        data = R._load()
+        for c in data["cards"].values():
+            c["ahead"] = 0
+        R._save(data)
+    R.on_deleted(LIVE)  # a Close with nothing unshipped: it closes for good
+    R.on_reopened(LIVE)
+    assert _cards(client) == []
+    assert _cards(client, all_=True)[0]["closed"] == "session_closed"
+
+
 def test_reconcile_files_idle_unseen_work_once(client, work, monkeypatch):
     rows = [
         {

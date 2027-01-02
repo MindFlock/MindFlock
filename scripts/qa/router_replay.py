@@ -499,7 +499,9 @@ def _just_started(here: str, now: float, fleet) -> Optional[tuple]:
     """``(at, text)`` of ``here``'s first prompt when the person typed it
     there a moment ago, as its first task with nothing since (the case
     prompt_router._focus_piece asks in, ``sent_started``); None otherwise."""
-    x = next((x for x in fleet or [] if x.title == here), None)
+    # The --public set's fleet is plain dicts (as :func:`_with_topics`
+    # reads it): no prompts of its own, so never "just started".
+    x = next((x for x in fleet or [] if getattr(x, "title", None) == here), None)
     if x is None or x.task or len(x.prompts) != 1:
         return None
     at, text = x.prompts[0]

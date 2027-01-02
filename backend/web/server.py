@@ -13227,6 +13227,13 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
         _person_sessions.set_person(title, str(entry.get("person") or ""))
     except Exception:  # noqa: BLE001
         pass
+    # Its "does it look right?" cards, closed by its Delete, are back.
+    try:
+        from backend.web.addons.todo import review as _review
+
+        _review.on_reopened(title)
+    except Exception:  # noqa: BLE001 — the session still comes back
+        pass
     # Eagerly boot the agent tmux session on the preserved worktree instead of
     # leaving a phantom "running" instance whose agent only starts lazily when a
     # terminal happens to attach. Otherwise a reopen in single-pane view (where
