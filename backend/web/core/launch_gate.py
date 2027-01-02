@@ -1089,6 +1089,69 @@ def _gb(n) -> str:
     return "%.1f GB" % (float(n or 0) / _GiB)
 
 
+def _about(mb) -> str:
+    """Megabytes as a person reads them: whole GB from 1.5 GB up, one
+    decimal below ("0.7 GB"), never "0 GB"."""
+    gb = max(0.0, float(mb or 0)) / 1024.0
+    if gb >= 1.5:
+        return "%d GB" % int(round(gb))
+    return "%.1f GB" % max(0.1, round(gb, 1))
+
+
+def room_words(b: dict) -> str:
+    """Why a computer has no room for another session, in one plain
+    sentence for the person ("" while it has room, or when memory is not
+    measured and no cap is reached): the :func:`budget` it was read from,
+    numbers rounded, no gate words. The peer report carries it (fair_share
+    ``headroom.room_words``) so the sending computer can say it after "<computer>
+    has no room for another session" (u10 finding 10: the reason was only
+    in that computer's own GET /api/launch-gate)::
+
+        one more agent needs about 2 GB; 6 GB is free, but 5 GB is held
+        back: 3 GB kept free for the system, 2 GB for agents still starting
+    """
+    b = b or {}
+    if b.get("room") != 0:
+        return ""
+    live, cap = b.get("live"), int(b.get("cap") or 0)
+    if cap and isinstance(live, int) and live >= cap:
+        return "%d agents are already running, the most it starts by itself" % live
+    lvl = str(b.get("level") or "")
+    if lvl == "critical":
+        return "its memory is critically low, so it starts nothing new by itself"
+    avail, need = b.get("available_mb"), b.get("session_mb")
+    if not isinstance(avail, (int, float)) or not isinstance(need, (int, float)):
+        return (
+            "its memory is low, so it starts nothing new by itself"
+            if lvl == "low"
+            else ""
+        )
+    held = [
+        (b.get("reserve_mb") or 0, "kept free for the system"),
+        (b.get("penalty_mb") or 0, "as a margin while memory is under strain"),
+        (b.get("to_come_mb") or 0, "for agents still starting"),
+    ]
+    head = "one more agent needs about %s; " % _about(need)
+    usable = b.get("free_mb")
+    if (
+        isinstance(usable, (int, float))
+        and avail - sum(mb for mb, _w in held) - usable > 256
+    ):
+        # Inside WSL the host's own headroom capped it (:func:`budget`).
+        return head + "%s is free here, but Windows has too little to spare" % _about(
+            avail
+        )
+    held = [(mb, words) for mb, words in held if mb >= 100]
+    if not held:
+        return head + "only %s is free" % _about(avail)
+    total = sum(mb for mb, _w in held)
+    return head + "%s is free, but %s held back: %s" % (
+        _about(avail),
+        "all of it is" if total >= avail else "%s is" % _about(total),
+        ", ".join("%s %s" % (_about(mb), words) for mb, words in held),
+    )
+
+
 def _worst(a: dict) -> str:
     """The worse of the level now and the projected level."""
     rank = {"unknown": 0, "ok": 0, "low": 1, "critical": 2}

@@ -146,6 +146,18 @@ def normalize(raw: Any) -> Dict[str, Any]:
             if isinstance(room, (int, float)) and not isinstance(room, bool)
             else None
         ),
+        # Why there is no room, in that computer's plain words
+        # (launch_gate.room_words): one line, said after "<computer> has no
+        # room for another session"; "" while it has room or says nothing.
+        "room_words": (
+            re.sub(
+                r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(raw.get("room_words"))
+            ).strip()[:300]
+            if room in (0, 0.0)
+            and not isinstance(room, bool)
+            and isinstance(raw.get("room_words"), str)
+            else ""
+        ),
         "heavy": heavy,
         # None: the report has no disk (an older MindFlock): "not known".
         "disk": (
