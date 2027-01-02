@@ -140,6 +140,7 @@ GROUPS = [
     (("stopped",), 3),
     (("stopped-late",), 3),
     (("back-stopped",), 3),
+    (("sent-stopped",), 4),
     (("twice",), 5),
     (("two", "asking"), 5),
     (("asleep",), 3),
