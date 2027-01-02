@@ -559,7 +559,7 @@ REF_DELETE_PROOF = {
 #: is not the door, each with why nothing can be lost by it.
 REF_MOVES_NAMED = {
     "backend/web/core/holding.py::move_branch": "the branch door",
-    "backend/web/core/holding.py::_put": "HEAD --no-deref of a held worktree onto its own commit, which the held pin holds",
+    "backend/web/core/holding.py::_settle": "HEAD --no-deref of a held worktree (and of each worktree nested in it) onto its own commit, which the held pin holds; the pin is made first (Put's steps after its rename, also run to finish a Put stopped half way)",
     "backend/web/core/git_merge.py::commit_paths": "HEAD of the checkout to a commit made on top of it (old value checked)",
     "backend/web/core/come_home.py::_come_home": 'create-only refs/heads/<new name> (its old value "" is in a list)',
     "backend/peer/share.py::create_share": "refs/mindflock/base, set once in the share's fresh repository",
