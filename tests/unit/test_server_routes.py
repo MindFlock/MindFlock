@@ -1283,6 +1283,8 @@ def test_reopen_404_for_unknown_entry(monkeypatch):
 
 
 def test_reopen_410_when_worktree_gone(monkeypatch):
+    """Nothing to make the folder again from: a plain sentence, not git's
+    or the server's words."""
     monkeypatch.setattr(
         server,
         "_load_recently_closed",
@@ -1290,7 +1292,10 @@ def test_reopen_410_when_worktree_gone(monkeypatch):
     )
     r = client.post("/api/recently-closed/e1/reopen")
     assert r.status_code == 410
-    assert "no longer exists" in r.json()["error"]
+    assert r.json()["error"] == (
+        "t's folder is gone, and so is its project (unknown), so there is "
+        "nothing to make it again from."
+    )
 
 
 def test_forget_404_for_unknown_entry(monkeypatch):

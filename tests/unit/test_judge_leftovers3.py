@@ -17,7 +17,6 @@ import pytest
 from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def git(cwd, *args, check=True):
@@ -54,7 +53,7 @@ def test_a_cleanup_function_that_removes_through_a_helper_elsewhere_is_listed():
     (test_removals) reads the helpers sweep_general and _tidy reach
     (general.SweepGeneralFolders, workspaces._prune_empty_worktree_dirs),
     which remove only EMPTY folders, through that door."""
-    import test_removals as t
+    from tests.unit import test_removals as t
 
     t.test_the_cleanup_driver_reaches_the_door_for_general_and_tidy()
     t.test_the_cleanup_removes_only_through_its_door()
@@ -129,7 +128,7 @@ def test_a_live_sessions_missing_folder_is_not_forgotten(home, tmp_path):
 # --------------------------------------------------------------------------- #
 # The mark's "going": a removal killed half way, after its work was pinned
 # --------------------------------------------------------------------------- #
-from test_finished_tidy import (
+from tests.unit.test_finished_tidy import (
     _cut_half_way,
     closed,
     env,
@@ -219,7 +218,7 @@ def test_the_removers_lock_sees_every_spelling_of_a_removal_or_kill():
     promise "a new removal can't land unnamed" does not hold. (Each is a
     spelling the brief named or a common one.) Now asked of the new lock,
     test_removals._direct (the removers list is gone)."""
-    import test_removals as t
+    from tests.unit import test_removals as t
 
     unseen = []
     for what, src in UNSEEN.items():

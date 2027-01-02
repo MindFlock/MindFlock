@@ -12989,7 +12989,9 @@ def recently_closed() -> JSONResponse:
         exists = _finished_tidy.restorable(e) or _finished_tidy.held(e)
         in_trash = _finished_tidy.in_trash(e)
         why_not = _recently_closed.reopen_check(e, exists or in_trash, now)
-        if why_not and _recently_closed.stale_unreopenable(e, now):
+        if why_not == _recently_closed.NOTHING_TO_REOPEN and (
+            _recently_closed.stale_unreopenable(e, now)
+        ):
             stale.append(e.get("id"))
             continue
         out.append(
@@ -13166,11 +13168,45 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
         await asyncio.to_thread(_finished_tidy.bring_back, entry)
     except _finished_tidy.BringBackError as err:
         return JSONResponse({"error": str(err)}, status_code=err.status)
-    if not wt or not os.path.isdir(wt):
-        return JSONResponse(
-            {"error": "workspace directory no longer exists: %s" % wt},
-            status_code=410,
-        )
+    rebuilt = None
+    gone = not wt or not os.path.isdir(wt)
+    if not gone:
+        # A folder there with no .git is not its worktree: something else
+        # stands at the path, and it is made again beside it.
+        gone = _recently_closed.stands_in(entry, wt)
+    if gone:
+        # Its folder is gone and wasn't put away (nothing in Left over to
+        # bring back): made again from its branch (core.recently_closed
+        # .rebuild_folder, the owner's ruling). A folder in the Trash is put
+        # back from there first; an in-place one is the person's own.
+        words = ""
+        if _finished_tidy.in_trash(entry) or _finished_tidy.held(entry):
+            words = (
+                "Its folder is in the %s: put it back from there first, then "
+                "reopen it."
+                % ("Trash" if _finished_tidy.in_trash(entry) else "Left over")
+            )
+        elif not _recently_closed.may_rebuild(entry):
+            words = (
+                "Its folder %s is gone, and it was your own folder, so MindFlock "
+                "doesn't make it again." % (wt or "(none)")
+            )
+        if words:
+            return JSONResponse({"error": words, "detail": words}, status_code=410)
+        try:
+            rebuilt = await asyncio.to_thread(
+                _recently_closed.rebuild_folder, entry, wt
+            )
+        except _recently_closed.RebuildError as err:
+            return JSONResponse(
+                {"error": str(err), "detail": str(err)}, status_code=err.status
+            )
+        if rebuilt["path"] != wt:
+            wt = rebuilt["path"]
+            if isinstance(data_dict.get("worktree"), dict):
+                data_dict["worktree"] = dict(data_dict["worktree"], worktree_path=wt)
+            if data_dict.get("general") or data_dict.get("in_place"):
+                data_dict["path"] = wt
     base_title = entry.get("title") or data_dict.get("title") or "session"
     # Moved to another computer and still there: never a second copy here.
     from backend.web.core import placement_handoff as _ph
@@ -13278,6 +13314,10 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
     out = _instance_json(inst)
     if restored:
         out["flight_restored"] = restored["id"]
+    if rebuilt:
+        # Its folder was made again: where, from what, and whether the agent
+        # picked up its conversation or started fresh (the row says which).
+        out["rebuilt"] = rebuilt
     return JSONResponse(out)
 
 

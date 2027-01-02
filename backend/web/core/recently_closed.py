@@ -406,6 +406,13 @@ def cap_wiped(items: list, now: "float | None" = None) -> list:
 
 #: Why a row has nothing left to reopen (``reopen_reason``).
 NOTHING_TO_REOPEN = "its folder and its branch are gone"
+#: The reason its project itself is gone (the folder it worked in is not
+#: there, and the disk it was on is): nothing to make a folder again from.
+PROJECT_GONE = "its folder and its project are gone"
+
+#: Folders that hold disks (a missing repository right under one may be a
+#: disk that isn't connected, not a deleted project).
+_MOUNT_BASES = ("/Volumes", "/mnt", "/media", "/run/media")
 
 #: (repo, branch) → (when asked, git's answer: True there, False a clean
 #: "no such ref", None unsure). Asked again after this many seconds.
@@ -474,8 +481,24 @@ def nothing_to_reopen(e: dict, folder_back: bool, repo: str, now: float) -> str:
     is reopenable."""
     if folder_back or e.get("in_place"):
         return ""
+    if _project_gone(repo):
+        return PROJECT_GONE
     branch = str(e.get("branch") or "")
     return NOTHING_TO_REOPEN if _branch_gone(repo, branch, now) else ""
+
+
+def _project_gone(repo: str) -> bool:
+    """The repository folder ``repo`` is surely gone: not there, while the
+    folder it was in is (so its disk is connected), and that folder isn't
+    where disks are attached. Anything unsure (no path, a relative one, a
+    missing parent) → False."""
+    if not repo or not os.path.isabs(repo) or os.path.lexists(repo):
+        return False
+    parent = os.path.dirname(os.path.normpath(repo))
+    if not parent or not os.path.isdir(parent):
+        return False
+    norm = parent.rstrip("/") or "/"
+    return not any(norm == b or norm.startswith(b + "/") for b in _MOUNT_BASES)
 
 
 def repo_of(e: dict) -> str:
@@ -497,10 +520,316 @@ def reopen_check(e: dict, folder_back: bool, now: float) -> str:
     return nothing_to_reopen(e, back, repo_of(e), now)
 
 
+class RebuildError(Exception):
+    """A Reopen couldn't make the row's folder again: ``status`` is what the
+    reopen answers with, the message says why in a plain sentence."""
+
+    def __init__(self, words: str, status: int = 409):
+        super().__init__(words)
+        self.status = status
+
+
+#: One rebuild at a time: two presses of Reopen never make two folders.
+_REBUILD_LOCK = threading.Lock()
+
+#: Sibling names tried when something stands at the old path.
+_SIBLINGS = 50
+
+
+def _registered(repo: str) -> "dict":
+    """git's worktree list of ``repo`` → ``{realpath: locked}``."""
+    cp = gitutil.git(
+        ["worktree", "list", "--porcelain"],
+        repo,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+    )
+    out: dict = {}
+    if cp.returncode != 0:
+        return out
+    for block in (cp.stdout or "").split("\n\n"):
+        lines = block.splitlines()
+        if lines and lines[0].startswith("worktree "):
+            out[os.path.realpath(lines[0][len("worktree ") :])] = any(
+                ln == "locked" or ln.startswith("locked ") for ln in lines
+            )
+    return out
+
+
+def _branch_source(repo: str, branch: str) -> str:
+    """What a rebuilt folder checks out: ``refs/heads/<branch>`` when the
+    local branch is there, else a remote's copy as last fetched
+    (``refs/remotes/<remote>/<branch>``, origin first), else ""."""
+    if gitutil.ref_exists(repo, "refs/heads/" + branch, timeout=10):
+        return "refs/heads/" + branch
+    cp = gitutil.git(
+        ["for-each-ref", "--format=%(refname)", "refs/remotes/*/" + branch],
+        repo,
+        timeout=10,
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    refs = sorted((cp.stdout or "").split()) if cp.returncode == 0 else []
+    if not refs:
+        return ""
+    origin = "refs/remotes/origin/" + branch
+    return origin if origin in refs else refs[0]
+
+
+def _free_place(path: str, taken: dict) -> str:
+    """``path`` when nothing stands there (git's note of a missing folder
+    there doesn't count: it is cleared for this path), else the first free
+    ``<path>-2``, ``-3``… that git doesn't list either."""
+    if not os.path.lexists(path) and not taken.get(os.path.realpath(path)):
+        return path
+    for n in range(2, _SIBLINGS + 2):
+        cand = "%s-%d" % (path, n)
+        if not os.path.lexists(cand) and os.path.realpath(cand) not in taken:
+            return cand
+    return ""
+
+
+def is_worktree_folder(path: str) -> bool:
+    """Whether ``path`` is a folder git can work in (it has its ``.git``):
+    a folder there without one is something else standing at the path."""
+    return (
+        bool(path)
+        and os.path.isdir(path)
+        and os.path.lexists(os.path.join(path, ".git"))
+    )
+
+
+def stands_in(e: dict, path: str) -> bool:
+    """Whether the folder at ``path`` is something else standing where the
+    worktree session ``e``'s folder was: the row names its repository and
+    branch, and the folder has no ``.git`` (a worktree always has one)."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    if data.get("general") or not may_rebuild(e):
+        return False
+    if not repo_of(e) or not e.get("branch"):
+        return False
+    return os.path.isdir(path) and not is_worktree_folder(path)
+
+
+def may_rebuild(e: dict) -> bool:
+    """A row Reopen makes a folder for when its own is gone: a worktree
+    session's (never an in-place one's: that folder is the person's own), or
+    a General session's. One whose folder waits in Left over or the Trash
+    is brought back from there instead."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    if data.get("general"):
+        return True
+    return not (e.get("in_place") or data.get("in_place"))
+
+
+def rebuild_folder(e: dict, path: str) -> dict:
+    """Make the Recently closed row ``e``'s folder again; its own (``path``)
+    is gone (the owner's ruling, 2027-01-02):
+
+    * a worktree session: a new worktree of its repository at ``path``, or
+      at the first free sibling name when something stands there, on its
+      branch — the local one, else a remote's copy as last fetched (no
+      network), from which the local branch is made first;
+    * a General session: its folder under the General root, made again.
+
+    → ``{"path", "from", "conversation": "resumed"|"fresh", "words"}``;
+    the agent picks up its conversation where the provider can find it (the
+    same folder, or carried to the new one, ``carries_conversation``), else
+    starts fresh there. Raises :class:`RebuildError` with a plain sentence:
+    its repository gone or unreadable, no branch anywhere, its branch open
+    in another folder, a full disk, no free name."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    title = str(e.get("title") or data.get("title") or "it")
+    program = str(data.get("program") or "")
+    if data.get("general"):
+        from backend.session import general as _general
+
+        if not path or not _general.IsGeneralFolder(path):
+            raise RebuildError(
+                "%s's folder is gone and wasn't in MindFlock's General folder, "
+                "so it isn't made again." % title,
+                410,
+            )
+        with _REBUILD_LOCK:
+            os.makedirs(path, exist_ok=True)
+        return _rebuilt(title, program, path, path, "", "as an empty folder")
+    repo = repo_of(e)
+    branch = str(e.get("branch") or "")
+    if not repo or not os.path.isdir(repo):
+        raise RebuildError(
+            "%s's folder is gone, and so is its project %s, so there is nothing "
+            "to make it again from." % (title, repo or "(unknown)"),
+            410,
+        )
+    if not path:
+        raise RebuildError(
+            "%s has no folder on record, so it can't be reopened." % title
+        )
+    with _REBUILD_LOCK:
+        if is_worktree_folder(path):  # made meanwhile (another press): use it
+            return _rebuilt(title, program, path, path, "", "")
+        listed = gitutil.git(
+            ["rev-parse", "--git-dir"], repo, timeout=10, stdin=subprocess.DEVNULL
+        )
+        if listed.returncode != 0:
+            raise RebuildError(
+                "%s's folder is gone and its project %s can't be read as a git "
+                "repository, so it isn't made again." % (title, repo),
+                410,
+            )
+        src = _branch_source(repo, branch) if branch else ""
+        if not src:
+            raise RebuildError(
+                "%s's folder and its branch %s are gone, so there is nothing to "
+                "reopen." % (title, branch or "(none)"),
+                410,
+            )
+        parent = os.path.dirname(path)
+        if not os.path.isdir(parent):
+            raise RebuildError(
+                "%s's folder can't be made again: the folder it was in, %s, isn't "
+                "there (a disk that isn't connected?)." % (title, parent)
+            )
+        from backend.web.core import finished_tidy as _tidy
+        from backend.web.core import removals
+
+        if _tidy._free_bytes(parent) < _tidy.MIN_FREE_BYTES:
+            raise RebuildError(
+                "The disk is full, so %s's folder can't be made again yet. Free "
+                "some space and reopen it again." % title,
+                507,
+            )
+        taken = _registered(repo)
+        if taken.get(os.path.realpath(path)) is False:
+            # git still lists the folder deleted by hand (or the one now
+            # standing there, without a .git): only that note goes, so its
+            # branch is free again — never a locked one (a held folder's),
+            # never the folder standing there.
+            removals.forget(
+                repo,
+                path,
+                "a Reopen makes its missing folder again",
+                stand_in=os.path.lexists(path),
+            )
+            taken = _registered(repo)
+        where = _free_place(path, taken)
+        if not where:
+            raise RebuildError(
+                "%s's folder can't be made again: %s and its next %d names are all "
+                "taken." % (title, path, _SIBLINGS)
+            )
+        made_branch = ""
+        if not src.startswith("refs/heads/"):
+            cp = gitutil.git(
+                ["branch", "--no-track", branch, src],
+                repo,
+                timeout=30,
+                stdin=subprocess.DEVNULL,
+            )
+            if cp.returncode != 0:
+                raise RebuildError(
+                    "%s's folder can't be made again: its branch %s couldn't be "
+                    "made from %s (%s)."
+                    % (title, branch, src[len("refs/remotes/") :], _last(cp))
+                )
+            made_branch = src[len("refs/remotes/") :]
+            # It follows the copy it came from where that remote is set up
+            # (a ref alone, with no remote, follows nothing): best effort.
+            gitutil.git(
+                ["branch", "--set-upstream-to=" + made_branch, branch],
+                repo,
+                timeout=30,
+                stdin=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        cp = gitutil.git(
+            ["worktree", "add", where, branch],
+            repo,
+            timeout=600,
+            stdin=subprocess.DEVNULL,
+        )
+        if cp.returncode != 0:
+            why = _last(cp)
+            if "already checked out" in why or "already used by worktree" in why:
+                raise RebuildError(
+                    "%s can't be reopened on its branch %s: that branch is open "
+                    "in another folder now (%s)." % (title, branch, why)
+                )
+            raise RebuildError(
+                "%s's folder couldn't be made again at %s: %s." % (title, where, why)
+            )
+    try:  # its setup (dependencies, hooks), as for a put-away folder put back
+        from backend.web.core import worktree_setup as _wts
+
+        _wts.start_setup(title, repo, where)
+    except Exception:  # noqa: BLE001 — the agent can still start
+        pass
+    return _rebuilt(title, program, path, where, made_branch, "")
+
+
+def _last(cp) -> str:
+    lines = ((cp.stderr or "") + "\n" + (cp.stdout or "")).strip().splitlines()
+    return lines[-1].strip() if lines else "git failed"
+
+
+def _rebuilt(
+    title: str, program: str, old: str, where: str, remote: str, how: str
+) -> dict:
+    """The rebuild's answer, and its conversation carried when it can be."""
+    conversation = "fresh"
+    try:
+        from backend import providers
+
+        prov = providers.resolve(program) if program else None
+    except Exception:  # noqa: BLE001
+        prov = None
+    try:
+        can_resume = bool(prov is not None and prov.launcher_spec().resume_flag)
+    except Exception:  # noqa: BLE001
+        can_resume = False
+    if can_resume:
+        if where == old:
+            conversation = "resumed"
+        elif prov.carries_conversation():
+            try:
+                prov.carry_workdir(old, where)
+                conversation = "resumed"
+            except Exception:  # noqa: BLE001 — it starts fresh instead
+                conversation = "fresh"
+    made = how or (
+        "from its branch's copy on %s (as last fetched)" % remote
+        if remote
+        else "from its branch"
+    )
+    words = "Its folder was gone, so it was made again %s%s; %s." % (
+        made,
+        "" if where == old else " at %s (something else was at %s)" % (where, old),
+        (
+            "the agent picks up its conversation"
+            if conversation == "resumed"
+            else "the agent starts fresh (its conversation can't follow it there)"
+        ),
+    )
+    try:
+        from backend import log
+
+        if log.InfoLog is not None:
+            log.InfoLog.Printf("reopen %s: %s", title, words)
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "path": where,
+        "from": remote or "",
+        "conversation": conversation,
+        "words": words,
+    }
+
+
 def stale_unreopenable(e: dict, now: float) -> bool:
     """A row with nothing to reopen leaves the list on its own once older
     than :data:`WIPED_MIN_AGE_S`, the deleted sessions' age rule (one whose
-    date can't be read stays)."""
+    date can't be read stays). Asked only for :data:`NOTHING_TO_REOPEN`:
+    a row whose project is gone (:data:`PROJECT_GONE`) stays listed."""
     ts = _closed_epoch(e)
     return bool(ts) and now - ts > WIPED_MIN_AGE_S
 

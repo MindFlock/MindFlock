@@ -51,6 +51,7 @@ that the cleanup's modules hold no other removal or kill, that only
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import subprocess
 import time
@@ -559,10 +560,16 @@ def _git(
     return cp
 
 
-def forget(repo: str, path: str, why: str) -> bool:
+def forget(repo: str, path: str, why: str, stand_in: bool = False) -> bool:
     """Make git forget the worktree ``path`` that the caller has just
     removed → whether it did. Nothing when the folder is there, or git
-    lists it locked."""
+    lists it locked.
+
+    ``stand_in``: the folder at ``path`` is something else now (it has no
+    ``.git``; git itself refuses ``worktree remove`` then): only git's own
+    admin folder for that entry goes — never the folder standing there."""
+    if stand_in:
+        return _forget_stand_in(repo, path, why)
     if not repo or not path or os.path.lexists(path) or not os.path.isdir(repo):
         return False
     try:
@@ -591,6 +598,61 @@ def forget(repo: str, path: str, why: str) -> bool:
                 _git(repo, ["worktree", "remove", "--force", p], why, 60).returncode
                 == 0
             )
+    return False
+
+
+def _forget_stand_in(repo: str, path: str, why: str) -> bool:
+    """:func:`forget` for a folder at ``path`` that isn't the worktree git
+    lists there (no ``.git`` in it): git's admin folder for it goes, found
+    by its ``gitdir`` file naming ``<path>/.git``; not when locked."""
+    if not repo or not path or not os.path.isdir(repo):
+        return False
+    if not os.path.isdir(path) or os.path.lexists(os.path.join(path, ".git")):
+        return False
+    try:
+        common = subprocess.run(
+            [
+                "git",
+                "-C",
+                repo,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            env=_gitutil.safe_env(),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    admin_root = os.path.join(common, "worktrees") if common else ""
+    if not admin_root or not os.path.isdir(admin_root):
+        return False
+    want = os.path.join(os.path.realpath(path), ".git")
+    for name in sorted(os.listdir(admin_root)):
+        admin = os.path.join(admin_root, name)
+        try:
+            with open(os.path.join(admin, "gitdir"), encoding="utf-8") as f:
+                gd = f.read().strip()
+        except OSError:
+            continue
+        if (
+            not gd
+            or os.path.join(os.path.realpath(os.path.dirname(gd)), ".git") != want
+        ):
+            continue
+        if os.path.lexists(os.path.join(admin, "locked")) or os.path.islink(admin):
+            return False
+        err = ""
+        try:
+            shutil.rmtree(admin)
+        except OSError as exc:
+            err = exc.strerror or str(exc)
+        _log("forget worktree note", admin, why, err)
+        return not err
     return False
 
 

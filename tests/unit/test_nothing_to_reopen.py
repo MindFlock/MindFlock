@@ -72,13 +72,70 @@ def test_a_folder_still_there_is_reopenable(env):
 
 def test_a_repository_that_cannot_be_read_is_reopenable(env, tmp_path):
     _gone(env, "w-unsure")
-    moved = str(tmp_path / "drive-not-mounted")
-    os.rename(env["repo"], moved)
+    dot_git = os.path.join(env["repo"], ".git")
+    moved = str(tmp_path / "git-aside")
+    os.rename(dot_git, moved)
     try:
         row = _listed()["w-unsure-1"]
     finally:
-        os.rename(moved, env["repo"])
+        os.rename(moved, dot_git)
     assert row["reopenable"] is True
+
+
+def _repo_at(entry, repo):
+    def _set(items):
+        for e in items:
+            if e.get("id") == entry["id"]:
+                e["data"]["worktree"]["repo_path"] = repo
+        return items
+
+    rc.update(_set)
+
+
+def test_a_project_on_a_disk_not_connected_is_reopenable(env, tmp_path):
+    """The folder its project was in is missing too: a disk not connected,
+    not a project deleted — unsure, so reopenable."""
+    entry = _gone(env, "w-disk")
+    _repo_at(entry, str(tmp_path / "usb-disk" / "code" / "repo"))
+    row = _listed()["w-disk-1"]
+    assert row["reopenable"] is True and row["reopen_reason"] == ""
+
+
+def test_a_project_right_under_where_disks_attach_is_reopenable():
+    assert rc._project_gone("/Volumes/NoSuchDisk-mf-test") is False
+    assert rc._project_gone("/mnt/no-such-disk-mf-test") is False
+    assert rc._project_gone("relative/repo") is False
+    assert rc._project_gone("") is False
+
+
+def test_a_project_that_is_gone_is_nothing_to_reopen(env):
+    """Its folder is gone and so is its project, while the folder the
+    project was in is there: the row says so before anyone presses."""
+    _gone(env, "w-noproj", branch_too=False)
+    shutil.rmtree(env["repo"])
+    row = _listed()["w-noproj-1"]
+    assert row["reopenable"] is False
+    assert (
+        row["reopen_reason"] == rc.PROJECT_GONE == "its folder and its project are gone"
+    )
+
+
+def test_a_gone_project_with_its_folder_still_there_is_reopenable(env):
+    closed(env, "w-here-noproj")
+    shutil.rmtree(env["repo"])
+    row = _listed()["w-here-noproj-1"]
+    assert row["exists"] is True and row["reopenable"] is True
+
+
+def test_a_gone_project_is_not_taken_off_the_list_by_age(env):
+    """The age rule is for a folder and a branch both gone; a row whose
+    project is gone stays listed, whatever its age."""
+    _gone(env, "w-noproj-old", branch_too=False, ago=8 * DAY)
+    shutil.rmtree(env["repo"])
+    rows = _listed()
+    assert rows["w-noproj-old-1"]["reopen_reason"] == rc.PROJECT_GONE
+    assert any(e["id"] == "w-noproj-old-1" for e in rc._load_recently_closed())
+    assert rc.removed_notice() is None
 
 
 def test_nothing_to_reopen_leaves_the_list_once_a_week_old(env):
@@ -146,6 +203,13 @@ def test_the_web_list_says_the_same(env):
     assert rows["w-web-1"]["reopen_reason"] == rc.NOTHING_TO_REOPEN
     for rid in ("w-webkeep-1", "w-webhere-1"):
         assert rows[rid]["reopenable"] is True and rows[rid]["reopen_reason"] == ""
+
+
+def test_the_web_list_says_a_gone_project_too(env):
+    _gone(env, "w-webnoproj", branch_too=False)
+    shutil.rmtree(env["repo"])
+    row = _recent()["w-webnoproj-1"]
+    assert row["reopenable"] is False and row["reopen_reason"] == rc.PROJECT_GONE
 
 
 def test_the_web_list_lets_a_week_old_one_go_too(env):

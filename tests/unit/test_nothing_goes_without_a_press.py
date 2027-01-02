@@ -166,6 +166,12 @@ BEHIND = {
         _REOPEN,
         "Reopen: its own fresh checkout, undone when it fails",
     ),
+    "backend/web/core/recently_closed.py::rebuild_folder": (
+        PRESS,
+        _REOPEN,
+        "Reopen of a row whose folder was deleted by hand: only git's note of "
+        "that missing folder (never a locked one, never a folder standing there)",
+    ),
     "backend/web/core/finished_tidy.py::_drop_empty_parents": (
         PRESS,
         _TIDY_DOORS,
