@@ -847,7 +847,7 @@ Rules:
 
 - `flight.changed` — any state/cursor change, data: `{id, plan_name, session, state, cursor, step: {id, kind, title, state}, reason}`.
 - `flight.needs_you` — a flight parked on a *you* step (or a verify step with open human items), data as above plus `text`, `items`. This also makes a bell row (`outbox.WAITING_ACTIONS` gains `flight_you`) and an ntfy push via a notify rule `flight_needs_you`.
-- `flight.finished` — done, halted or cancelled, data as `flight.changed`.
+- `flight.finished` — done, halted or cancelled, data as `flight.changed` plus `title`, the push's headline by how it ended ("Route finished", "Route finished; CI failed and was skipped", "Route stopped at Verify"; core.flights `finish_title`, the words every place says a route ended). A done route's `detail` names any stop that failed and was moved past ("P finished; CI failed and was skipped"); a halted one with no reason says where it stopped ("P: stopped at Verify").
 - `flight.notified` — a Notify stop's text went out, data as `flight.changed`
   plus `text`, `title`, `phone` (whether the phone got it) and `why` (why not);
   the bell lists it as "<title>: <text>".

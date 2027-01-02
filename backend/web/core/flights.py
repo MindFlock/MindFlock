@@ -4265,6 +4265,42 @@ def you_text(flight: dict) -> Tuple[str, List[str]]:
     return cur["title"], []
 
 
+#: The states a route ends in.
+FINISHED_STATES = ("done", "halted", "cancelled")
+
+
+def finish_title(flight: dict) -> str:
+    """A finished route's headline, the same words everywhere it is said:
+    "Route finished", "Route finished; CI failed and was skipped" or "Route
+    stopped at Verify". A route that stopped, or passed a failure by
+    skipping it, never reads a plain "finished" (day-two audit)."""
+    if flight.get("state") in ("halted", "cancelled"):
+        return "Route stopped at %s" % (step_view(flight).get("title") or "a stop")
+    skipped = skipped_failures(flight)
+    if not skipped:
+        return "Route finished"
+    return "Route finished; %s failed and %s skipped" % (
+        ", ".join(skipped[:3]) + (" and more" if len(skipped) > 3 else ""),
+        "was" if len(skipped) == 1 else "were",
+    )
+
+
+def skipped_failures(flight: dict) -> List[str]:
+    """The titles of the stops that failed and were moved past
+    (``on_fail: skip``), in route order."""
+    states = flight.get("step_states") or {}
+    out: List[str] = []
+    for s in flight.get("steps") or []:
+        ss = states.get(s.get("id")) if isinstance(s, dict) else None
+        if not isinstance(ss, dict) or ss.get("state") != "failed":
+            continue
+        if (ss.get("detail") or {}).get("moved_on"):
+            out.append(
+                re.sub(r"\s+", " ", str(s.get("title") or s.get("kind") or "a stop"))
+            )
+    return out
+
+
 def event_data(flight: dict) -> dict:
     """The ``flight.*`` event payload (docs/flights.md "Events")."""
     step = step_view(flight)
@@ -4292,9 +4328,31 @@ def event_data(flight: dict) -> dict:
         )
     elif flight["state"] in ("halted", "cancelled") and flight["reason"]:
         detail = "%s: %s" % (flight["plan_name"], flight["reason"])
+    elif flight["state"] == "halted":
+        # No reason kept: at least where it stopped (day-two audit: the
+        # push read "Route finished" over "plan · step").
+        detail = "%s: stopped at %s" % (
+            flight["plan_name"],
+            step.get("title") or "a stop",
+        )
+    elif flight["state"] == "cancelled":
+        detail = "%s: stopped" % flight["plan_name"]
     elif flight["state"] == "done":
         detail = "%s finished" % flight["plan_name"]
+        skipped = skipped_failures(flight)
+        if skipped:
+            # A failed stop set to move on is passed, not fine: the finish
+            # says so, never a plain "finished".
+            detail += "; %s failed and %s skipped" % (
+                ", ".join(skipped[:3]) + (" and more" if len(skipped) > 3 else ""),
+                "was" if len(skipped) == 1 else "were",
+            )
+    extra = {}
+    if flight["state"] in FINISHED_STATES:
+        # The push's headline (notify "flight_finished" is "{title}").
+        extra["title"] = finish_title(flight)
     return {
+        **extra,
         "id": flight["id"],
         "plan_name": flight["plan_name"],
         "session": flight["session"],
