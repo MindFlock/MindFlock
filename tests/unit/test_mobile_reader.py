@@ -269,3 +269,63 @@ def test_hub_rows_download_to_the_phone():
     # A secret asks on the button, never a native dialog.
     assert 'btn.textContent = "Download anyway";' in dl
     assert "confirm(" not in dl
+
+
+# --------------------------------------------------------------------------- #
+# A sleeping session opened on the Reader says it is asleep
+# --------------------------------------------------------------------------- #
+def test_select_says_asleep_whichever_tab_opens():
+    """A finished session opens on the Reader, where connect() returns before
+    its own asleep line (the terminal is off screen): select() says it, like
+    loading and paused, so the phone never opens a sleeper in silence (e2e
+    test_the_phone_opens_a_sleeping_session_without_waking_it)."""
+    js = _js()
+    sel = js.split("  function select(title) {")[1].split("\n  }\n")[0]
+    asleep = sel.index("} else if (agentAsleep(title)) {")
+    assert sel.index("agentPaused(title)") < asleep < sel.index("\n      connect();")
+    branch = sel[asleep : sel.index("} else {", asleep)]
+    assert "awaitingReady = title;" in branch
+    assert "setStatus(ASLEEP_LINE);" in branch
+
+
+@needs_node
+def test_a_sleeper_woken_on_the_reader_lets_its_asleep_line_go():
+    js = _js()
+    script = (
+        r"""
+var ASLEEP_LINE = "Asleep. Wakes on your next message";
+var statusEl = { textContent: "" };
+var awaitingReady, current, asleep, onScreen, connects;
+function isLoading() { return false; }
+function agentPaused() { return false; }
+function agentAsleep() { return asleep; }
+function termOnScreen() { return onScreen; }
+function connect() { connects++; }
+function setStatus(m) { statusEl.textContent = m; }
+"""
+        + _whole(js, "attachWhenReady")
+        + r"""
+function run(o) {
+  current = "docs-refresh"; awaitingReady = "docs-refresh"; connects = 0;
+  statusEl.textContent = o.line; asleep = o.asleep; onScreen = o.onScreen;
+  attachWhenReady();
+  return { line: statusEl.textContent, waiting: awaitingReady, connects: connects };
+}
+console.log(JSON.stringify({
+  still: run({ line: ASLEEP_LINE, asleep: true, onScreen: false }),
+  reader: run({ line: ASLEEP_LINE, asleep: false, onScreen: false }),
+  term: run({ line: ASLEEP_LINE, asleep: false, onScreen: true }),
+  other: run({ line: "pushed", asleep: false, onScreen: false }),
+}));
+"""
+    )
+    out = _run(script)
+    line = "Asleep. Wakes on your next message"
+    # Still asleep: the line stays and it keeps waiting.
+    assert out["still"] == {"line": line, "waiting": "docs-refresh", "connects": 0}
+    # Woken on the Reader: nothing attaches to clear it, so the wait does.
+    assert out["reader"]["line"] == "" and out["reader"]["waiting"] == ""
+    # On the terminal the socket's onopen clears it, as before.
+    assert out["term"] == {"line": line, "waiting": "", "connects": 1}
+    # Only its own line: another message is left alone.
+    assert out["other"]["line"] == "pushed"

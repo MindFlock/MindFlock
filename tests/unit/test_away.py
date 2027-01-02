@@ -154,6 +154,47 @@ def test_a_landed_session_is_a_finished_row_once_and_only_while_it_exists():
     assert s["finished"]["count"] == 2
 
 
+def work(title, since, stage="done", line="Checked live, it works"):
+    return {
+        "id": "w-" + title,
+        "title": title,
+        "stage": stage,
+        "line": line,
+        "since": since,
+    }
+
+
+def test_work_checked_live_while_away_is_a_finished_row_once():
+    """The web counted these on its own (AwayStrip withCheckedLive) while the
+    phone read the server's rows: each screen had its own "finished". The
+    server counts them now, so every screen reads one number."""
+    cards = [card("c5", "to_check", T0 + H, "done-a")]
+    rows = [row("done-a"), row("live-b"), row("merged-c")]
+    items = [
+        work("live-b", T0 + 2 * H),
+        work("done-a", T0 + 3 * H),  # has its card already
+        work("merged-c", T0 + 2 * H, line="Merged"),  # merged is not done
+        work("live-old", T0 - H),  # before you left
+        work("deploying", T0 + 2 * H, stage="deploy", line="Checked live, it works"),
+    ]
+    s = A.summary(cards, rows, now=T0 + 18 * H, away=AWAY, landed=[], work=items)
+    got = [(r["session"], r["card"]) for r in s["finished"]["rows"]]
+    assert got == [("done-a", "c5"), ("live-b", "")]
+    assert s["finished"]["rows"][1]["short"] == "Checked live, it works"
+    assert s["finished"]["rows"][1]["at"] == T0 + 2 * H
+    assert s["finished"]["count"] == len(s["finished"]["rows"]) == 2
+    # Landed and checked live, the same session: one row.
+    both = A.summary(
+        [],
+        rows,
+        now=T0 + 18 * H,
+        away=AWAY,
+        landed=[{"session": "live-b", "at": T0 + H}],
+        work=items[:1],
+    )
+    assert [r["session"] for r in both["finished"]["rows"]] == ["live-b"]
+
+
 def test_nothing_changed_while_away_is_no_strip():
     cards = [card("c1", "blocked", T0 - H, "old-ask")]
     rows = [row("old-ask"), row("busy", "working")]
@@ -283,5 +324,16 @@ def test_current_reads_this_computers_rows_and_the_other_computers(monkeypatch):
         D, "decisions", lambda: [card("c1", "to_check", T0 + H, "here")]
     )
     monkeypatch.setattr(A, "absence", lambda now=None: dict(AWAY))
+    from backend.web.core import work_open as W
+
+    monkeypatch.setattr(
+        W,
+        "listing",
+        lambda rows=None, with_done=False, now=None: {
+            "items": [work("checked", T0 + 2 * H)] if with_done else []
+        },
+    )
     s = A.current(now=T0 + 18 * H)
     assert [r["session"] for r in s["running"]["rows"]] == ["here", "mini::far"]
+    # Work checked live comes from the same list GET /api/work-open?done=1 reads.
+    assert [r["session"] for r in s["finished"]["rows"]] == ["here", "checked"]
