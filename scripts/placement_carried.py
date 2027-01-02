@@ -212,6 +212,45 @@ class Wire:
 # --------------------------------------------------------------------------- #
 # What a device holds
 # --------------------------------------------------------------------------- #
+#: The memory every pretend computer reads (a fake ``/proc/meminfo``,
+#: ``MINDFLOCK_MEMORY_PROC_ROOT``, read on every OS): roomy and the same on
+#: every run. They all run on this one machine, so its real memory made
+#: their room whatever it had free while other tests ran beside the walk:
+#: the mac-mini read no room with 6 GB free (the reserve and the agents
+#: still starting on every pretend computer counted against one machine).
+#: Room is the walk's to say: ``cap`` (1 = full, 0 = no cap).
+ROOMY_MEMINFO_KB = {
+    "MemTotal": 64 * 1024 * 1024,
+    "MemFree": 40 * 1024 * 1024,
+    "MemAvailable": 48 * 1024 * 1024,
+    "SwapTotal": 0,
+    "SwapFree": 0,
+}
+
+
+def _roomy_memory(dev: Device) -> None:
+    """``dev`` reads :data:`ROOMY_MEMINFO_KB`, no memory stall and no swap,
+    from a fake ``/proc`` in its own scratch folder, set after every env it
+    builds (its start and any restart)."""
+    build = dev.build_env
+
+    def build_env() -> Dict[str, str]:
+        env = build()
+        root = dev.scratch / "fakeproc"
+        (root / "pressure").mkdir(parents=True, exist_ok=True)
+        (root / "meminfo").write_text(
+            "".join("%s: %d kB\n" % kv for kv in ROOMY_MEMINFO_KB.items())
+        )
+        quiet = "avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+        (root / "pressure" / "memory").write_text("some " + quiet + "full " + quiet)
+        (root / "vmstat").write_text("pswpin 0\npswpout 0\noom_kill 0\n")
+        env["MINDFLOCK_MEMORY_PROC_ROOT"] = str(root)
+        dev.env = env
+        return env
+
+    dev.build_env = build_env  # type: ignore[method-assign]
+
+
 def cap(dev: Device, n: int) -> None:
     """``general.max_live_agents``: 1 = no room once one session runs, 0 = no
     cap. Returns once the server goes by it (it re-reads every 30 s)."""
@@ -389,6 +428,8 @@ class World:
                 run_dir=run_dir / n,
                 scratch_parent=str(self.shared),
             )
+        for d in self.devs.values():
+            _roomy_memory(d)
         self.senders = [self.devs[n] for n in senders]
         self.mini = self.devs[MINI]
         self.laptop = self.devs[LAPTOP]
@@ -435,17 +476,45 @@ class World:
         """``d`` has a current report of the mac-mini (``room``: that it has
         room, or that it has none)."""
 
+        last: Dict[str, Any] = {}
+
         def seen() -> bool:
             d.api("POST", "/api/devices/refresh", {})
-            _st, devs = d.api("POST", "/api/placement/refresh", {})
+            st, devs = d.api("POST", "/api/placement/refresh", {})
+            last.clear()
+            last.update(status=st, mini="not listed")
             for p in (devs or {}).get("peers", []):
-                if p.get("device") == MINI and p.get("ok") and p.get("report"):
-                    left = (p["report"].get("headroom") or {}).get("room_for")
+                if p.get("device") != MINI:
+                    continue
+                h = (p.get("report") or {}).get("headroom") or {}
+                # What it lacked, for the failure: the wait says only False.
+                last.update(
+                    mini="listed",
+                    ok=p.get("ok"),
+                    report=bool(p.get("report")),
+                    rtt_ms=p.get("rtt_ms"),
+                    room_for=h.get("room_for"),
+                    memory=(h.get("memory") or {}).get("level"),
+                    available_mb=(h.get("memory") or {}).get("available_mb"),
+                )
+                if p.get("ok") and p.get("report"):
+                    left = h.get("room_for")
                     fast = (p.get("rtt_ms") or 0) <= pp.SLOW_LINK_MS
                     return fast and (room is None or (left != 0) is room)
             return False
 
-        wait("%s to know the mac-mini's room" % d.name, seen, 60, 1)
+        try:
+            wait("%s to know the mac-mini's room" % d.name, seen, 60, 1)
+        except TimeoutError as e:
+            # The mini's own reading of why: its launch gate's budget.
+            _c, gate = self.mini.api("GET", "/api/launch-gate")
+            b = ((gate or {}).get("budget") or {}) if isinstance(gate, dict) else {}
+            keys = ("why", "free_mb", "reserve_mb", "penalty_mb", "to_come_mb")
+            keys += ("session_mb", "live", "cap")
+            raise TimeoutError(
+                "%s; wanted room %s, last reading: %r; the mini says: %r"
+                % (e, room, last, {k: b.get(k) for k in keys})
+            ) from None
 
     def down(self) -> None:
         for d in reversed(list(self.devs.values())):
@@ -1131,7 +1200,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.error("%s already holds a run: use a new folder" % run_dir)
     fn, senders = PARTS[a.part]
     # A sandbox reads no memory by default, and a computer that can't read its
-    # memory rightly takes no sessions: read the machine's (nothing is written).
+    # memory rightly takes no sessions: the guard stays on, and each computer
+    # reads the fixed memory _roomy_memory gives it (nothing is written).
     os.environ["MFPREVIEW_MEMORY_GUARD"] = "1"
     r = Run()
     w = World(run_dir, senders)
