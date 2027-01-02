@@ -352,6 +352,12 @@ def pending(title: str) -> bool:
     return _pending_for(title) is not None
 
 
+def pending_record(title: str) -> Optional[Teardown]:
+    """The queued or running teardown of a session called ``title`` (None
+    when there is none): its ``panes`` say which processes were its own."""
+    return _pending_for(title)
+
+
 def wait(title: str, timeout: Optional[float] = None) -> bool:
     """Wait for the pending teardown of ``title``, if there is one. True
     when none is pending any more (at once when none was), False when it is

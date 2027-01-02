@@ -1405,7 +1405,10 @@ needs `--yes` and otherwise moves nothing (exit 1). A folder already in Left
 over, in the Trash or gone moves nothing (`Nothing moved: the folder of
 TITLE is in Left over.`); an in-place session's folder is your own and is
 never put away (exit 1), nor is a title not in Recently closed (exit 1).
-When the server keeps the folder it says why (exit 1). Prints `put away
+Straight after `mindflock close TITLE` it waits (up to a minute) for the
+close to finish stopping the agent, then decides; a program you left running
+in the folder still keeps it there. When the server keeps the folder it says
+why (exit 1). Prints `put away
 TITLE: its folder is in Left over (`mindflock leftovers`); `mindflock reopen
 TITLE` brings it all back`.
 
