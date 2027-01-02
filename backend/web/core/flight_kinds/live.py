@@ -63,11 +63,14 @@ def state_of(flight: dict) -> dict:
     item = _item_for(flight)
     if item is None:
         return {"id": "", "stage": "", "line": "", "kind": ""}
-    prod = _wo.production(item.get("slug") or "")
+    prod = _wo.production_with_usual(item.get("slug") or "", _wo.read())
     d = _wo.decide(item, prod)
+    # Nowhere to check live yet: the route goes on, as for a project with
+    # nothing to deploy (the work list keeps the question).
+    stage = "done" if d.get("code") == "no_place" else d["stage"]
     return {
         "id": item["id"],
-        "stage": d["stage"],
+        "stage": stage,
         "line": d["line"],
         "kind": prod["kind"],
     }

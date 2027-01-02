@@ -4386,7 +4386,9 @@ its own item, said in the parent's `why` ("2 workers still going"); a
 worker with its own pull request are their own. When the parent is gone, a
 worker with commits the parent never took (by patch, so a squash counts) and
 not on the live branch becomes its own item; the others leave. A session
-deleted with its branch is set aside ("You deleted it", with the done ones);
+deleted with its branch is set aside ("Set aside: you deleted its session",
+listed in `set_aside`, never called done), unless its pull request is still
+open: that work is still on its way and stays listed as open;
 a worker's delete leaves no item. A closed session whose folder has
 uncommitted changes is open work: "Closed with changes not committed".
 
@@ -4420,8 +4422,11 @@ own: Open card opens that card by its id, also when the session is closed.
 `stage` is decided by one function (`work_open.decide`), first match wins:
 
 - `done`: set aside by the person, or they said it works, or merged in a
-  project with nothing to deploy (or not set up, or "Not now"), or checked
-  live and every step passed with evidence;
+  project with nothing to deploy, or where they said "Not now" to where it
+  runs ("Merged · no live check set"), or checked live and every step passed
+  with evidence. Merged in a project nobody has said where it runs is not
+  done: `you`, "Merged", why "Not checked live: say where it runs" (code
+  `no_place`, no card of its own: the project's question is the card);
 - `building`: not merged yet and nothing waits on the person (its agent
   works, or its session waits to be merged or is closed);
 - `you`: not merged and its session waits on the person; or its pull
@@ -4502,7 +4507,8 @@ environment: `production`, `reach`, `ready`, `deploy_minutes`,
 `owner/name`, else the repository's path (`test_plans.settings_key`, which
 Verify reads too, so two folders with one name never share an answer).
 `nothing`: merged is done, never asked again. `later` ("Not now"): merged is
-done for now; asked again after the project's next merge a week later at the
+done, worded "Merged · no live check set" (any answer kept for the project
+counts); asked again after the project's next merge a week later at the
 earliest, three times at most.
 
 **The deploy** is seen only by what the project chose: `minutes` after the

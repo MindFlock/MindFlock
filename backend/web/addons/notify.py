@@ -719,7 +719,10 @@ NOTIFY_RULES: List[dict] = [
         "event": "flight.finished",
         "old": None,
         "new": None,
-        "title": "Route finished",
+        # "Route finished", "Route finished; CI failed and was skipped" or
+        # "Route stopped at Verify" (core.flights finish_title): a route
+        # that stopped never rings finished.
+        "title": "{title}",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 3,

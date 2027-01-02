@@ -86,6 +86,12 @@ LINE_CHECKING = "Checking it live"
 LINE_FAILED = "Live check failed: "
 LINE_WORKS = "Checked live, it works"
 LINE_MERGED = "Merged"
+#: Merged where the person said "Not now" to where it runs: finished, and
+#: saying it was never checked live.
+LINE_MERGED_NOT_NOW = "Merged · no live check set"
+#: Merged where nobody has said where it runs yet: not done, this is what
+#: is left (day-two audit).
+WHY_NO_PLACE = "Not checked live: say where it runs"
 LINE_SET_ASIDE = "Set aside, not checked live"
 LINE_BUILDING = "Being built"
 LINE_NOT_MERGED = "Not merged yet"
@@ -117,7 +123,9 @@ LINE_PR_CLOSED = "Pull request closed without merging"
 LINE_DEPLOY_LATE = "The deploy hasn't shown up"
 LINE_CHECK_LATE = "The live check hasn't answered"
 LINE_NO_CHECK = "No live check ran: "
-LINE_DELETED = "You deleted it"
+#: Work whose session was deleted with its branch: set aside, never done
+#: (day-two audit; the Not done list counts it with the set-aside ones).
+LINE_DELETED = "Set aside: you deleted its session"
 LINE_DIRTY_CLOSED = "Closed with changes not committed"
 LINE_NOTE_STUCK = "Couldn't give your note to it"
 #: Pushed, and the PR the Yes asked for did not open (decisions
@@ -590,7 +598,10 @@ def decide(
     * not merged: its pull request closed without merging is ``you``; its
       session waiting on the person is ``you``; else building, saying how
       long it has been open once that is a day or more
-    * merged in a project that is not set up, "nothing" or "later": done
+    * merged in a project with "nothing" to deploy, or where the person said
+      "Not now" to where it runs: done ("Merged · no live check set"); in a
+      project nobody has said where it runs: ``you``, "Not checked live: say
+      where it runs" (``no_place``, the project's question is its card)
     * the person said something is wrong: building while its agent fixes it,
       else failed with their words
     * the live check, or the deploy, failed: failed
@@ -625,7 +636,7 @@ def decide(
     def out(stage: str, line: str, why: str = "", code: str = "") -> dict:
         return {"stage": stage, "line": line, "why": why, "code": code}
 
-    if _f(item.get("set_aside_at")):
+    if _f(item.get("set_aside_at")) and not pr_still_open(item, merged_at):
         if item.get("deleted"):
             return out("done", LINE_DELETED, "You deleted it with its branch")
         return out("done", LINE_SET_ASIDE, "You set it aside")
@@ -681,13 +692,15 @@ def decide(
     kind = str(prod.get("kind") or "")
     asked = bool(_f(check.get("asked_at")))
     if kind != "runs" and not asked:
-        why = {
-            "nothing": "Nothing to deploy in this project",
-            "later": "Where this project runs is not set up yet",
-        }.get(kind, "Where this project runs is not set up")
         if check.get("state") == "passed":
             return out("done", LINE_WORKS, "Checked live")
-        return out("done", LINE_MERGED, why)
+        if kind == "nothing":
+            return out("done", LINE_MERGED, "Nothing to deploy in this project")
+        if kind == "later" or prod.get("answered"):
+            return out("done", LINE_MERGED_NOT_NOW, "You said not now to where it runs")
+        # Nobody said where it runs: merged is not done yet; the project's
+        # question (ask_projects) is the one thing left.
+        return out("you", LINE_MERGED, WHY_NO_PLACE, "no_place")
     state = str(check.get("state") or "")
     if state == "failed":
         words = _first_words(check.get("detail") or check.get("evidence") or "")
@@ -1032,6 +1045,18 @@ def repo_gone(item: dict) -> bool:
     return not root or not os.path.isdir(root)
 
 
+def pr_still_open(item: dict, merged_at: float) -> bool:
+    """A deleted session's pull request that is still open: its work is
+    still on its way (it can merge without the session), so it stays listed
+    as open, never set aside (day-two audit)."""
+    return bool(
+        item.get("deleted")
+        and item.get("pr_url")
+        and not merged_at
+        and item.get("pr_state") != "closed"
+    )
+
+
 def actions_for(item: dict, stage: str, code: str = "") -> List[str]:
     """What the person can do from here, in the order the UI offers them."""
     acts: List[str] = []
@@ -1220,12 +1245,13 @@ def listing(
         if (
             v["stage"] == "done"
             and _f(item.get("set_aside_at"))
-            and not item.get("deleted")
             and not item.get("remote")
             and not item.get("frozen")
         ):
             # Set aside, kept its days: it can come back after its Undo is
-            # gone (judge 10, newcomer 5), from a quiet fold at the end.
+            # gone (judge 10, newcomer 5), from a quiet fold at the end. A
+            # session deleted with its branch is set aside too (its line
+            # says so), so the list never calls that work done.
             v["set_aside_at"] = _f(item.get("set_aside_at"))
             set_aside.append(v)
         if v["stage"] == "done" and not with_done:
@@ -1262,7 +1288,8 @@ def listing(
         "items": items_out,
         "counts": counts,
         "ask_project": ask_projects(data, settings),
-        # Set aside by the person (not deleted), newest first: Reopen.
+        # Set aside by the person, or deleted with its branch, newest
+        # first: Reopen.
         "set_aside": set_aside,
     }
 
@@ -1394,8 +1421,10 @@ def production_with_usual(
     slug: str, data: dict, settings: Optional[Dict[str, dict]] = None
 ) -> dict:
     """:func:`production` plus ``usual_s``: the median time from merge to a
-    seen deploy over the project's recent deploys (0 when none yet)."""
+    seen deploy over the project's recent deploys (0 when none yet), and
+    ``answered``: the person answered where it runs (a "Not now" too)."""
     prod = production(slug, settings)
+    prod["answered"] = bool(slug) and slug in (data.get("asked") or {})
     lags = sorted(x for x in (data.get("lags") or {}).get(slug) or [] if x > 0)
     prod["usual_s"] = lags[len(lags) // 2] if lags else 0.0
     return prod
@@ -1417,7 +1446,7 @@ def close_round(data: dict, item: dict, now: float) -> Optional[dict]:
     ``mutate``). Work that was not finished (sent back as wrong) starts over
     in place. Returns the kept round, or None."""
     items = data.setdefault("items", {})
-    d = decide(item, production(item.get("slug") or ""), None, now)
+    d = decide(item, production_with_usual(item.get("slug") or "", data), None, now)
     kept = None
     if d["stage"] == "done":
         n = int(_f(item.get("round"))) + 1

@@ -1002,7 +1002,7 @@ def refs_moved(items: Optional[List[dict]] = None, now: Optional[float] = None) 
             or i.get("remote")
             or i.get("frozen")
             or _wo._f(i.get("merged_at"))
-            or _wo._f(i.get("set_aside_at"))
+            or (_wo._f(i.get("set_aside_at")) and not _wo.pr_still_open(i, 0.0))
             or not _wo.visible(i, by_id)
         ):
             continue
@@ -1231,7 +1231,9 @@ async def _resolve_merges(
         if not i.get("remote")
         and not i.get("frozen")
         and not _wo._f(i.get("merged_at"))
-        and not _wo._f(i.get("set_aside_at"))
+        # A deleted session's open pull request is still watched: it can
+        # merge (or close) without its session.
+        and (not _wo._f(i.get("set_aside_at")) or _wo.pr_still_open(i, 0.0))
         and _wo.visible(i, by_id)
     ]
     if look:

@@ -144,9 +144,11 @@ def test_a_broken_store_is_set_aside_never_fatal():
     [
         (_item(), RUNS, "building", wo.LINE_NOT_MERGED),
         (_item(session_open=False), RUNS, "building", wo.LINE_NOT_MERGED),
-        (_item(merged_at=NOW), {}, "done", wo.LINE_MERGED),
+        # Nobody said where it runs: merged, not done (day-two audit).
+        (_item(merged_at=NOW), {}, "you", wo.LINE_MERGED),
+        (_item(merged_at=NOW), {"answered": True}, "done", wo.LINE_MERGED_NOT_NOW),
         (_item(merged_at=NOW), {"kind": "nothing"}, "done", wo.LINE_MERGED),
-        (_item(merged_at=NOW), {"kind": "later"}, "done", wo.LINE_MERGED),
+        (_item(merged_at=NOW), {"kind": "later"}, "done", wo.LINE_MERGED_NOT_NOW),
         (_item(merged_at=NOW), RUNS, "deploy", wo.LINE_DEPLOY),
         (
             _item(merged_at=NOW, deploy={"seen_at": NOW}),
@@ -1193,3 +1195,25 @@ def test_not_merged_says_what_is_there_and_the_next_step():
         wo.decide(_item(), RUNS, {"title": "x", "status": "Running"}, NOW)["line"]
         == wo.LINE_NOT_MERGED
     )
+
+
+def test_merged_where_nobody_said_where_it_runs_is_not_done_until_answered():
+    """Day-two audit: merged work in a project never set up read done. It
+    reads "Merged" with the one thing left, and no card of its own (the
+    project's question is the card); "Not now" makes it finished, worded as
+    never checked live."""
+    _put(_item("A", merged_at=NOW))
+    got = wo.listing(rows=[], now=NOW + 60)["items"]
+    assert [(i["id"], i["stage"], i["line"]) for i in got] == [
+        ("A", "you", wo.LINE_MERGED)
+    ]
+    assert got[0]["why"] == wo.WHY_NO_PLACE == "Not checked live: say where it runs"
+    assert wo.listing(rows=[], now=NOW + 60)["counts"]["you"] == 1
+    d = wo.decide(wo.read()["items"]["A"], {"kind": ""}, None, NOW + 60)
+    assert d["code"] == "no_place" and d["code"] not in cards_mod.CARD_CODES
+    wo.note_asked(wo.read()["items"]["A"]["slug"], "later")
+    assert not wo.listing(rows=[], now=NOW + 120)["items"]
+    done = wo.listing(rows=[], now=NOW + 120, with_done=True)["items"]
+    assert [(i["stage"], i["line"]) for i in done] == [
+        ("done", "Merged · no live check set")
+    ]

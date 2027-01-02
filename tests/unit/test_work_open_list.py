@@ -168,6 +168,32 @@ def test_deleted_with_its_branch_is_set_aside_and_a_workers_leaves():
     done = {i["id"]: i for i in _listed(NOW + 60, done=True)["items"]}
     assert (done["A"]["stage"], done["A"]["line"]) == ("done", wo.LINE_DELETED)
     assert "reopen" in done["A"]["actions"]
+    # Set aside, never done (day-two audit): its line says so and it is
+    # counted with the set-aside ones, where Reopen is.
+    assert wo.LINE_DELETED == "Set aside: you deleted its session"
+    assert [v["id"] for v in _listed(NOW + 60)["set_aside"]] == ["A"]
+
+
+def test_a_deleted_session_whose_pull_request_is_open_stays_open_work():
+    """Day-two audit: deleting a session whose pull request was still open
+    called its work done. The pull request can still merge without the
+    session: the work stays listed as open, and is still watched."""
+    a = _row("alpha", "A", pr_url="https://github.com/acme/shop/pull/7")
+    sig = {"alpha": {"own": 3, "dirty": False, "base": "main"}}
+    _sync([a], NOW, sig)
+    _sync([], NOW + 60, sig, closed={"A": {"wiped": True}})
+    item = wo.read()["items"]["A"]
+    assert item["deleted"] is True and item["pr_url"]
+    listed = _listed(NOW + 60)
+    assert [i["id"] for i in listed["items"]] == ["A"]
+    assert listed["items"][0]["stage"] != "done"
+    assert not listed["set_aside"]
+    assert wo.pr_still_open(item, 0.0)
+    # Closed on the forge: nothing is on its way any more, it is set aside.
+    wo.mutate(lambda d: d["items"]["A"].update(pr_state="closed"))
+    listed = _listed(NOW + 120)
+    assert not listed["items"]
+    assert [v["id"] for v in listed["set_aside"]] == ["A"]
 
 
 def test_closed_with_changes_not_committed_is_open_work_and_says_so():

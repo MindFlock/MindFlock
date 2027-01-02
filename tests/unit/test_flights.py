@@ -1852,3 +1852,50 @@ def test_finished_flights_remove_nothing():
     with pytest.raises(F.FlightError) as err:
         F.op_remove_step(f, "s2", now=NOW)
     assert err.value.error == "finished"
+
+
+def test_a_finish_says_how_it_ended_and_names_a_skipped_failure():
+    """Day-two audit: every finish rang "Route finished" (halted and
+    cancelled too), and a failed stop set to move on read as a plain
+    "finished"."""
+    from backend.web.addons import notify
+
+    f = fly(
+        step("notify", "s1"), step("checks", "s2", on_fail="skip"), step("notify", "s3")
+    )
+
+    def ended(state, reason="", cursor=2, moved=True):
+        def fn(x):
+            x["state"], x["reason"], x["cursor"] = state, reason, cursor
+            x["step_states"]["s1"] = {"state": "done", "detail": {}}
+            x["step_states"]["s2"] = {"state": "failed", "detail": {"moved_on": moved}}
+
+        return F.mutate(f["id"], fn)
+
+    done = F.event_data(ended("done"))
+    assert done["title"].startswith("Route finished; ")
+    assert done["detail"].startswith("P finished; ")
+    assert done["detail"].endswith(" failed and was skipped")
+    ci = next(s["title"] for s in ended("done")["steps"] if s["id"] == "s2")
+    assert F.skipped_failures(ended("done")) == [ci]
+    assert done["detail"] == "P finished; %s failed and was skipped" % ci
+    assert done["title"] == "Route finished; %s failed and was skipped" % ci
+    clean = F.mutate(f["id"], lambda x: x["step_states"].pop("s2"))
+    assert F.event_data(clean)["detail"] == "P finished"
+    assert F.event_data(clean)["title"] == "Route finished"
+    halted = F.event_data(ended("halted", cursor=1, moved=False))
+    at = F.step_view(ended("halted", cursor=1, moved=False))["title"]
+    assert halted["title"] == "Route stopped at %s" % at
+    assert halted["detail"].startswith("P: stopped at ")
+    assert F.event_data(ended("halted", "CI failed", moved=False))["detail"] == (
+        "P: CI failed"
+    )
+    stopped = F.event_data(ended("cancelled"))
+    assert stopped["title"].startswith("Route stopped at ")
+    assert stopped["detail"] == "P: stopped"
+    # Unfinished flights carry no headline of their own.
+    assert "title" not in F.event_data(ended("running", moved=False))
+    # The push takes the headline from the event.
+    rule = next(r for r in notify.NOTIFY_RULES if r["id"] == "flight_finished")
+    env = {"session": "s", "data": halted}
+    assert notify._fill(rule["title"], env) == halted["title"]
