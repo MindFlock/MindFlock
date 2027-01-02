@@ -865,6 +865,66 @@ def test_a_detail_that_only_might_fit_is_offered_the_waiting_feature_first(
     assert "has not started yet" in leg["why"]
 
 
+def _talking_to(monkeypatch):
+    """The test router as the real one ends while Home talks to a session:
+    its pieces through ``_to_target`` (routes.dispatch ``_split``)."""
+    from backend.web.routes import dispatch as rt
+
+    stub = rt._split
+
+    def split(text, rows, tickets, settings, target=None, **_kw):
+        pieces = stub(text, rows, tickets, settings)
+        return rt._to_target(pieces, target, rows, text) if target else pieces
+
+    monkeypatch.setattr(rt, "_split", split)
+
+
+def test_a_detail_joins_the_waiting_feature_even_while_home_talks_to_another(
+    home, monkeypatch
+):
+    """The journey that failed about one run in six: Home was talking to a
+    session an earlier send had started, and the detail went there
+    ("Talking to …"), the waiting feature not even offered."""
+    _talking_to(monkeypatch)
+    e, feature = _waiting_feature(home)
+    r = home.post("/api/home/say", json={"text": DETAIL, "target": "csv-export"})
+    assert r.status_code == 200, r.text
+    leg = r.json()["entry"]["legs"][0]
+    assert leg["kind"] == "session" and leg["session"] == feature["session"]
+    assert "has not started yet" in leg["why"]
+    # Other words still go to the session talked to.
+    r = home.post(
+        "/api/home/say",
+        json={
+            "text": "fix the typo in the README install section",
+            "target": "csv-export",
+        },
+    )
+    assert r.json()["entry"]["legs"][0]["session"] == "csv-export"
+
+
+def test_unsure_while_home_talks_to_another_asks_with_both(home, monkeypatch):
+    _talking_to(monkeypatch)
+    _e, feature = _waiting_feature(home)
+    from backend.web.core import session_topics as topics
+
+    real = topics.rank
+
+    def unsure(text, rows, **kw):
+        out = real(text, rows, **kw)
+        for f in out:
+            f["sure"] = False
+        return out
+
+    monkeypatch.setattr(topics, "rank", unsure)
+    r = home.post("/api/home/say", json={"text": DETAIL, "target": "csv-export"})
+    leg = r.json()["entry"]["legs"][0]
+    assert leg["state"] == "held"
+    labels = [c["label"] for c in leg["choices"]]
+    assert labels[0].startswith(feature["session"] + " ·")
+    assert any(l.split(" ·")[0] == "csv-export" for l in labels[1:]), labels
+
+
 def test_the_questions_fit_work_behind_the_scenes():
     """No "How should it look?" for a webhook: the set follows what the
     sizer saw; each question asks one thing."""

@@ -2408,7 +2408,14 @@ def _to_waiting_starts(pieces: list, rows: list, person: str) -> list:
     was going to start new work (or was held) goes there without asking;
     likely, it is held with that start offered first. A line placed by a
     name, an @ or a cue stays where it is. Never a second session for the
-    same work."""
+    same work.
+
+    While Home talks to a session, a line placed there only because it is
+    the session talked to (``how`` "target") is no clear lead past a
+    waiting start: sure, it joins the start; likely, it is held with the
+    start first and the session talked to next (the owner's ruling; the
+    journey failed about one run in six, whenever an earlier session had
+    become the one talked to)."""
     waiting = []
     try:
         for b in _pr.batches():
@@ -2454,11 +2461,20 @@ def _to_waiting_starts(pieces: list, rows: list, person: str) -> list:
     out = []
     for piece in pieces:
         to = piece.get("to")
-        open_ = to is None or (
+        targeted = (
             isinstance(to, dict)
-            and (
-                (to.get("kind") == "new" and not to.get("named"))
-                or (to.get("kind") == "session" and piece.get("how") == "words")
+            and to.get("kind") == "session"
+            and piece.get("how") == "target"
+        )
+        open_ = (
+            targeted
+            or to is None
+            or (
+                isinstance(to, dict)
+                and (
+                    (to.get("kind") == "new" and not to.get("named"))
+                    or (to.get("kind") == "session" and piece.get("how") == "words")
+                )
             )
         )
         text = str(piece.get("text") or piece.get("quote") or "")
@@ -2496,7 +2512,7 @@ def _to_waiting_starts(pieces: list, rows: list, person: str) -> list:
                 )
             )
             continue
-        if to is not None and to.get("kind") == "session":
+        if to is not None and to.get("kind") == "session" and not targeted:
             # Placed on a session by its words, and the waiting start is
             # only likely: the router's place stands.
             out.append(piece)
