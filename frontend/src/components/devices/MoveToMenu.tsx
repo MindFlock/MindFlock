@@ -141,7 +141,7 @@ export function moveTargets(o: {
           : power?.on_battery
             ? "on battery"
             : c.report?.headroom?.room_for === 0
-              ? "no room"
+              ? noRoom(c.report.headroom.room_words)
               : "";
       const always = c.alwaysOn || !!cand?.always_on;
       return {
@@ -152,6 +152,14 @@ export function moveTargets(o: {
         note: why ? "" : [rule.note, c.moveNote || ""].filter(Boolean).join(" · "),
       };
     });
+}
+
+/** "no room", and why when the computer says (u10: the menu said only "no
+ * room" while the reason sat in GET /api/launch-gate): "no room: one more
+ * agent needs about 2 GB; 6 GB is free, but 5 GB is held back: …". */
+export function noRoom(words?: string): string {
+  const w = (words || "").trim();
+  return w ? "no room: " + w : "no room";
 }
 
 /** What does not travel, said before the click: the first port the session

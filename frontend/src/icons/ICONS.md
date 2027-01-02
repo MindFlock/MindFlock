@@ -51,6 +51,7 @@ joins and no colour of its own, add it to `sprite.svg` under its family, to
 | `idea` | Places | a bulb: an idea | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `schedule` | Places | a calendar with a clock hand | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `shared` | Places | a folder with a link: shared files | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
+| `attach` | Places | a paper clip: add a photo or file | original, drawn for MindFlock | Apache-2.0 | 2027-01-01 | MindFlock (u10) |
 | `gear` | Places | a gear: Settings | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `help` | Places | a ? in a ring: Help | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `bell` | Places | a bell: notifications | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |

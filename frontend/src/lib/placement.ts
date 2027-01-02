@@ -69,6 +69,9 @@ export interface CapabilityReport {
      * device); `free_mb` is what is free above the launch gate's reserve. */
     memory: { free_mb: number | null; reserve_mb: number; available_mb?: number | null; level?: string };
     room_for: number | null;
+    /** Why there is no room, one line (core/launch_gate room_words): only
+     * with `room_for` 0, from a MindFlock that says it. */
+    room_words?: string;
     heavy: Array<{ title: string }>;
     source?: string;
     /** Free disk space where MindFlock keeps its work (core/disk_space.py):

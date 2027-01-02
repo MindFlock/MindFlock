@@ -618,7 +618,8 @@ var MindFlockStack = (function () {
     var back = el("button", "v1-back");
     back.type = "button";
     back.appendChild(icon("chev-l", 14));
-    back.appendChild(document.createTextNode(" Home"));
+    var backText = document.createTextNode(" Home");
+    back.appendChild(backText);
     back.addEventListener("click", function () { close(); });
     var of = el("span", "v1s-of");
     top.appendChild(back);
@@ -644,7 +645,7 @@ var MindFlockStack = (function () {
     root.appendChild(sheet);
     home.appendChild(root);
     S.root = root;
-    S.els = { of: of, scroll: scroll, cardBox: cardBox, btns: btns, toast: toast, layer: layer, sheet: sheet };
+    S.els = { of: of, scroll: scroll, cardBox: cardBox, btns: btns, toast: toast, layer: layer, sheet: sheet, backText: backText };
     gestures(scroll);
     W.addEventListener("popstate", function () {
       if (S.popping) { S.popping = false; return; }
@@ -692,6 +693,19 @@ var MindFlockStack = (function () {
     readPhone();
     clearInterval(S.timer);
     S.timer = setInterval(function () { if (!document.hidden) read(); }, READ_MS);
+  }
+  // Where ‹ goes: the screen under the stack, by its name (u10's walk: it
+  // said "‹ Home" over the sessions list; Home is the thread page). Home
+  // stepped aside for the cards → Home; else Home's list under them.
+  function backWhere() {
+    var T = W ? W.MindFlockThread : null;
+    if (T && typeof T.away === "function" && T.away()) return "Home";
+    var h = H();
+    var v = h && typeof h.view === "function" ? h.view() : "";
+    return backName(v);
+  }
+  function backName(view) {
+    return view === "projects" ? "Projects" : view === "routes" ? "On a route" : view === "notdone" ? "Not done yet" : view === "list" ? "Your list" : view === "away" ? "While you were away" : "Sessions";
   }
   function close(fromBack) {
     if (!S.isOpen) return;
@@ -857,6 +871,7 @@ var MindFlockStack = (function () {
     if (W && W.MindFlockPress && W.MindFlockPress.hold("stack", function () { paint(force); })) return;
     if (!S.isOpen) { paintInline(force); return; }
     if (!S.root) return;
+    if (S.els && S.els.backText) S.els.backText.nodeValue = " " + backWhere();
     var c = current();
     var f = c ? face(c, S.answerOnly) : null;
     S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
@@ -2189,7 +2204,7 @@ var MindFlockStack = (function () {
   }
 
   return {
-    mount: mount, open: open, close: close, inline: inline,
+    mount: mount, open: open, close: close, inline: inline, backName: backName,
     isOpen: function () { return S.isOpen; },
     answered: answered,
     // The list read now (mobile.js, on decisions.changed).

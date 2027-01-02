@@ -121,6 +121,20 @@ describe("Move to › rows", () => {
     expect(by["full"].why).toBe("no room");
   });
 
+  it("says why a computer has no room when it says so (u10: the reason sat in GET /api/launch-gate)", () => {
+    const words = "one more agent needs about 2 GB; 6 GB is free, but 5 GB is held back: 3 GB kept free for the system, 2 GB for agents still starting";
+    const rows = moveTargets({
+      computers: [
+        computer("full", { report: { headroom: { room_for: 0, room_words: words } } as never }),
+        computer("older", { report: { headroom: { room_for: 0, room_words: "  " } } as never }),
+      ],
+      decision: decision([]),
+    });
+    const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+    expect(by["full"].why).toBe("no room: " + words);
+    expect(by["older"].why).toBe("no room");
+  });
+
   it("says before the click what an older MindFlock there can't carry", () => {
     const rows = moveTargets({
       computers: [computer("mac-mini", { moveNote: OLDER_MOVE_NOTE }), computer("work-pc")],

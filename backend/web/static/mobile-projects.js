@@ -25,8 +25,9 @@ var MindFlockProjects = (function () {
 
   var P = {
     list: null, listAt: 0, busy: false,
-    open: "", page: null, pageBusy: false, pageErr: "",
+    open: "", page: null, pageBusy: false, pageErr: "", pageAt: 0,
     hooks: {}, toast: null,
+    finishDraft: {},   // project id -> the finish line being typed (kept over repaints)
   };
 
   function hook(name) {
@@ -100,14 +101,41 @@ var MindFlockProjects = (function () {
     return "If you don\u2019t answer: " + (/[.!?]$/.test(t) ? t : t + ".");
   }
   function proofText(p) { return !p ? "" : typeof p === "string" ? p : String(p.text || ""); }
+  // The finish line typed on the phone, one point a line, as the desktop's
+  // editor sends it (FinishLine.tsx): words trimmed, empty lines dropped, at
+  // most 12 points, each provable by "you say it works" (kindsForNew).
+  function finishPoints(text) {
+    return String(text || "").split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, "").trim(); })
+      .filter(Boolean).slice(0, 12).map(function (t) { return { text: t, proof_kinds: ["you_said"] }; });
+  }
+  // With no finish line the page says so once (u10, the phone walk: "No
+  // finish line yet" three times and "Your move: say it." twice in the first
+  // screenful): the head's word, the In the way box and the field below. The
+  // lede's sentences about the finish line and the estimate that has none to
+  // measure against go.
+  function noFinish(p) { return !!p && !(p.statements || []).length; }
+  function ledeShown(p) {
+    var lede = (p && p.lede && p.lede.sentences) || [];
+    if (!noFinish(p)) return lede;
+    return lede.filter(function (x) { return !(x && x.opens && x.opens.kind === "finish_line"); });
+  }
+  function estimateShown(p) {
+    var e = p && p.estimate;
+    if (!e || !e.text) return null;
+    return noFinish(p) && e.kind === "no_finish" ? null : e;
+  }
 
   // The head's pill: "7 projects · 3 wait on you"; "Projects" until the
   // server has answered (no number of the page's own).
   function pill(body) {
     body = body === undefined ? P.list : body;
-    if (!body || !Array.isArray(body.projects)) return { n: null, you: 0 };
+    if (!body || !Array.isArray(body.projects)) return { n: null, you: 0, sort: 0 };
     var s = body.summary || {};
-    return { n: body.projects.length, you: Math.max(0, Number(s.you) || 0) };
+    // Groups MindFlock offers to make projects of: the pill says "1 to sort"
+    // while one waits (u10: an offer waited behind "0 projects" with nothing
+    // pointing to it).
+    var sort = Array.isArray(body.offers) ? body.offers.length : 0;
+    return { n: body.projects.length, you: Math.max(0, Number(s.you) || 0), sort: sort };
   }
 
   // ---- reads -------------------------------------------------------------------
@@ -140,7 +168,9 @@ var MindFlockProjects = (function () {
   function refresh(force) {
     var shown = !(typeof document !== "undefined" && document.hidden);
     if (!P.busy && (force || (shown && Date.now() - P.listAt > READ_MS))) readList();
-    if (P.open && (force || !P.page)) readPage(P.open);
+    // The open page on the list's clock too: an event that never came (an
+    // older server) leaves it at most READ_MS old.
+    if (P.open && (force || !P.page || (shown && Date.now() - P.pageAt > READ_MS))) readPage(P.open);
   }
   function readList() {
     P.busy = true;
@@ -159,6 +189,7 @@ var MindFlockProjects = (function () {
     P.pageBusy = true;
     getJSON("/api/project/" + encodeURIComponent(id)).then(function (r) {
       P.pageBusy = false;
+      P.pageAt = Date.now();
       if (id !== P.open) return;
       P.pageErr = r.status === 404 ? "gone" : r.ok ? "" : "error";
       var was = JSON.stringify(P.page);
@@ -187,9 +218,18 @@ var MindFlockProjects = (function () {
   function paint(box, hooks) {
     if (hooks) P.hooks = hooks;
     if (!P.list) P.list = cached();
+    // A read that lands while the finish line is being typed repaints the
+    // page: the field keeps its focus and its cursor.
+    var f = typeof document !== "undefined" ? document.activeElement : null;
+    var typing = f && f.id === "v1-pj-finish-text" ? { s: f.selectionStart, e: f.selectionEnd } : null;
     box.textContent = "";
     if (P.open) paintPage(box);
     else paintList(box);
+    var again = typing && document.getElementById("v1-pj-finish-text");
+    if (again) {
+      again.focus();
+      try { again.setSelectionRange(typing.s, typing.e); } catch (x) { /* not a text field */ }
+    }
   }
   function backRow(box, label, fn) {
     var bar = el("div", "v1-back-row");
@@ -203,6 +243,7 @@ var MindFlockProjects = (function () {
     return m;
   }
 
+  var WHAT_A_PROJECT = "A project is a piece of work with a finish line, not the folder it is in: one folder can hold several.";
   function paintList(box) {
     backRow(box, "Home", function () { hook("home")(); });
     var head = el("h2", "v1-pj-list-head", "Projects");
@@ -217,8 +258,12 @@ var MindFlockProjects = (function () {
     var offers = body.offers || [];
     if (!rows.length && !offers.length) {
       box.appendChild(el("p", "v1-empty", "No projects yet. Start some work and MindFlock groups it into projects."));
+      box.appendChild(el("p", "v1-pj-quiet v1-pj-what", WHAT_A_PROJECT));
       return;
     }
+    // Before the first project: what one is, once (u10: a newcomer took the
+    // project to be the folder, bakery-site).
+    if (!rows.length) box.appendChild(el("p", "v1-pj-quiet v1-pj-what", WHAT_A_PROJECT));
     var s = body.summary || {};
     var parts = [];
     if (s.stuck) parts.push(s.stuck + " stuck");
@@ -399,16 +444,17 @@ var MindFlockProjects = (function () {
     tell.id = "v1-pj-tell";
     box.appendChild(tell);
 
-    var lede = (p.lede && p.lede.sentences) || [];
+    var lede = ledeShown(p);
+    var est = estimateShown(p);
     if (lede.length) {
       var l = el("p", "v1-pj-lede");
       l.textContent = lede.map(function (s) { return s.text; }).join(" ");
       box.appendChild(l);
-      if (p.estimate && p.estimate.text) box.appendChild(estLine(p.estimate));
+      if (est) box.appendChild(estLine(est));
       // Only how old it is when a computer is not answering.
       var foot = ((p.lede && p.lede.foot) || "").split(" \u00b7 ").filter(function (x) { return x.indexOf("as of") === 0; })[0] || "";
       if (foot) box.appendChild(el("p", "v1-pj-quiet", foot.charAt(0).toUpperCase() + foot.slice(1) + "."));
-    } else if (p.estimate && p.estimate.text) box.appendChild(estLine(p.estimate));
+    } else if (est) box.appendChild(estLine(est));
     // What is in the way and its one action first; the setting for how far
     // the routes go after (above them, on a phone, it pushed the action
     // below the fold).
@@ -428,6 +474,14 @@ var MindFlockProjects = (function () {
     if (way.card) {
       a.appendChild(el("p", "v1-pj-quiet", ifNoAnswer(way.card.if_no_answer)));
       a.appendChild(btn("v1-pj-btn v1-pj-primary", "Answer", function () { hook("card")(way.card.id, way.card.hash); }));
+    }
+    if (mv.move === "finish_line" && noFinish(p)) {
+      var sayIt = btn("v1-pj-btn v1-pj-primary", "Say the finish line", function () {
+        var f = document.getElementById("v1-pj-finish-text");
+        if (f) { f.scrollIntoView({ block: "center" }); f.focus(); }
+      });
+      sayIt.id = "v1-pj-say-finish";
+      a.appendChild(sayIt);
     }
     var act = wayAct(way);
     if (act) {
@@ -452,8 +506,40 @@ var MindFlockProjects = (function () {
     var sts = p.statements || [];
     sec.appendChild(el("h3", "v1-group-head", "Finish line"));
     if (!sts.length) {
-      sec.appendChild(el("p", "v1-pj-unknown", "No finish line yet."));
-      if (fl.ask && fl.ask.question) sec.appendChild(el("p", "v1-pj-quiet", fl.ask.question));
+      // The desktop's editor, on the phone (it had only the question, as
+      // plain text, and no way to answer it).
+      var ask0 = fl.ask || {};
+      var form = el("div", "v1-pj-ask v1-pj-finish-form");
+      var lab = el("label", "", ask0.question || "What will be true when this is done?");
+      lab.setAttribute("for", "v1-pj-finish-text");
+      form.appendChild(lab);
+      var ta = el("textarea", "v1-pj-draft");
+      ta.id = "v1-pj-finish-text";
+      ta.rows = 3;
+      ta.placeholder = "One point a line: The site shows the new opening hours";
+      ta.value = P.finishDraft[p.id] != null ? P.finishDraft[p.id] : String(ask0.start || "");
+      ta.addEventListener("input", function () { P.finishDraft[p.id] = ta.value; });
+      form.appendChild(ta);
+      form.appendChild(el("p", "v1-pj-quiet", "One point a line. Each is true only with proof: merged, deployed, checked live, or you saying it works."));
+      var save = btn("v1-pj-btn v1-pj-primary", "Save the finish line", function () {
+        var edit = finishPoints(ta.value);
+        if (!edit.length) { say("Write what will be true when it is done, one point a line."); ta.focus(); return; }
+        save.disabled = true;
+        post("/api/project/" + encodeURIComponent(p.id) + "/statements", { edit: edit }).then(function (r) {
+          save.disabled = false;
+          if (!r.ok) { say(errWords(r, "Couldn't save the finish line.")); return; }
+          delete P.finishDraft[p.id];
+          if (r.body && r.body.id === p.id) { P.page = r.body; hook("changed")(); }
+          readPage(p.id);
+          readList();
+          say(edit.length === 1 ? "Finish line saved: 1 point." : "Finish line saved: " + edit.length + " points.");
+        }, function () { save.disabled = false; say("Couldn't save the finish line."); });
+      });
+      save.id = "v1-pj-finish-save";
+      var acts0 = el("div", "v1-pj-acts");
+      acts0.appendChild(save);
+      form.appendChild(acts0);
+      sec.appendChild(form);
       return sec;
     }
     sec.appendChild(el("p", "v1-pj-quiet", countWords(p.count) + (fl.agreed ? (fl.agreed_words ? " \u00b7 agreed " + fl.agreed_words : " \u00b7 agreed") : " \u00b7 not agreed yet")));
@@ -687,6 +773,7 @@ var MindFlockProjects = (function () {
     take: function (body) { P.list = body; },
     // For tests (verify/ and tests/unit): the pure parts.
     countWords: countWords, ifNoAnswer: ifNoAnswer, wayAct: wayAct, ageWords: ageWords, andList: andList, draftFrom: draftFrom, toneOf: toneOf, proofText: proofText, offerHead: offerHead,
+    finishPoints: finishPoints, ledeShown: ledeShown, estimateShown: estimateShown,
   };
 })();
 

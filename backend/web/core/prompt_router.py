@@ -7593,11 +7593,14 @@ def undo_words(piece: dict) -> dict:
             % (where, to.get("device_label") or to.get("device") or "that computer"),
         }
     if state == "held":
-        # Nothing was sent: Undo drops it (the lead's real try, fault D: a
-        # held line could not be dropped and stayed "needs you").
+        # Nothing was sent: Undo takes it back (the lead's real try, fault D:
+        # a held line could not be dropped and stayed "needs you"). Its
+        # words back in the box, as Home puts them there (u10: "Drop it"
+        # read as gone for good, and the words came back).
         return {
             "can": True,
-            "words": "Nothing was sent. Pick where it goes, or drop it.",
+            "words": "Nothing was sent. Pick where it goes, or take it back "
+            "into the box.",
         }
     if state == "sending":
         return {"can": False, "words": "It is going to %s now." % where}
@@ -7613,7 +7616,7 @@ def undo_words(piece: dict) -> dict:
         return {"can": False, "words": "It never went: %s" % (piece.get("error") or "")}
     if state == "undone":
         if not piece.get("to"):
-            return {"can": False, "words": "Dropped: it never went anywhere."}
+            return {"can": False, "words": "Back in the box: it never went anywhere."}
         if piece.get("reached"):
             return {"can": False, "words": "Taken back from %s." % where}
         return {"can": False, "words": "Taken back · it never reached %s." % where}

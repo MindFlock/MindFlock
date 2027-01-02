@@ -3,7 +3,7 @@
  * ("→ heron-csv · why · goes in 5 s · Undo · Send now"); Send now sends it
  * through Home's server (POST /api/home/leg act "now", which calls Dispatch's
  * /api/dispatch/{batch}/{piece}/now on the computer that sent it); a held
- * part's Undo is "Drop it". */
+ * part's Undo is "Take it back". */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
@@ -88,10 +88,10 @@ describe("a part waiting its 5 s", () => {
     expect(draw(Acts.LegActs, { entry: entry(sent), leg: sent })).not.toContain("Send now");
   });
 
-  it("a held part's Undo is Drop it", () => {
+  it("a held part's Undo is Take it back", () => {
     const held = leg({ state: "held", choices: [{ label: "heron-csv · laptop", to: { kind: "session", title: "heron-csv" } }] });
     const html = draw(Acts.LegActs, { entry: entry(held), leg: held });
-    expect(html).toContain(">Drop it<");
+    expect(html).toContain(">Take it back<");
     expect(html).not.toContain(">Undo<");
     expect(html).not.toContain("Send now");
   });

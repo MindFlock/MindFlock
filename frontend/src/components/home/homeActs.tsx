@@ -298,11 +298,12 @@ export function LegActs({ entry, leg }: { entry: HomeEntry; leg: HomeLeg }) {
     );
   }
   if (canUndo) {
-    // A held part goes nowhere yet: its Undo drops it.
+    // A held part goes nowhere yet: its Undo puts its words back in the box
+    // (giveBackToField), so it says so (u10: "Drop it" read as gone).
     const held = leg.state === "held";
     buttons.push(
-      <Button key="undo" size="sm" variant="quiet" disabled={busy} title={leg.undo?.words || (held ? "Drop it: it goes nowhere" : "Take it back")} onClick={undo}>
-        {held ? "Drop it" : "Undo"}
+      <Button key="undo" size="sm" variant="quiet" disabled={busy} title={leg.undo?.words || (held ? "Take it back into the box: it goes nowhere" : "Take it back")} onClick={undo}>
+        {held ? "Take it back" : "Undo"}
       </Button>
     );
   }

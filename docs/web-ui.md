@@ -541,7 +541,8 @@ until it is opened again.
   merged, or closed in the last 14 days is woken or reopened, and the line
   says that before anything is sent. When it could be two sessions, or the
   words point at nothing ("yes", "try again"), it is held and asks; a held
-  part's Undo reads **Drop it** (it goes nowhere yet). In Home's thread a
+  part's Undo reads **Take it back** (it goes nowhere yet, and its words go back
+  in the box). In Home's thread a
   part waiting out its 5 s shows its place and reason at once, on one line
   with its buttons: *→ heron-csv · It changed the csv reader today · goes in
   5 s · Undo · Send now*; **Send now** sends it at once.
@@ -948,7 +949,7 @@ stays when a send doesn't go. The mic types what you say. With New session
 chosen, each card's project, computer and name are a press away (a sheet with
 big rows); with no project found, the card says **Pick a project** and Start
 waits. A part Home isn't sure about shows its places, each with its reason,
-and **Drop it**; a part waiting out its 5 s shows its place and reason at
+and **Take it back** (its words back in the box); a part waiting out its 5 s shows its place and reason at
 once with **Undo** and **Send now**. Home's agent's answer shows as on the
 desktop: one line saying what it does now, the time so far and **Stop**,
 then the answer whole and **How it got this ▸**; a picture's code shows as

@@ -143,6 +143,9 @@ var MindFlockFlock = (function () {
   }
   function firstView(row, pref) {
     if (row && row.peer) return "agent";        // a peer's row has its agent and nothing else
+    // A finished one (its work to check, or merged) opens on the Reader: what
+    // it did is the thing to read (u10's phone walk: it opened on Terminal).
+    if (row && row.done) return "chat";
     return pref === "agent" ? "agent" : "chat";
   }
 
@@ -954,11 +957,13 @@ var MindFlockFlock = (function () {
     // need: the server's one count, null until it has answered (no number).
     var need = c.need == null ? null : n(c.need);
     var pj = c.projects && c.projects.n != null ? c.projects : null;
-    var pn = pj ? n(pj.n) : null, you = pj ? n(pj.you) : 0;
+    var pn = pj ? n(pj.n) : null, you = pj ? n(pj.you) : 0, sort = pj ? n(pj.sort) : 0;
     return [
       { key: "routes", n: routes, text: routes + " on routes" },
       { key: "needs", n: need, text: need == null ? "Needs you" : needWords(need), hot: need > 0 },
-      { key: "projects", n: pn, text: pn == null ? "Projects" : pn + (pn === 1 ? " project" : " projects"), extra: you ? you + " wait on you" : "" },
+      // What waits on you first; else a group MindFlock offers to make a
+      // project of ("1 to sort"), so the offer has something pointing to it.
+      { key: "projects", n: pn, text: pn == null ? "Projects" : pn + (pn === 1 ? " project" : " projects"), extra: you ? you + " wait on you" : sort ? sort + " to sort" : "" },
     ];
   }
 

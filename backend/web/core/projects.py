@@ -290,6 +290,9 @@ def _norm_member(m: dict) -> dict:
         out["why"] = W.clean(m["why"], 200)
     if m.get("title"):
         out["title"] = W.clean(m["title"], 120)
+    if m.get("ended") in ENDED_WORDS:
+        out["ended"] = m["ended"]
+        out["ended_at"] = float(m["ended_at"]) if _isnum(m.get("ended_at")) else 0.0
     return out
 
 
@@ -809,7 +812,7 @@ def _title_of(row: Optional[dict]) -> str:
 def memberships(
     rows: List[dict], data: Optional[dict] = None
 ) -> Dict[str, Dict[str, dict]]:
-    """``{pid: {lineage_id: {"how", "why"?}}}``: the stored members plus the
+    """``{pid: {lineage_id: {"how", "why"?, "title"?, "ended"?}}}``: the stored members plus the
     sessions certain links join (worked out on every read, so sessions on a
     computer that runs an older version join too). A session a person moved
     out of a project never joins it again."""
@@ -825,6 +828,8 @@ def memberships(
                     "why": m.get("why"),
                     "title": m.get("title"),
                 }
+                if m.get("ended"):
+                    out[pid][lid]["ended"] = m["ended"]
     by_title = {str(r.get("title") or ""): r for r in rows if r.get("title")}
     by_lid = {_lid(r): r for r in rows if _lid(r)}
 
@@ -1400,6 +1405,7 @@ def _compute(src: dict, now: float) -> dict:
         facts[lid] = _session_fact(
             row, src["items"].get(lid) or {}, src["cards"], rep, data, now, pending
         )
+        _remember_title(facts[lid].get("title"), lid)
     if pending:
         _remember_seen(pending)
     out: Dict[str, dict] = {}
@@ -1546,6 +1552,10 @@ def _fingerprint(c: dict) -> str:
         c["count"],
         [(s["id"], s["state"], s["missing"]) for s in c["statements"]],
         sorted(c["members"]),
+        # Each member's line ("Idle", "Working", gone, how it ended): a
+        # Delete from the page changed only this, and no page heard of it.
+        sorted((str(s.get("title") or ""), _work_line(s)) for s in c["facts"]),
+        sorted((lid, m.get("ended") or "") for lid, m in c["members"].items()),
         c["who_waits"],
         W.estimate_words(c["estimate"])["text"],
     ]
@@ -1765,7 +1775,7 @@ def _project_view(pid: str) -> dict:
             "title": (s or {}).get("title") or m.get("title") or None,
             "device": (s or {}).get("device_label") or None,
             "state_icon": (s or {}).get("state_icon") or "gone",
-            "line": _work_line(s),
+            "line": _work_line(s, m),
             "joined": "certain" if how == "person" else how,
         }
         if how in ("prompt", "topic") and m.get("why"):
@@ -1855,8 +1865,20 @@ def _empty_summary() -> dict:
     return summary
 
 
-def _work_line(s: Optional[dict]) -> str:
+#: How a member's session ended here (:func:`note_ended`), in the page's
+#: words once it is gone: "Not open on any computer that answers" said a
+#: computer was off when the person had deleted it (u10's phone walk).
+ENDED_WORDS = {
+    "deleted": "Deleted: its folder is in Left over",
+    "closed": "Closed: Recently closed can reopen it",
+}
+
+
+def _work_line(s: Optional[dict], m: Optional[dict] = None) -> str:
     if s is None:
+        ended = (m or {}).get("ended")
+        if ended in ENDED_WORDS:
+            return ENDED_WORDS[ended]
         return "Not open on any computer that answers"
     if s.get("card"):
         return "Waiting for your answer"
@@ -3285,10 +3307,96 @@ def _on_event(env: dict) -> None:
             _clear_damaged()
         if not has_projects():
             return
+        title = str(env.get("session") or "")
+        if (
+            name in ("session.deleted", "session.created")
+            and title
+            and "::" not in title
+        ):
+            data = env.get("data") if isinstance(env.get("data"), dict) else {}
+            # A Delete moves the folder to Left over (a scrub only removes
+            # what is left after that, core.session_end).
+            how = (
+                None
+                if name == "session.created"
+                else "closed" if data.get("closed") else "deleted"
+            )
+            # Off the emit: a file write under the store's locks.
+            threading.Thread(target=note_ended, args=(title, how), daemon=True).start()
         _bump()
         _schedule()
     except Exception:  # noqa: BLE001 — a subscriber never breaks an emit
         pass
+
+
+#: title → the member lineage last seen under it (:func:`note_ended` finds
+#: a member whose row is already gone). Bounded; the newest kept.
+_TITLES: Dict[str, str] = {}
+_TITLES_MAX = 400
+
+
+def _remember_title(title: object, lid: str) -> None:
+    if not title or not isinstance(title, str):
+        return
+    with _LOCK:
+        _TITLES.pop(title, None)
+        _TITLES[title] = lid
+        while len(_TITLES) > _TITLES_MAX:
+            _TITLES.pop(next(iter(_TITLES)))
+
+
+def note_ended(title: str, how: Optional[str]) -> List[str]:
+    """The session ``title`` ended here (``how``: deleted or closed,
+    from ``session.deleted``), or came back (None, ``session.created``, a
+    Reopen): its member records say so, and keep its name for the page once
+    its row is gone. The member is found by the name it holds or by the last
+    board's facts (a member that joined by itself holds no name). → the
+    projects it changed. Never raises."""
+    try:
+        if not title or not has_projects():
+            return []
+        with _LOCK:
+            lids = {_TITLES[title]} if title in _TITLES else set()
+        board = _STATE.get("board") or {}
+        for lid, f in (
+            (board.get("facts") if isinstance(board, dict) else None) or {}
+        ).items():
+            if isinstance(f, dict) and f.get("title") == title:
+                lids.add(lid)
+
+        def hits(data: dict):
+            for pid, ms in data["members"].items():
+                for lid, m in ms.items():
+                    if lid in lids or m.get("title") == title:
+                        yield pid, m
+
+        if how is None and not any(m.get("ended") for _, m in hits(_load())):
+            return []
+        if how is not None and not any(True for _ in hits(_load())):
+            return []
+        now = time.time()
+
+        def apply(data: dict) -> List[str]:
+            moved = []
+            for pid, m in hits(data):
+                if how is None:
+                    if m.pop("ended", None):
+                        m.pop("ended_at", None)
+                        moved.append(pid)
+                    continue
+                m["ended"] = how
+                m["ended_at"] = now
+                m.setdefault("title", title)
+                moved.append(pid)
+            return moved
+
+        changed = sorted(set(_mutate(apply, person=False) or []))  # type: ignore[arg-type]
+        if changed:
+            _changed(changed)
+        return changed
+    except Exception as err:  # noqa: BLE001
+        _log_error("projects: noting an ended session failed: %v", err)
+        return []
 
 
 def _clear_damaged() -> None:

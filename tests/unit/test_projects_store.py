@@ -577,3 +577,102 @@ def test_a_prompt_no_plain_rule_turns_asks_what_done_looks_like(rows):
         person=True,
     )
     assert "ask" not in P.project_view(pid)["finish_line"]
+
+
+def _sync_threads(monkeypatch):
+    """``_on_event`` notes an ended session on a thread: run it at once."""
+
+    class Now:
+        def __init__(self, target, args=(), daemon=None):
+            self.target, self.args = target, args
+
+        def start(self):
+            self.target(*self.args)
+
+    monkeypatch.setattr(P.threading, "Thread", Now)
+
+
+def test_a_deleted_member_says_so_not_that_a_computer_is_off(rows, monkeypatch):
+    # u10's phone walk: after a Delete the page said "Not open on any
+    # computer that answers", which reads as a computer that is off.
+    _sync_threads(monkeypatch)
+    rows += [
+        row("l1", "invoice-csv"),
+        row("l2", "invoice-pdf"),
+        row("l3", "invoice-ui"),
+    ]
+    pid = P.make(
+        name="Invoice export", sessions=["l1", "l2", "l3"], from_prompt="Fix it"
+    )
+    P.project_view(pid)  # the board has seen them
+    rows.clear()
+    P._on_event({"event": "session.deleted", "session": "invoice-csv"})
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-pdf", "data": {"closed": True}}
+    )
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-ui", "data": {"cleaned": True}}
+    )
+    P._bump()
+    lines = {w["title"]: w["line"] for w in P.project_view(pid)["work"]}
+    assert lines == {
+        "invoice-csv": "Deleted: its folder is in Left over",
+        "invoice-pdf": "Closed: Recently closed can reopen it",
+        # A scrub (the /cleanup route) moves the folder to Left over too.
+        "invoice-ui": "Deleted: its folder is in Left over",
+    }
+
+
+def test_a_member_that_joined_by_itself_is_found_by_its_last_seen_name(rows):
+    # A member joined from a prompt holds no name: the delete event names
+    # only the title, after its row is gone.
+    rows += [row("l1", "invoice-csv")]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix it")
+
+    def forget(d):
+        d["members"][pid]["l1"].pop("title", None)
+
+    P._mutate(forget)
+    P._bump()
+    P.project_view(pid)
+    P._STATE["board"] = None  # a read rebuilt the board after the row went
+    rows.clear()
+    assert P.note_ended("invoice-csv", "deleted") == [pid]
+    P._bump()
+    work = P.project_view(pid)["work"]
+    assert work[0]["title"] == "invoice-csv"
+    assert work[0]["line"] == "Deleted: its folder is in Left over"
+
+
+def test_reopened_the_member_reads_its_live_line_again(rows, monkeypatch):
+    _sync_threads(monkeypatch)
+    rows += [row("l1", "invoice-csv")]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix it")
+    P.project_view(pid)
+    rows.clear()
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-csv", "data": {"closed": True}}
+    )
+    assert _raw()["members"][pid]["l1"]["ended"] == "closed"
+    rows += [row("l1", "invoice-csv")]
+    P._on_event({"event": "session.created", "session": "invoice-csv"})
+    assert "ended" not in _raw()["members"][pid]["l1"]
+    P._bump()
+    assert (
+        P.project_view(pid)["work"][0]["line"]
+        != "Closed: Recently closed can reopen it"
+    )
+
+
+def test_a_member_going_away_changes_the_fingerprint_so_pages_hear_of_it(rows):
+    # The walk: the Delete landed back on the page, which showed "Idle" until
+    # you left: the state word did not move, so no projects.changed went out.
+    rows += [row("l1", "invoice-csv"), row("l2", "invoice-pdf", activity="running")]
+    pid = P.make(name="Invoice export", sessions=["l1", "l2"], from_prompt="Fix it")
+    P._bump()
+    before = P._fingerprint(P._board()["projects"][pid])
+    rows[:] = [r for r in rows if r["lineage_id"] != "l1"]
+    P._bump()
+    after = P._board()["projects"][pid]
+    assert after["state"]["word"] == P._board()["projects"][pid]["state"]["word"]
+    assert P._fingerprint(after) != before

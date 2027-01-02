@@ -125,6 +125,7 @@ var MindFlockHome = (function () {
     "send-back": '<path d="M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1"/>',
     "x": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     "shared": '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="9.5" cy="13.5" r="1.6"/><circle cx="15" cy="13.5" r="1.6"/><path d="M11.1 13.5h2.3"/>',
+    "attach": '<path d="M19.6 11.2l-7.4 7.4a4.4 4.4 0 0 1-6.2-6.2l7.8-7.8a2.9 2.9 0 0 1 4.1 4.1l-7.7 7.7a1.4 1.4 0 0 1-2-2l7.1-7.1"/>',
     "stop-add": '<path d="M12 5v14M5 12h14"/>',
     "stop-agent": '<path d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/>',
     "stop-budget": '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12"/>',
@@ -178,6 +179,12 @@ var MindFlockHome = (function () {
   function needsYouParts(body) {
     if (body && typeof body.parts === "string") return body.parts;
     return FL ? FL.groupsLine(needsYouGroups(body)) : "";
+  }
+  // The band line under "1 needs you" says the count again when one band
+  // holds all of it ("1 waiting"): said once (u10's phone walk).
+  function partsSayMore(parts, need) {
+    var m = /^(\d+) [^\u00b7]+$/.exec(String(parts || ""));
+    return !!parts && !(m && Number(m[1]) === need);
   }
   // T-091's stack is on screen.
   function stackOpen() {
@@ -1038,7 +1045,7 @@ var MindFlockHome = (function () {
     }
     box.appendChild(el("h2", "v1-block-count", need + (need === 1 ? " needs you" : " need you")));
     var g = needsYouParts(H.decisions);
-    if (g) box.appendChild(el("p", "v1-block-groups", g));
+    if (partsSayMore(g, need)) box.appendChild(el("p", "v1-block-groups", g));
     var first = H.decisions && H.decisions.cards && H.decisions.cards[0];
     var fl = first && FL ? FL.firstLine(first, hook("name")) : "";
     if (fl) box.appendChild(el("p", "v1-block-first", fl));
@@ -1209,8 +1216,10 @@ var MindFlockHome = (function () {
     awayStrip: function () { var a = away(); return a ? awayStrip(a) : null; },
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions, answered: answered, readDecisions: readDecisions,
     withoutAnswered: withoutAnswered,
+    // How many sessions the list holds, once it has loaded (null before).
+    sessionCount: function () { return H.model && H.model.loaded ? (H.model.insts || []).length : null; },
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
-    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, quietRows: quietRows,
+    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, partsSayMore: partsSayMore, quietRows: quietRows,
     away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway, readWork: readWork, notDone: notDone, paintNotDone: paintNotDone,
     icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };

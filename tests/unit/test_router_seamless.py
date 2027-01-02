@@ -649,7 +649,7 @@ def test_undo_drops_a_held_line(fleet):
     assert r.status_code == 200, r.text
     got = pr.view_batch(pr.get_batch(b["id"]))["pieces"][0]
     assert got["state"] == "undone"
-    assert got["undo"]["words"] == "Dropped: it never went anywhere."
+    assert got["undo"]["words"] == "Back in the box: it never went anywhere."
 
 
 def test_your_list_is_called_your_list():

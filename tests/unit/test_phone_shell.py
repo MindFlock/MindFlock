@@ -290,6 +290,18 @@ def test_the_head_says_the_loop_and_the_status_line():
     assert got[2][1]["hot"] is False
     assert [p["text"] for p in got[2]] == ["0 on routes", "0 need you", "1 project"]
     assert got[2][2]["extra"] == ""
+
+
+@needs_node
+def test_a_group_waiting_to_be_sorted_shows_on_the_projects_pill():
+    # u10: an offer waited behind "0 projects" with nothing pointing to it.
+    got = flock(
+        "[F.loop({routes: 0, need: 0, projects: {n: 0, you: 0, sort: 1}}),"
+        " F.loop({routes: 0, need: 0, projects: {n: 2, you: 1, sort: 3}})]"
+    )
+    assert got[0][2]["text"] == "0 projects" and got[0][2]["extra"] == "1 to sort"
+    # What waits on you comes first.
+    assert got[1][2]["extra"] == "1 wait on you"
     assert flock(
         '[F.statusLine({working: 6, usage: {name: "Claude", pct: 42}}), F.statusLine({working: 0}),'
         ' F.statusLine({working: 1, usage: {name: "Claude", pct: 100}}),'
@@ -716,3 +728,18 @@ def test_a_session_with_a_card_is_not_quiet():
         "]));"
     )
     assert got == [["idle"], ["stopped", "idle", "mac::x"]]
+
+
+@needs_node
+def test_the_needs_you_block_says_its_count_once():
+    # u10's walk: "1 needs you" then "1 waiting", the same thing twice.
+    got = home_run(
+        "process.stdout.write(JSON.stringify([H.partsSayMore('1 waiting', 1),"
+        " H.partsSayMore('2 waiting', 3), H.partsSayMore('1 waiting \\u00b7 1 stopped', 2),"
+        " H.partsSayMore('', 1)]));"
+    )
+    assert got == [False, True, True, False]
+    assert (
+        'if (partsSayMore(g, need)) box.appendChild(el("p", "v1-block-groups", g));'
+        in HOME.read_text()
+    )
