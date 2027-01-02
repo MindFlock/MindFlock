@@ -1632,14 +1632,24 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const kick6 = (t, text, ts) => page6.evaluate((a) => window.mfVoice.onEvent({ seq: 0, event: "session.question", session: a[0], ts: Date.now() / 1000, data: { title: a[0], text: a[1], ts: a[2], kind: "question" } }), [t, text, ts]);
     const waitOpen6 = (label, ms) => waitFor(page6, () => !document.getElementById("asking-sheet").classList.contains("hidden"), ms || 6000, label);
     const waitShut6 = (label) => waitFor(page6, () => document.getElementById("asking-sheet").classList.contains("hidden"), 4000, label);
-    // The explicit open: the Sessions sheet, then the session's row.
-    const openRow6 = async (t) => {
+    // The Sessions sheet, then the session's row: on this (1.0) page that
+    // opens the session on its terminal, where the question is, with no
+    // sheet laid over it (W200's ruling on the phone).
+    const tapRow6 = async (t) => {
       await page6.click("#picker");
       await waitFor(page6, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet");
       await page6.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
-      await waitOpen6("sheet from the " + t + " row", 3000);
+      await sleep(400);
     };
-    // Nothing opens the sheet by itself (SPEC 6.6.1): a session's row opens it.
+    // A tap on its notification: the service worker's "mf-ask-open" message.
+    const notify6 = (t) => page6.evaluate((x) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "mf-ask-open", title: x } })), t);
+    // The explicit open: to the session by its row, then its notification.
+    const openRow6 = async (t) => {
+      await tapRow6(t);
+      await notify6(t);
+      await waitOpen6("sheet from the " + t + " notification", 3000);
+    };
+    // Nothing opens the sheet by itself (SPEC 6.6.1): its notification opens it.
     const goTo6 = async (t, name) => {
       await page6.click("#picker");
       await waitFor(page6, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet");
@@ -1658,8 +1668,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: a row's prose question does NOT open the sheet by itself", !(await open6()));
     const row0 = await page6.evaluate(() => { const r = document.querySelector('#session-list .sess-row[data-title="invoice-parser"]'); return r ? r.querySelector(".sess-state").textContent : null; });
     check("ask: …it keeps its Asks you chip", row0 === "Asks you", String(row0));
-    await openRow6("invoice-parser");
-    check("ask: …a tap on its row opens it (explicit)", await open6());
+    await tapRow6("invoice-parser");
+    check("ask: …a tap on its row opens its terminal, no sheet over it", !(await open6()));
+    await notify6("invoice-parser");
+    await waitOpen6("sheet from the invoice-parser notification", 3000);
+    check("ask: …a tap on its notification opens it (explicit)", await open6());
     check("ask: …centred (the sheet-center overlay)", await page6.evaluate(() => getComputedStyle(document.getElementById("asking-sheet")).alignItems === "center"));
     check("ask: name, the Sessions number, kind Question, the question", (await txt6("asking-name")) === "Invoice parser" && (await txt6("asking-num")) === "1" && (await txt6("asking-kind")) === "Question" && (await txt6("asking-question")) === q1.text,
       [await txt6("asking-num"), await txt6("asking-name"), await txt6("asking-kind"), await txt6("asking-question")].join(" | "));
@@ -1796,13 +1809,15 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: Later on a dialog snoozes it here (no server call), the sheet closes", !(await open6()) && posts6("/asking/dismiss").length === dis0);
     await sleep(4500);
     check("ask: a snoozed dialog does not pop up again", !(await open6()));
-    // A tap on its row opens it anyway.
+    // A tap on its notification opens it anyway.
     await page6.click("#picker");
     await waitFor(page6, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet");
     check("ask: the Sessions sheet offers 'Notify me…' state (granted → a toggle)", /Notifications on/.test(await txt6("ask-notify-btn")), await txt6("ask-notify-btn"));
     await page6.click('#session-list .sess-row[data-title="login-fix"] .sess-main');
-    await waitOpen6("sheet from the row", 3000);
-    check("ask: tapping an asking row opens its sheet (even snoozed)", (await open6()) && (await txt6("asking-name")) === "Login fix");
+    await sleep(400);
+    await notify6("login-fix");
+    await waitOpen6("sheet from the notification", 3000);
+    check("ask: tapping its notification opens its sheet (even snoozed)", (await open6()) && (await txt6("asking-name")) === "Login fix");
     // 409 dialog_changed → the new prompt; Back = Later.
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d9 options again");
     state.answerStatus = 409; state.answerReply = { dialog_changed: true };
@@ -2012,12 +2027,19 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const shown8 = (id) => page8.evaluate((i) => !document.getElementById(i).classList.contains("hidden"), id);
     const opts8 = () => page8.evaluate(() => Array.from(document.querySelectorAll(".asking-opt")).map((b) => ({ key: b.dataset.key, kind: b.dataset.kind, role: b.getAttribute("role") || "", checked: b.getAttribute("aria-checked"), label: (b.querySelector(".asking-opt-label") || {}).textContent, desc: (b.querySelector(".asking-opt-desc") || {}).textContent || "" })));
     const answers8 = () => posts("/answer").filter((x) => x.path.indexOf("/api/instances/login-fix/") === 0 || x.path.indexOf("/api/instances/api-docs/") === 0);
-    // Nothing opens the sheet by itself (SPEC 6.6.1): a session's row opens it.
+    // Nothing opens the sheet by itself (SPEC 6.6.1); a session's row opens
+    // the session.
     const goTo8 = async (t, name) => {
       await page8.click("#picker");
       await waitFor(page8, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet (page8)");
       await page8.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
       await page8.waitForFunction((n) => document.getElementById("picker-title").textContent === n, name, { timeout: 3000, polling: 50 }).catch(() => console.log("  timeout waiting for " + t));
+    };
+    // The explicit open: to the session by its row (no sheet over its
+    // terminal on this page), then a tap on its notification.
+    const openSheet8 = async (t, name) => {
+      await goTo8(t, name);
+      await page8.evaluate((x) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "mf-ask-open", title: x } })), t);
     };
     const ask8 = (title, id) => { const r = state.rows.find((x) => x.title === title); r.asking = { kind: "dialog", text: "", ts: Date.now() / 1000, dialog_id: id, parsed: true, source: "" }; };
 
@@ -2037,8 +2059,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(300);
     check("select: a select dialog does not open the sheet by itself", !(await open8()));
     await goTo8("login-fix", "Login fix");
+    await sleep(400);
+    check("select: the session's row opens its terminal, no sheet over it", !(await open8()));
+    await openSheet8("login-fix", "Login fix");
     await waitFor(page8, () => document.querySelectorAll(".asking-opt").length === 3, 6000, "select Q1 on a tap");
-    check("select: the session's row opens it (kind Question)", (await open8()) && (await txt8("asking-kind")) === "Question", await txt8("asking-kind"));
+    check("select: its notification opens it (kind Question)", (await open8()) && (await txt8("asking-kind")) === "Question", await txt8("asking-kind"));
     const tabs8 = () => page8.evaluate(() => Array.from(document.querySelectorAll(".asking-step-tab")).map((t) => t.textContent + (t.classList.contains("active") ? "*" : "") + (t.classList.contains("done") ? "+" : "")));
     check("select: the step row like Claude's tabs, the first active, Submit last", JSON.stringify(await tabs8()) === JSON.stringify(["Database*", "Features", "Submit"]), JSON.stringify(await tabs8()));
     const o1 = await opts8();
@@ -2089,7 +2114,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.dialogsBy["api-docs"] = Q1("t1");
     ask8("api-docs", "t1");
     await waitFor(page8, () => window.mfAsk.all.some((e) => e.title === "api-docs"), 6000, "the poll saw flow B");
-    await goTo8("api-docs", "API docs");
+    await openSheet8("api-docs", "API docs");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B on a tap");
     await answerTap(page8, '.asking-opt[data-kind="text"]');
     check("select: 'Type something' opens the field (nothing posted yet)", (await shown8("asking-reply")) && flowB.length === 0);
@@ -2132,7 +2157,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.dialogsBy["login-fix"] = Q1("v1");
     ask8("login-fix", "v1");
     await waitFor(page8, () => window.mfAsk.all.some((e) => e.title === "login-fix"), 6000, "the poll saw flow C");
-    await goTo8("login-fix", "Login fix");
+    await openSheet8("login-fix", "Login fix");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "Login fix" && document.getElementById("asking-question").textContent === "Which database?" && !document.getElementById("asking-sheet").classList.contains("hidden"), 6000, "flow C on a tap");
     // A tap on the sheet a moment ago (flow B's Send may or may not be
     // inside its 3 s quiet window by now, depending on the poll): pinned to
