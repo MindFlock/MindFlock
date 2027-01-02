@@ -223,7 +223,7 @@ def _trash_staged(env, name):
 def test_x2_forget_keeps_what_was_staged_as_a_commit(env):
     repo = env["repo"]
     rec, blob = _trash_staged(env, "w-st")
-    row = [r for r in holding.summary()["lost"] if r["id"] == rec["id"]][0]
+    row = [r for r in holding.lost() if r["id"] == rec["id"]][0]
     assert row["repo"] == repo
     assert holding.forget(rec["id"], row["name"]) == ""
     staged = [p for p in holding.kept_pins(flat=True) if p["from"] == "staged"]
@@ -246,22 +246,20 @@ def test_x2_nothing_staged_beyond_head_keeps_no_staged_commit(env):
     assert not [p for p in holding.kept_pins(flat=True) if p["from"] == "staged"]
 
 
-def test_x2_forget_leaves_the_note_unlocked_and_a_folder_put_back_works(env):
+def test_x2_forget_removes_the_note_and_a_folder_put_back_is_a_stray_row(env):
+    """Forget means gone (the owner's rule, 2027-01-02, over judge 15 X2's
+    "left to git" so ``git worktree repair`` could bring it back): git's one
+    note goes at Forget. A folder that turns up again in the holding folder
+    is a stray row, its files kept, moved to the Trash only by a press."""
     repo = env["repo"]
     rec, _ = _trash_staged(env, "w-back")
     admin = _admin(repo, "w-back")
     assert holding.forget(rec["id"], "w-back") == ""
-    assert os.path.isdir(admin) and not os.path.exists(os.path.join(admin, "locked"))
-    # The folder turns up again where MindFlock had it: a checkout, and a row.
+    assert not os.path.isdir(admin)
+    assert "prunable" not in git(repo, "worktree", "list", "--porcelain")
+    # The folder turns up again where MindFlock had it: a row.
     os.makedirs(rec["folder"])
-    write(os.path.join(rec["folder"], ".git"), "gitdir: %s\n" % admin)
-    git(repo, "worktree", "repair", rec["folder"])
-    assert (
-        subprocess.run(
-            ["git", "-C", rec["folder"], "status"], capture_output=True
-        ).returncode
-        == 0
-    )
+    write(os.path.join(rec["folder"], "f.txt"), "found again\n")
     strays = holding.summary()["strays"]
     assert [s["name"] for s in strays] == ["w-back"]
     assert strays[0]["words"] == "w-back: a folder without its git record"
@@ -330,9 +328,10 @@ def test_x3_put_of_the_clone_after_each_step_of_its_worktree(env, steps):
         assert holding.forget(rec["id"], "w-of-c") == ""
     _sentences_true()
     rec2, why = holding.put(clone, "the session was deleted")
-    if steps == "forgot":
-        # The record is gone and its note left to git: the clone may go, and
-        # the rows of its pins name where it is now.
+    if steps in ("lost", "forgot"):
+        # The record is gone (an emptied Trash is forgotten by the first look
+        # at Left over: the owner's rule, 2027-01-02) and so is its note: the
+        # clone may go, and the rows of its pins name where it is now.
         assert rec2 and not why, why
         assert [p for p in holding.kept_pins(flat=True)]
         _sentences_true()

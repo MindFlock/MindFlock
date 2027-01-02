@@ -106,6 +106,16 @@ def test_1_a_folder_taken_back_out_of_the_trash_stays_a_git_checkout(env, to):
         back = os.path.join(desk, rec["name"])
     os.rename(where, back)  # the person's own drag out of the Trash
     holding.summary()  # Left over is opened: the list notices
+    if to == "the Desktop":
+        # The owner's rule (2027-01-02), over this test's first premise:
+        # MindFlock can't tell a folder dragged elsewhere from an emptied
+        # Trash, and an emptied Trash asks for nothing. It is forgotten: the
+        # folder keeps its files, git's note goes, and its commits and what
+        # was staged are kept first, under Commits kept.
+        assert _record(rec["id"]) is None
+        assert os.path.isfile(os.path.join(back, "staged.txt"))
+        assert [p for p in holding.kept_pins(flat=True) if p["from"] == "staged"]
+        return
     st = subprocess.run(
         ["git", "-C", back, "status", "--porcelain"], capture_output=True, text=True
     )
@@ -367,14 +377,14 @@ def test_4_a_commit_only_the_worktrees_reflog_holds_outlives_the_record(env):
     assert holding.empty(rec["id"])[1] == ""
     shutil.rmtree(_record(rec["id"])["trash_path"])  # the person empties the Trash
     holding.summary()
-    # Rewritten for today (round 20, the lead's ruling): a record whose
-    # folder left the Trash no longer goes by itself, and nothing removes
-    # git's note with it (only the person's Forget does, after pinning). The
-    # same steps: the record stays, the note and its reflog stay, and the
-    # person's plain gc keeps the commit.
-    assert _record(rec["id"]) is not None, "the record went by itself"
-    note = os.path.join(repo, ".git", "worktrees", "w-reflog", "logs", "HEAD")
-    assert os.path.isfile(note), "git's note of the worktree went"
+    # Rewritten again (the owner's rule, 2027-01-02): an emptied Trash is
+    # forgotten by itself and git's note goes with it, but only after every
+    # commit its HEAD reflog names is pinned. The person's plain gc keeps
+    # the commit.
+    assert _record(rec["id"]) is None
+    note = os.path.join(repo, ".git", "worktrees", "w-reflog")
+    assert not os.path.isdir(note), "git's note of the worktree stayed"
+    assert only in [p["sha"] for p in holding.kept_pins(flat=True)]
     git(repo, "gc", "--quiet", "--prune=now")
     got = subprocess.run(
         ["git", "-C", repo, "cat-file", "-e", only + "^{commit}"], capture_output=True

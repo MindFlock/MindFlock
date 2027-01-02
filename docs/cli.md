@@ -518,16 +518,15 @@ Move to Trash: mindflock leftovers trash ID
   it. Close it, or add --anyway" (exit 1); `--anyway` is the app's Move
   anyway. A folder with no Trash on its disk is never sent: the line says why
   and where it is.
-- A folder MindFlock sent to the Trash and no longer sees where it put it
-  there (the Trash was emptied, or it was moved) is listed as the app lists
-  it, under *No longer in the Trash: N.*, each with where its commits stay
-  (*Its commits stay in the acme-api repository.*), and the list ends with
-  `Forget: mindflock leftovers forget ID`. Until it is forgotten git keeps the
-  folder's note locked.
-- `forget ID...`: the app's Forget it. It says what it costs (if the folder
-  still exists it stops being a git checkout when git next cleans up its
-  worktrees; its files stay as they are; its commits and what was staged stay
-  in the repository, the app listing them under Commits kept), asks "Forget
+- A folder MindFlock sent to the Trash is never listed once the Trash is
+  emptied: the next look forgets it by itself (its commits kept, git's note
+  for it removed, one line in `removals.log`). One MindFlock can't tell is
+  gone (a Trash it can't read, Windows' Recycle Bin) isn't listed either; git
+  keeps its note locked.
+- `forget ID...`: Forget such a folder by its id. It says what it costs (if
+  the folder still exists it stops being a git checkout; its files stay as
+  they are; its commits and what was staged stay in the repository, the app
+  listing them under Commits kept), asks "Forget
   csv-export? [y/N]" (`--yes` skips it; no terminal and no `--yes`: nothing is
   forgotten, exit 1), and then says "Forgot csv-export. Its commits stay in
   the acme-api repository."
@@ -1026,7 +1025,9 @@ usage limit and a start under way. One word differs from the icon: a session
 whose agent isn't signed in here shows the Waits icon, but `ls` says
 `stopped` — it can't go on until you sign in, and its card is counted as
 stopped on the count line under the table, so the column and that line say
-one word. `SINCE` is how long it has been in that
+one word. And a session whose work is merged but not done yet (waiting for
+its deploy or its live check) shows the Waits icon with that line, while `ls`
+says `merged`. `SINCE` is how long it has been in that
 state; `NEEDS` is the card's short line while it waits on you. The count line
 comes from `GET /api/decisions` (an older server without it: from the rows).
 `--json` prints the `/api/instances` rows, each with its `state` (the CLI

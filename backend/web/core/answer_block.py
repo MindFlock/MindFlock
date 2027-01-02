@@ -200,6 +200,15 @@ def _ask_part(question: str) -> str:
     return _PROCEED_RE.sub("", q.split(" — ", 1)[1]).strip().rstrip(".")
 
 
+def _why_of(question: str, command: str) -> str:
+    """The agent's reason for a command, or "" when its "reason" is only the
+    command again ("python -m pytest -q" under ``python -m pytest -q``): the
+    card then says what runs once, not "It says why: <the command>"."""
+    why = _ask_part(question)
+    same = _flat(why).lower().rstrip(".") == _flat(command).lower().rstrip(".")
+    return "" if why and same else why
+
+
 #: The mark an agent puts on the answer it would pick itself ("Postgres
 #: (Recommended)"): the whole parenthesis, at the end, nothing else in it.
 _PICK_RE = re.compile(r"\s*\((?:recommended|suggested)\)\s*$", re.I)
@@ -412,7 +421,7 @@ def model(
             once, not_it = "Lets it do this once.", "It does not do it."
         else:
             m["what"] = {"command": command} if command else {"detail": question}
-            m["why"] = _ask_part(question)
+            m["why"] = _why_of(question, command)
             once, not_it = "Runs this one command.", "It does not run it."
         m["risk"] = command_risk(command)
         m["care"] = key_rule(command) if not tool else ""

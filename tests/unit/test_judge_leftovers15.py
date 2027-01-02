@@ -189,8 +189,11 @@ def test_2_forget_of_a_folder_still_in_the_recycle_bin_breaks_its_checkout(
 
     monkeypatch.setattr(os_trash, "move", _recycle)
     assert holding.empty(rec["id"])[1] == ""
-    rows = [r for r in holding.summary()["lost"] if r["id"] == rec["id"]]
-    assert rows, "a Recycle Bin row, from the start"
+    # No row (the owner's rule, 2027-01-02); the API's Forget still names
+    # it, and for a Recycle Bin MindFlock can't look in, git's note stays.
+    assert holding.summary()["lost"] == []
+    rows = [r for r in holding.lost() if r["id"] == rec["id"]]
+    assert rows, "a Recycle Bin record, kept"
     assert holding.forget(rec["id"], rows[0]["name"]) == ""
 
     # The person Restores it from the Recycle Bin: back where it was taken from.
@@ -279,8 +282,8 @@ def test_4_forget_leaves_one_commits_kept_row_per_amend(env):
     assert rec and not err, err
     assert holding.empty(rec["id"])[1] == ""
     shutil.rmtree(_rec(rec["id"])["trash_path"])  # the person empties the Trash
-    row = [r for r in holding.summary()["lost"] if r["id"] == rec["id"]][0]
-    assert holding.forget(rec["id"], row["name"]) == ""
+    holding.summary()  # forgotten by itself (the owner's rule, 2027-01-02)
+    assert _rec(rec["id"]) is None
     rows = [p for p in holding.kept_pins() if p["from"] == "reflog"]
     assert len(rows) <= 1, (
         "one Forget left %d rows under Commits kept, one per amended commit, "

@@ -2286,16 +2286,18 @@ def _pin_staged(rec: dict, k: int, note: dict, strict: bool = False) -> List[dic
     return out
 
 
-def _finish_notes(rec: dict) -> str:
-    """The person pressed Forget it (:func:`forget`): what each of the
-    record's notes names, every commit its HEAD reflog names and what was
-    staged in it (its index, as a commit) is pinned; a note holding
-    submodule repositories stays locked and is listed as its own row; any
-    other note is unlocked and left to git (judge 15, X2): it goes at git's
-    own next prune of worktrees whose folder is gone (``git worktree
-    prune``, or a gc after gc.worktreePruneExpire, 3 months by default), and
-    while it is there a folder put back where it was, or found and
-    ``git worktree repair``-ed, is a working checkout again.
+def _finish_notes(rec: dict, drop: bool = False) -> str:
+    """Forget it (:func:`forget`, or by itself once the folder is gone for
+    good: :func:`clear_stuck`): what each of the record's notes names, every
+    commit its HEAD reflog names and what was staged in it (its index, as a
+    commit) is pinned; a note holding submodule repositories stays locked
+    and is listed as its own row; any other note is unlocked. With ``drop``
+    (the folder is gone for good, :func:`_clean_gone`) that one note then
+    goes too (:func:`_drop_note`: "Forget means gone", the owner's rule,
+    2027-01-02; it overrules judge 15 X2, which left it to git's own prune
+    so a folder found again could be ``git worktree repair``-ed). Without
+    ``drop`` (MindFlock can't tell: a Recycle Bin it can't look in) the
+    unlocked note is left to git's own prune as before.
 
     Every pin of every note first; only when ALL of them were made is any
     note unlocked (judge 16, Y2) → "" or why nothing was unlocked (what
@@ -2332,6 +2334,82 @@ def _finish_notes(rec: dict) -> str:
             _save_kept_notes(kept + [entry])
             continue
         _unlock_note(note)
+        if drop:
+            _drop_note(note)
+    return ""
+
+
+def _drop_note(note: dict) -> None:
+    """Take git's ONE note for a folder that is gone for good: ``git worktree
+    remove`` of that entry only (:func:`removals.forget`: refused while the
+    folder is there or git lists it locked, logged in removals.log), never a
+    ``git worktree prune`` that could take another tool's notes. Kept when
+    it is unsure: no path in the note, something at that path, or the
+    nearest folder above it can't be read."""
+    admin = str(note.get("admin") or "")
+    at = _note_at(admin)
+    common = str(note.get("common") or "") or _common(admin)
+    if not (at and common) or not _clean_absent(at):
+        return
+    removals.forget(common, at, "Forget it: its folder is gone for good")
+
+
+def _clean_absent(path: str) -> bool:
+    """Nothing is at ``path`` and the nearest folder above it that is there
+    can be read: a clean no (an unreadable folder, or a stat that fails for
+    another reason than "not there", is unsure → False)."""
+    try:
+        os.lstat(path)
+        return False
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    up = os.path.dirname(path)
+    while up and not os.path.isdir(up):
+        nxt = os.path.dirname(up)
+        if nxt == up:
+            return False
+        up = nxt
+    try:
+        names = os.listdir(up)
+    except OSError:
+        return False
+    return up != os.path.dirname(path) or os.path.basename(path) not in names
+
+
+def _clean_gone(rec: dict) -> bool:
+    """A folder MindFlock moved to the Trash is gone for good (the owner's
+    rule, 2027-01-02: an emptied Trash asks the person for nothing): the
+    Trash folder it went to can be read and holds nothing at its
+    ``trash_path``, and nothing is at its place in the holding folder or at
+    its first path. Unsure is never gone: no ``trash_path`` (Windows'
+    Recycle Bin, where MindFlock can't look), a Trash that can't be read
+    (a drive not mounted, no permission)."""
+    tp = str(rec.get("trash_path") or "")
+    if not tp or not os.path.isabs(tp):
+        return False
+    try:
+        names = os.listdir(os.path.dirname(tp))
+    except OSError:
+        return False
+    if os.path.basename(tp) in names:
+        return False
+    return all(
+        _clean_absent(p)
+        for p in (tp, str(rec.get("folder") or ""), str(rec.get("path") or ""))
+        if p
+    )
+
+
+def _forget_rec(rec: dict, rec_dir: str, drop: bool) -> str:
+    """Forget the record → "" or why it stays (a pin that couldn't be made:
+    nothing is unlocked, the record stays)."""
+    why = _finish_notes(rec, drop=drop)
+    if why:
+        return why
+    _drop_record(rec_dir)
+    _forget_made(str(rec.get("path") or ""))
     return ""
 
 
@@ -2606,6 +2684,17 @@ def _put(path, why, repo, title, kind, size):
     if err:
         _drop_record(rec_dir)  # the folder never moved: only our record goes
         return None, "it couldn't be moved to the holding folder (%s): it stays" % err
+    return _settle(rec, rec_dir, path, dest, repo, branch, head, nested, folder)
+
+
+def _settle(rec, rec_dir, path, dest, repo, branch, head, nested, folder):
+    """What a Put does once its folder has arrived at ``dest``: git told
+    where it went, its HEAD pinned and detached from its branch, git's
+    notes locked, the record "held" → ``(record, "")``, or the folder back
+    at ``path`` and ``(None, why)`` when git couldn't be told. Also the way
+    a Put stopped half way is finished (:func:`clear_stuck`): every step
+    may run again."""
+    hid = rec["id"]
     told = ""
     cp = None
     if repo:
@@ -2859,18 +2948,29 @@ def clear_stuck(now: Optional[float] = None) -> int:
 
     - "moving", no folder came, an hour on: the rename never happened (the
       person's folder is still at its path), only MindFlock's record goes;
+    - "moving", its folder here and nothing at its path: the Put stopped
+      after its rename (a restart, a crash); its remaining steps are run
+      (:func:`_settle_stopped`: git told where it is, its note locked);
     - "trashing", its folder gone: the move to the Trash happened, to a
       place MindFlock doesn't know; its pins are listed under Commits kept
       and it is "trashed" with no ``trash_path``. One whose folder is still
       here is simply held;
     - "trashed": its folder came back (the Trash's Put Back) → held again,
-      its pins its own again.
+      its pins its own again;
+    - "trashed", gone for good (:func:`_clean_gone`: the Trash can be read
+      and it is not there, nor back in the holding folder or at its path):
+      the Trash was emptied. It is forgotten by itself, as Forget it would
+      (its commits pinned, git's one note removed), with one line in
+      removals.log. The owner's rule (2027-01-02): an emptied Trash asks the
+      person for nothing. This overrules judge 14, which made such a folder
+      a "No longer in the Trash" row until the person pressed Forget it
+      because MindFlock can't tell an emptied Trash from a folder dragged
+      out of it: a folder dragged out is now forgotten too (it keeps its
+      files, not its link to the repository).
 
-    Nothing else ever goes because a folder is absent (judge 14): "not at
-    ``trash_path``" is also a folder dragged out of the Trash, a Trash that
-    can't be read for a moment, another volume, Windows. Such a record is a
-    row (:func:`lost`) until the person presses Forget it (:func:`forget`);
-    until then git's note stays locked and pinned."""
+    Unsure is never gone: a Trash that can't be read, or Windows' Recycle
+    Bin (no ``trash_path``), keeps the record and git's note as they are,
+    with no row (:func:`lost`)."""
     now = time.time() if now is None else now
     n = 0
     try:
@@ -2892,9 +2992,23 @@ def clear_stuck(now: Optional[float] = None) -> int:
                 if folder and os.path.lexists(folder):
                     if state == "trashed":
                         _came_back(rec, full)
+                    elif state == "moving" and not os.path.lexists(
+                        str(rec.get("path") or "")
+                    ):
+                        _settle_stopped(rec, full)
+                        n += 1
                     continue
                 if state == "trashed":
-                    continue  # in the Trash, or a row: never gone by itself
+                    if _clean_gone(rec):
+                        why = _forget_rec(rec, full, True)
+                        removals._log(
+                            "forget",
+                            str(rec.get("path") or folder),
+                            "its folder left the Trash (the Trash was emptied)",
+                            why,
+                        )
+                        n += 0 if why else 1
+                    continue  # in the Trash, or unsure: it stays
                 if state == "trashing":
                     _settle_pins(rec, str(rec.get("path") or ""), "trashed")
                     _write(full, dict(rec, state="trashed", trash_path=""))
@@ -2909,6 +3023,27 @@ def clear_stuck(now: Optional[float] = None) -> int:
     except LockError:
         return n
     return n
+
+
+def _settle_stopped(rec: dict, rec_dir: str) -> None:
+    """A Put stopped after its rename (a restart, a crash): the folder is
+    here, its record still says "moving", and git's note still names its
+    old path, unlocked ("prunable": the person's own git gc would take it).
+    Found in a disk walk (2027-01-02): Put's remaining steps are run now."""
+    try:
+        _settle(
+            rec,
+            rec_dir,
+            str(rec.get("path") or ""),
+            str(rec.get("folder") or ""),
+            str(rec.get("repo") or ""),
+            str(rec.get("branch") or ""),
+            str(rec.get("head") or ""),
+            list(rec.get("nested") or []),
+            os.path.isdir(str(rec.get("folder") or "")),
+        )
+    except Exception as exc:  # noqa: BLE001 — the record stays as it is
+        _logger.warning("holding: %s stopped half way: %s", rec.get("id"), exc)
 
 
 def _came_back(rec: dict, rec_dir: str) -> None:
@@ -3052,13 +3187,14 @@ def _where_put(rec: dict) -> bool:
 
 
 def lost() -> List[dict]:
-    """Folders MindFlock moved to the Trash and no longer sees where it put
-    them → the rows of Left over's "No longer in the Trash" group: ``{id,
-    name, title, path, words}``. MindFlock can't tell an emptied Trash from
-    a folder dragged out of it or a Trash it can't read, so it says so, and
-    the row stays until the person presses Forget it (:func:`forget`). A
-    folder that shows up again at its ``trash_path`` or in the holding
-    folder is not listed: its row is back where it was."""
+    """Folders MindFlock moved to the Trash and can't tell are gone (a Trash
+    it can't read, Windows' Recycle Bin): ``{id, name, title, path, words}``
+    for :func:`forget` by id (the API, ``mindflock leftovers forget``). Left
+    over shows no row for them (:func:`summary`'s ``lost`` is always empty:
+    the owner's rule, 2027-01-02, an emptied Trash asks for nothing); one
+    gone for good is forgotten by itself (:func:`clear_stuck`). A folder
+    that shows up again at its ``trash_path`` or in the holding folder is
+    not listed: its row is back where it was."""
     from backend.web.core import os_trash
 
     hroot = root()
@@ -3202,12 +3338,8 @@ def forget(hid: str, seen: str = "") -> str:
                 return K_NOT_SEEN_NAME
             if _where_put(rec):
                 return K_BACK
-            why = _finish_notes(rec)
-            if why:
-                return why  # the note stays locked, the row stays
-            _drop_record(os.path.join(root(), hid))
-            _forget_made(str(rec.get("path") or ""))
-            return ""
+            # The note stays locked and the record stays when a pin fails.
+            return _forget_rec(rec, os.path.join(root(), hid), _clean_gone(rec))
     except LockError as exc:
         return str(exc)
 
@@ -3366,7 +3498,9 @@ def summary() -> dict:
         "bytes": sum(i["bytes"] for i in items),
         "kept_pins": kept_pins(),
         "kept_notes": kept_notes(),
-        "lost": lost(),
+        # No "No longer in the Trash" row (the owner's rule, 2027-01-02):
+        # kept, empty, for older pages.
+        "lost": [],
         "strays": strays(),
     }
 
@@ -4078,10 +4212,9 @@ def _empty(hid: str) -> Tuple[int, str]:
     _unlist_inside(folder)
     # Its record stays, out of the list, while the folder is in the Trash:
     # the Trash's Put Back needs this folder to put it in, and the row comes
-    # back with it. MindFlock never learns that a Trash was emptied: when the
-    # folder is not where it put it, the record is a row with Forget it
-    # (:func:`lost`). A Trash that names no path (Windows' Recycle Bin) is
-    # such a row from the start.
+    # back with it. Once the Trash is emptied the record is forgotten by
+    # itself (:func:`clear_stuck`). A Trash that names no path (Windows'
+    # Recycle Bin) keeps it, with no row: MindFlock can't look there.
     abs_dest = dest if os.path.isabs(dest) else ""
     gone = dict(rec, state="trashed", trash_path=abs_dest)
     # A submodule's repository lives outside the folder and names its

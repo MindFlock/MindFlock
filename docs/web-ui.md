@@ -7477,7 +7477,10 @@ why.
   themselves. The Trash's Put Back brings a folder back into the holding
   folder, and its row back here.
 - **No longer in the Trash** (`#tidy-lost`, `LostRow`; the list's
-  `held.lost`). A folder MindFlock moved to the Trash and no longer sees
+  `held.lost`). Since 2027-01-02 the server sends it empty: an emptied Trash
+  is forgotten by itself and one MindFlock can't tell about is kept with no
+  row (docs/configuration.md); the row below is what older servers send.
+  A folder MindFlock moved to the Trash and no longer sees
   where it put it: "w1: no longer where MindFlock put it in the Trash
   (emptied, moved or can't be read)" (a Recycle Bin with no path: "in the
   Recycle Bin, where MindFlock can't see it"). MindFlock can't tell which,

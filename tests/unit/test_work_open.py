@@ -527,6 +527,7 @@ def test_a_merged_row_not_done_waits_failed_is_failed_landed_only_when_done():
         "state": "waiting",
         "needs_you": False,
         "line": wo.LINE_DEPLOY,
+        "merged": True,  # the CLI says "merged" for it
     }
     failed = dict(
         base, work={"id": "A", "stage": "failed", "line": "Live check failed: x"}
