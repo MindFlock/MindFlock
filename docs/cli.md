@@ -12,7 +12,10 @@ created from either shows up in both.
 `mindflock --help` lists the commands in four groups — **Get started** (`init`,
 `serve`, `doctor`), **Sessions**, **This computer** (`update`, `restart`,
 `settings`, `devices`, `join`, `token`, `uninstall`) and **Advanced** — and ends with
-"New here? Run mindflock init" (which its first lines say too). `git-credential` (git's credential helper, not
+"New here? Run mindflock init" (which its first lines say too; `init`'s own row
+says it is all a new person needs). Each command's usage line starts with its
+own name (`usage: mindflock new [options] [REPO_PATH]`). `allow-pr` (0.24.1's)
+still runs but is not listed. `git-credential` (git's credential helper, not
 a human command) works but is never listed: while a GitHub sign-in is
 connected, every git call MindFlock makes against GitHub, and git inside its
 sessions, run it per process as `<the server's python> -I -m backend.cli
@@ -952,8 +955,19 @@ same, and passes `--in-place` / `--init` on to every line.
 | `--start-anyway` | start it even while memory is low (see below) |
 | `--from FILE` | one session per line of `FILE` (`-` = stdin), see below |
 
-The server creates the workspace in the background; `new` polls for up to ~15s
-and reports `ready (status: …)`, a start failure, or "still provisioning".
+The server creates the workspace in the background; `new` polls for up to ~15s,
+past the moment its agent is still starting, and reports a start failure,
+"still provisioning", or what `mindflock ls` says of it: `started — working`
+(or `idle`), or, when it needs you, its `STATE` and `NEEDS` words and the one
+thing to do next. A session whose agent isn't signed in is never "ready":
+
+```
+stopped — Waits for sign-in
+  next:    sign in: mindflock attach my-app
+```
+
+(a question: `answer it: mindflock answer NAME`; a closed agent: `see why:
+mindflock logs NAME`).
 
 **`--from FILE`** starts one session per line: each line is that session's
 prompt (blank lines and lines starting with `#` are skipped), all in
@@ -1008,7 +1022,11 @@ and the phone show.
 `asleep`, `landed` or `moving` — the same state the sidebar's status icon
 shows for that session (`backend/words.py` reads the row as the sidebar does),
 and never `running`. `waits` covers a start in the launch gate's queue, a
-usage limit and a start under way. `SINCE` is how long it has been in that
+usage limit and a start under way. One word differs from the icon: a session
+whose agent isn't signed in here shows the Waits icon, but `ls` says
+`stopped` — it can't go on until you sign in, and its card is counted as
+stopped on the count line under the table, so the column and that line say
+one word. `SINCE` is how long it has been in that
 state; `NEEDS` is the card's short line while it waits on you. The count line
 comes from `GET /api/decisions` (an older server without it: from the rows).
 `--json` prints the `/api/instances` rows, each with its `state` (the CLI
@@ -1337,7 +1355,8 @@ command keeps its first name, `hub` (scripts call it). `REF` is an item's code, 
 
 ### `mindflock allow-pr [OWNER/REPO#NUMBER] [--author]`
 
-0.24.1's command, kept so typing it does no harm. It allows and saves nothing:
+0.24.1's command, kept so typing it does no harm; `mindflock --help` no longer
+lists it. It allows and saves nothing:
 MindFlock opens someone else's pull request by itself and holds its code until
 you say yes on its card in Needs you. It says so and exits 0.
 
