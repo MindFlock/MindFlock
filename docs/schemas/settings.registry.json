@@ -5405,6 +5405,7 @@
       "scope": "computer",
       "aliases": [
         "Put away copies unused for",
+        "Remove copies unused for",
         "days",
         "age",
         "old worktrees"

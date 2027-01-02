@@ -2379,6 +2379,9 @@ _PLACED: Dict[str, _Place] = {
         "Unused for",
         "Days before a worktree or temp folder counts as safe · Default: 14",
         "Put away copies unused for",
+        # Its old words still find it: someone who learned "remove" (the
+        # cleanup story renamed the verb to Put away).
+        "Remove copies unused for",
         "days",
         "age",
         "old worktrees",
