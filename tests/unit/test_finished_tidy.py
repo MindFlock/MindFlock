@@ -757,6 +757,26 @@ def test_a_reopen_of_an_untidied_folder_holds_it_too(env, monkeypatch):
     assert ft.tidy(entry, usage(env))["why"] == ft.K_JUST_BACK
 
 
+def test_a_close_after_the_reopen_ends_its_hold(env, monkeypatch):
+    """Reopened, then closed again: the hold waited for the reopen's agent
+    to boot, and that session is closed now. The walk: Put away two minutes
+    after that Close said "It was kept: it was just reopened" for half an
+    hour. An entry closed BEFORE the reopen still holds."""
+    monkeypatch.setattr(ft, "_restored", {})
+    entry, path = closed(env, "w1")
+    assert ft.bring_back(entry, prepare=False) is False  # the Reopen
+    assert ft.tidy(stored("w1-1"), usage(env))["why"] == ft.K_JUST_BACK
+    ft._restored[gc.norm(path)] = time.time() - 120  # reopened 2 minutes ago
+    back = stored("w1-1")
+    back[ft.BACK_AT] = time.time() - 120
+    now = dt.datetime.now().astimezone().isoformat()
+    again = dict(back, id="w1-2", closed_at=now)  # closed again a moment ago
+    rc.update(lambda items: [e for e in items if e["id"] != "w1-1"] + [again])
+    r = ft.tidy(stored("w1-2"), usage(env), person=True)
+    assert r["ok"], r
+    assert not os.path.isdir(path)
+
+
 def test_a_session_live_in_the_folder_now_keeps_it(env, monkeypatch):
     monkeypatch.setattr(ft, "_restored", {})
     entry, path = closed(env, "w1")

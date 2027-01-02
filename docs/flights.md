@@ -6691,7 +6691,7 @@ go to the agent, the stop retries).
 | reviews | `2 rounds, quiet` / `1 round, quiet` / `no rounds, quiet` (`detail.review_rounds`) | `_judge_reviews` |
 | command | `exit 0` | `_judge_command` |
 | agent | `settled after 12 min` / `settled after 2 h 5 min` (since the step started, ≥ 1 min) | `_judge_agent` (both done paths) |
-| join | `2 of 3 done` (workers whose entry is `done`, of all); `no workers` | `_judge_join` |
+| join | `all 3 workers finished` only when each did, else `2 of 3 finished, 1 closed` / `, 1 failed` (every worker counted and named, `join_words`); `no workers` | `_judge_join` |
 | wait | `10 min` / `until 18:00` (from the config) | `_judge_wait` |
 | verify | `3 of 4`: answered items of all; the driver's `_verify_obs` now also returns `answered` (steps with a result in the latest run); an observation without it counts what is not open | `_judge_verify` |
 | split | `3 workers` | `flight_driver._run_split` |

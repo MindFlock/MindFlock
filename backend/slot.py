@@ -32,6 +32,9 @@ forwarded, SIGINT too unless the terminal already delivered it to the child,
 the child's exit status is passed through exactly (a signal death is re-raised
 on ourselves), and stdin/stdout/stderr are the child's own. The child does not
 inherit the lock fd — a daemon CMD leaves behind must not keep the slot.
+It never parks in a blocking ``waitpid`` (:func:`_wait_child`): a signal that
+lands just before that call only trips Python's flag, the handler waits for
+the child to end by itself, and the slot with it.
 
 It fails CLOSED (2026-12-21: four post-commit re-indexes each gave up
 waiting at the same 30 min mark and all four ran at once, into a machine
@@ -132,6 +135,9 @@ _SKIPPABLE_POOLS = ("gitnexus",)
 
 #: Seconds a forwarded SIGTERM/SIGHUP gets before SIGKILL follows.
 KILL_GRACE_SECONDS = 30.0
+#: :func:`_wait_child`'s longest nap: the most a signal waits to be forwarded
+#: (and an exit to be seen) when it lands between two looks.
+WAIT_TICK_MAX = 0.05
 
 #: Below this much RAM a machine gets one heavy slot by default (a nominal
 #: 32 GB box reports ~31 GiB, hence the margin).
@@ -812,6 +818,25 @@ def _kill_grace() -> float:
     return max(0.0, v)
 
 
+def _wait_child(proc, sleep: Callable[[float], None] = time.sleep) -> int:
+    """``proc.wait()`` that a signal cannot slip past. A blocking wait
+    (``waitpid``, or whatever the stdlib's ``wait()`` parks in) lets a signal
+    that lands after Python's last check and before the call only trip the
+    interpreter's flag: :func:`_run_child`'s forwarder then runs when the
+    child ends by itself, so the child never hears it and the slot stays held
+    for the whole run (CI 2027-01-02: SIGINT sent, 30 s of nothing). Here we
+    look without blocking and nap between looks, 1 ms growing to
+    :data:`WAIT_TICK_MAX`: a nap is cut short by a signal, and one that lands
+    just before it waits one nap at most."""
+    tick = 0.001
+    while True:
+        rc = proc.poll()
+        if rc is not None:
+            return rc
+        sleep(tick)
+        tick = min(tick * 2, WAIT_TICK_MAX)
+
+
 def _run_child(
     cmd: Sequence[str], env: Dict[str, str], slot: Optional[Slot], err
 ) -> int:
@@ -898,7 +923,7 @@ def _run_child(
         child[0] = proc
         for s in pending:
             _send(proc, s)
-        rc = proc.wait()
+        rc = _wait_child(proc)
     finally:
         if killer[0] is not None:
             killer[0].cancel()

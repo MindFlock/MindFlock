@@ -16,7 +16,10 @@ Three facts, worst first, so the line never asks two things at once:
   makes Dispatch start the first session THERE instead of in the general
   folder (``work_place.likely_project``: "your only project"). ``commits:
   false`` marks a repo with no commits yet: the agent's own copy would be
-  empty, so the line offers to save what is there as the first commit.
+  empty, so the line offers to save what is there as the first commit. A
+  folder picked that is not a git project yet is made one (``git init``,
+  nothing committed), so it reaches that same offer: the person says yes
+  before anything is saved.
 * ``due`` — whether there is a first start at all: never once anything was
   started (``server._is_onboarded``), so someone updating from 0.24 and every
   returning person never see it.
@@ -263,9 +266,47 @@ def _keep(path: str) -> None:
     _settings.update_settings(general={"last_repo_path": path})
 
 
+#: How many entries of a folder :func:`_too_wide` looks through for a git
+#: project inside it.
+_LOOK_INSIDE = 500
+
+
+def _too_wide(path: str, home: Optional[str] = None) -> str:
+    """Why ``path`` can't become a project: the home folder itself, a folder
+    above it or the top of the disk, or a folder that holds git projects
+    (``~/code``) would make one project of everything in it ("" = it can).
+    The folder picker opens on the home folder, and Choose another on the
+    project's parent, so each is one Enter away."""
+    home = os.path.realpath(home or os.path.expanduser("~"))
+    if path == home:
+        return "That's your whole home folder. Pick the project's own folder inside it."
+    if path == os.path.dirname(path) or home.startswith(path.rstrip(os.sep) + os.sep):
+        return (
+            "That folder holds your whole home folder. Pick the project's own folder."
+        )
+    try:
+        with os.scandir(path) as it:
+            for n, ent in enumerate(it):
+                if n >= _LOOK_INSIDE:
+                    break
+                if ent.is_dir(follow_symlinks=False) and os.path.exists(
+                    os.path.join(ent.path, ".git")
+                ):
+                    return (
+                        "That folder holds other projects (%s). Pick the project's own folder."
+                        % ent.name
+                    )
+    except OSError:
+        pass
+    return ""
+
+
 def keep(path: str) -> dict:
-    """Record ``path`` (a git folder) as where Home starts the first session.
-    Answers :func:`facts`."""
+    """Record ``path`` as where Home starts the first session. A folder that
+    is not a git project yet is made one (``git init``, nothing committed):
+    the line then offers to save its files as the first commit, so nothing
+    is saved before the person says so. Answers :func:`facts`, with
+    ``made_git`` when it ran ``git init``."""
     from backend.web.core import git_ops
 
     p = os.path.realpath(os.path.expanduser(str(path or "").strip()))
@@ -275,12 +316,24 @@ def keep(path: str) -> dict:
         raise FirstStartError(
             "Git isn't installed, so MindFlock can't give the agent its own copy.", 409
         )
+    made = False
     if not git_ops._is_git_repo(p):
-        raise FirstStartError(
-            "That folder isn't a git project. Pick one that is, or use a new project."
-        )
+        why = _too_wide(p)
+        if why:
+            raise FirstStartError(why)
+        r = _git(p, "init", "-q")
+        if r.returncode != 0:
+            raise FirstStartError(
+                "Couldn't make that folder a git project: "
+                + (r.stderr or r.stdout).strip(),
+                500,
+            )
+        made = True
     _keep(p)
-    return facts()
+    out = facts()
+    if made:
+        out["made_git"] = True
+    return out
 
 
 def scratch_path(home: Optional[str] = None) -> str:

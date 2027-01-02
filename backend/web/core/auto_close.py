@@ -1205,25 +1205,55 @@ def _remote_reply(srv, title: str) -> str:
         return ""
 
 
-def notice_text(parent: str, titles: List[str]) -> str:
-    """``Closed 2 finished workers of api-lead: a, b.``"""
-    names = ", ".join(titles[:5]) + (
+def _names(titles: List[str]) -> str:
+    return ", ".join(titles[:5]) + (
         " and %d more" % (len(titles) - 5) if len(titles) > 5 else ""
     )
-    count = (
-        "1 finished worker" if len(titles) == 1 else "%d finished workers" % len(titles)
-    )
+
+
+def notice_text(parent: str, titles: List[str], failed: Iterable[str] = ()) -> str:
+    """``Closed 2 finished workers of api-lead: a, b.``; with workers whose
+    last report was FAILED, ``Closed 3 workers of api-lead: 2 finished (a,
+    b), 1 failed (c).`` (day-two audit: a failed worker is closed, not
+    finished)."""
     of = " of %s" % parent if parent else ""
-    return "Closed %s%s: %s." % (count, of, names)
+    bad = [t for t in titles if t in set(failed)]
+    if not bad:
+        count = (
+            "1 finished worker"
+            if len(titles) == 1
+            else "%d finished workers" % len(titles)
+        )
+        return "Closed %s%s: %s." % (count, of, _names(titles))
+    good = [t for t in titles if t not in bad]
+    parts = []
+    if good:
+        parts.append("%d finished (%s)" % (len(good), _names(good)))
+    parts.append("%d failed (%s)" % (len(bad), _names(bad)))
+    count = "1 worker" if len(titles) == 1 else "%d workers" % len(titles)
+    return "Closed %s%s: %s." % (count, of, ", ".join(parts))
 
 
-def announce(parent: str, closed: List[Tuple[str, str]]) -> Optional[dict]:
+def _report_status(row: Mapping, store: dict, title: str) -> str:
+    """The status of the last report a worker closed on ("" with none)."""
+    rep = row.get("last_report")
+    if not isinstance(rep, Mapping):
+        orphan = (store.get("orphans") or {}).get(title)
+        rep = orphan.get("report") if isinstance(orphan, Mapping) else None
+    return str(rep.get("status") or "") if isinstance(rep, Mapping) else ""
+
+
+def announce(
+    parent: str, closed: List[Tuple[str, str]], failed: Iterable[str] = ()
+) -> Optional[dict]:
     """ONE :data:`EVENT` for the workers of ``parent`` a pass closed
-    (``closed`` = ``[(title, entry id)]``). Never raises."""
+    (``closed`` = ``[(title, entry id)]``; ``failed``: the titles among them
+    whose last report was FAILED). Never raises."""
     try:
         from backend.web.core import events as _events
 
         titles = [t for t, _ in closed]
+        bad = [t for t in titles if t in set(failed)]
         return _events.BUS.emit(
             EVENT,
             session=parent,
@@ -1233,7 +1263,8 @@ def announce(parent: str, closed: List[Tuple[str, str]]) -> Optional[dict]:
                 "count": len(titles),
                 "titles": titles,
                 "entries": [{"title": t, "id": i} for t, i in closed],
-                "detail": notice_text(parent, titles),
+                "failed": bad,
+                "detail": notice_text(parent, titles, bad),
             },
         )
     except Exception:  # noqa: BLE001 — a notice must never break the sweep
@@ -1295,6 +1326,7 @@ def tick(srv=None, now: Optional[float] = None) -> List[str]:
             _VERDICTS.clear()
             _VERDICTS.update(verdicts)
         by_parent: Dict[str, List[Tuple[str, str]]] = {}
+        failed_of: Dict[str, List[str]] = {}
         for title, inst, parent, how in todo[:MAX_PER_PASS]:
             row = by_title.get(title) or {}
             stale = _live_check(srv, inst, title, row)
@@ -1318,8 +1350,10 @@ def tick(srv=None, now: Optional[float] = None) -> List[str]:
             if watch is not None:
                 _remember_pr(title, watch)
             by_parent.setdefault(parent, []).append((title, entry))
+            if _report_status(row, store, title) == "failed":
+                failed_of.setdefault(parent, []).append(title)
         for parent, done in by_parent.items():
-            announce(parent, done)
+            announce(parent, done, failed_of.get(parent, ()))
         _prune(disk.live | set(srv.ENGINE.instances), disk.tombstoned)
         watch_prs(srv, now, live=disk.live | set(srv.ENGINE.instances))
     except Exception as err:  # noqa: BLE001 — the sweep must never die

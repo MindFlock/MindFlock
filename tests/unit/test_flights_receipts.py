@@ -149,7 +149,8 @@ def test_join_receipt_counts_the_workers_done():
         for t, status in (("a", "done"), ("b", "done"), ("c", "failed"))
     ]
     a = judge(f, {"children": kids, "session": sess()}, NOW + 600)
-    assert receipt(a) == "2 of 3 done"
+    # The failed worker is named, not only left out of the count.
+    assert receipt(a) == "2 of 3 finished, 1 failed"
     g, _ = started(step("join"))
     assert receipt(judge(g, {"children": [], "session": sess()}, NOW)) == "no workers"
 

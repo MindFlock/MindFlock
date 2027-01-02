@@ -252,6 +252,122 @@ def test_signals_are_forwarded_to_the_command_and_the_slot_freed(
     s.release()
 
 
+# The first waitpid of the process sleeps a second before it runs (EINTR
+# ignored): a signal in that second lands after Python's last check and
+# before the wait, as on a loaded CI runner (2027-01-02: SIGINT sent, the
+# child never heard it, 30 s timeout). It writes SLOWWAIT's file when it
+# does, so the test knows the window really was there.
+_SLOW_WAITPID_C = r"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+static int done = 0;
+static void slow(void) {
+    const char *mark = getenv("SLOWWAIT");
+    if (done || !mark) return;
+    done = 1;
+    close(open(mark, O_CREAT | O_WRONLY, 0600));
+    struct timespec ts = {1, 0}, rem;
+    while (nanosleep(&ts, &rem) == -1 && errno == EINTR) ts = rem;
+}
+#ifdef __APPLE__
+pid_t slow_waitpid(pid_t pid, int *st, int opt) { slow(); return waitpid(pid, st, opt); }
+__attribute__((used)) static struct { const void *n; const void *o; } interpose[]
+    __attribute__((section("__DATA,__interpose"))) = {{(const void *)slow_waitpid, (const void *)waitpid}};
+#else
+#include <dlfcn.h>
+pid_t waitpid(pid_t pid, int *st, int opt) {
+    static pid_t (*real)(pid_t, int *, int);
+    if (!real) real = (pid_t (*)(pid_t, int *, int))dlsym(RTLD_NEXT, "waitpid");
+    slow();
+    return real(pid, st, opt);
+}
+#endif
+"""
+
+
+@pytest.fixture(scope="module")
+def slow_waitpid(tmp_path_factory):
+    import shutil
+
+    if sys.platform not in ("darwin", "linux") or not shutil.which("cc"):
+        pytest.skip("needs cc on macOS or Linux")
+    d = tmp_path_factory.mktemp("slowwait")
+    src = d / "slowwait.c"
+    src.write_text(_SLOW_WAITPID_C)
+    lib = d / ("slowwait.dylib" if sys.platform == "darwin" else "slowwait.so")
+    flags = ["-dynamiclib"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
+    r = subprocess.run(
+        ["cc", *flags, "-o", str(lib), str(src)]
+        + ([] if sys.platform == "darwin" else ["-ldl"]),
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0:
+        pytest.skip("cc failed: %s" % r.stderr[-300:])
+    return lib
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+def test_a_signal_just_before_the_wait_still_reaches_the_command(
+    run_dir, tmp_path, sig, slow_waitpid
+):
+    marker, got, widened = tmp_path / "ready", tmp_path / "got", tmp_path / "widened"
+    script = textwrap.dedent("""
+        import signal, sys, time
+        def on(signum, frame):
+            open(%r, "w").write(str(signum))
+            sys.exit(42)
+        signal.signal(signal.SIGTERM, on)
+        signal.signal(signal.SIGINT, on)
+        open(%r, "w").write("x")
+        time.sleep(30)
+        """ % (str(got), str(marker)))
+    preload = "DYLD_INSERT_LIBRARIES" if sys.platform == "darwin" else "LD_PRELOAD"
+    env = _env(**{preload: str(slow_waitpid), "SLOWWAIT": str(widened)})
+    p = _spawn(["--no-wait-memory", "--", sys.executable, "-c", script], env=env)
+    _wait_for(marker)
+    p.send_signal(sig)  # inside the wrapper's first waitpid's lost second
+    try:
+        p.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)  # its own session: the command too
+        p.communicate()
+        raise AssertionError(
+            "the signal never reached the command; the slot stayed held"
+        )
+    assert (
+        widened.exists()
+    ), "the waitpid window was never widened: the test proved nothing"
+    assert p.returncode == 42
+    assert got.read_text() == str(int(sig))
+    s = slot.try_acquire("heavy", 1)
+    assert s is not None
+    s.release()
+
+
+def test_the_wait_looks_without_blocking_and_naps_at_most_a_tick():
+    class Proc:
+        looks = 0
+
+        def poll(self):
+            self.looks += 1
+            return None if self.looks < 12 else 3
+
+        def wait(self, timeout=None):  # pragma: no cover - the fault itself
+            raise AssertionError("a blocking wait lets a signal slip past")
+
+    naps = []
+    assert slot._wait_child(Proc(), sleep=naps.append) == 3
+    assert len(naps) == 11 and naps[0] == 0.001
+    assert max(naps) == slot.WAIT_TICK_MAX
+
+
 def test_the_command_knows_its_pool_is_held_and_a_nested_slot_runs_through(run_dir):
     # One slot: a nested `mindflock slot` would wait on its own parent forever.
     inner = "import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-m', 'backend.slot', '--', sys.executable, '-c', 'import os; print(os.environ[\"MINDFLOCK_SLOT_HELD\"])']))"

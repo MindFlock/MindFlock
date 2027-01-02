@@ -152,12 +152,46 @@ class TestProject:
         likely = work_place.likely_place([])
         assert likely and likely["path"] == os.path.realpath(repo)
 
-    def test_keep_refuses_what_is_not_a_git_folder(self, new_install):
-        (new_install / "plain").mkdir()
-        with pytest.raises(fs.FirstStartError, match="isn't a git project"):
-            fs.keep(str(new_install / "plain"))
+    def test_a_plain_folder_becomes_a_project_nothing_committed(self, new_install):
+        """The walk: a new person picks the folder their code is in, never
+        a git project, and was told to pick another. It is made one (no
+        commit), so the line's next step asks to save its files first."""
+        plain = new_install / "code" / "recipe-box"
+        plain.mkdir(parents=True)
+        (plain / "recipes.py").write_text("x = 1\n")
+        (plain / "README.md").write_text("# box\n")
+        f = fs.keep(str(plain))
+        assert f["made_git"] is True
+        assert (plain / ".git").is_dir()
+        p = f["project"]
+        assert p["path"] == os.path.realpath(plain) and p["kept"] is True
+        assert p["commits"] is False and p["files"] == 2  # the offer, not a commit
+        assert S.load_settings().general.last_repo_path == os.path.realpath(plain)
+        assert "made_git" not in fs.keep(str(plain))  # a git project already
+
+    def test_keep_refuses_the_home_folder_and_what_holds_it(self, new_install):
+        with pytest.raises(fs.FirstStartError, match="whole home folder"):
+            fs.keep(str(new_install))
+        with pytest.raises(fs.FirstStartError, match="holds your whole home"):
+            fs.keep(str(new_install.parent))
+        with pytest.raises(fs.FirstStartError, match="holds your whole home"):
+            fs.keep("/")
+        assert not (new_install / ".git").exists()
+        assert not (new_install.parent / ".git").exists()
         with pytest.raises(fs.FirstStartError, match="isn't there"):
             fs.keep(str(new_install / "gone"))
+
+    def test_keep_refuses_a_folder_that_holds_projects(self, new_install):
+        """The walk: Choose another opens on the project's parent (~/code)
+        with "Use this folder" one Enter away; making ~/code one git
+        project would swallow every project in it."""
+        _repo(new_install / "code" / "demo-app")
+        (new_install / "code" / "notes.txt").write_text("x")
+        with pytest.raises(
+            fs.FirstStartError, match=r"holds other projects \(demo-app\)"
+        ):
+            fs.keep(str(new_install / "code"))
+        assert not (new_install / "code" / ".git").exists()
 
     def test_a_repo_with_no_commits_says_how_many_files_it_holds(self, new_install):
         repo = _repo(new_install / "code" / "demo-app", commit=False)
@@ -205,7 +239,7 @@ class TestRoutes:
         r = client.post("/api/first-start/commit", json={"path": str(repo)})
         assert r.status_code == 200 and r.json()["project"]["commits"] is True
         r = client.post("/api/first-start/project", json={"path": str(new_install)})
-        assert r.status_code == 400 and "git project" in r.json()["error"]
+        assert r.status_code == 400 and "whole home folder" in r.json()["error"]
         r = client.post("/api/first-start/scratch")
         assert r.status_code == 200 and r.json()["project"]["name"] == "my-project"
 

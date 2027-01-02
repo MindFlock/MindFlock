@@ -4792,20 +4792,35 @@ def _judge_join(flight, step, ss, obs, now) -> dict:
         }
     if view["waiting"]:
         return _wait(view["note"], **upd)
-    done = sum(1 for e in upd.get("children") or [] if e.get("state") == "done")
+    words = join_words(upd.get("children") or [])
     return _receipt(
         {
             "action": "done",
-            "note": (
-                "all %d worker%s finished"
-                % (view["total"], "" if view["total"] == 1 else "s")
-                if view["total"]
-                else "no workers to wait for"
-            ),
+            "note": words if view["total"] else "no workers to wait for",
             "detail": upd,
         },
-        "%d of %d done" % (done, view["total"]) if view["total"] else "no workers",
+        words if view["total"] else "no workers",
     )
+
+
+def join_words(entries: Sequence[dict]) -> str:
+    """How a join's workers ended, every one counted: "all 3 workers
+    finished" only when each did, else "3 of 5 finished, 1 closed, 1
+    failed" (day-two audit: a closed or failed worker was counted among
+    "all finished")."""
+    n = len(entries)
+    by: Dict[str, int] = {}
+    for e in entries:
+        st = str(e.get("state") or "")
+        by[st] = by.get(st, 0) + 1
+    done = by.get("done", 0)
+    if done == n:
+        return "all %d worker%s finished" % (n, "" if n == 1 else "s")
+    parts = ["%d of %d finished" % (done, n)]
+    for st, word in (("gone", "closed"), ("failed", "failed")):
+        if by.get(st):
+            parts.append("%d %s" % (by[st], word))
+    return ", ".join(parts)
 
 
 def _ours(flight: dict, rec: dict, lane: str) -> bool:

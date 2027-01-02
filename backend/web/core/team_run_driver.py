@@ -1937,7 +1937,7 @@ def _announce(
                         ),
                         "grouping": run["policy"]["grouping"],
                         "outcome": outcome,
-                        "detail": "%s finished — %s%s"
+                        "detail": "%s finished — %s%s%s"
                         % (
                             run["name"],
                             outcome,
@@ -1946,6 +1946,8 @@ def _announce(
                                 if summ.get("failed", 0)
                                 else ""
                             ),
+                            # Skipped or cancelled tasks are named too.
+                            "".join(", " + w for w in _runs.left_out(run)),
                         ),
                     },
                 )

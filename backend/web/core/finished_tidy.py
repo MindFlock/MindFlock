@@ -860,14 +860,24 @@ def _mark_all(path: str, mark: Optional[dict], srv=None, *, back: bool = False) 
     rc.update(fn, srv)
 
 
+def _closed_ts(entry: dict) -> float:
+    """When ``entry``'s session was closed (epoch s; 0.0 unknown)."""
+    try:
+        return _dt.datetime.fromisoformat(str(entry.get("closed_at") or "")).timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
 def _just_back(entry: dict) -> bool:
     """A Reopen (on any server of this home) put the folder back lately. A
-    time in the future (a clock that jumped) holds it too: unsure keeps."""
+    time in the future (a clock that jumped) holds it too: unsure keeps. A
+    Close after that Reopen ends the hold: the agent it waited for is gone
+    (:func:`_held`)."""
     try:
         at = float(entry.get(BACK_AT) or 0.0)
     except (TypeError, ValueError):
         return False
-    return bool(at) and time.time() - at < RESTORED_HOLD_S
+    return bool(at) and time.time() - at < RESTORED_HOLD_S and at >= _closed_ts(entry)
 
 
 def _free_kept(path: str) -> str:
@@ -982,10 +992,13 @@ def _live_user(path: str, srv) -> str:
     return ""
 
 
-def _held(path: str, srv) -> str:
-    """Why the folder must stay right now, beyond :func:`check`."""
+def _held(path: str, srv, closed: float = 0.0) -> str:
+    """Why the folder must stay right now, beyond :func:`check`. A Reopen
+    holds it while its agent boots, unless the session was closed again
+    since (``closed``, its entry's close time): then the person's Put away
+    was refused for half an hour with "it was just reopened" (the walk)."""
     at = _restored.get(gc.norm(path), 0.0)
-    if at and time.time() - at < RESTORED_HOLD_S:
+    if at and time.time() - at < RESTORED_HOLD_S and at >= closed:
         return K_JUST_BACK
     live = _live_user(path, srv)
     return K_IN_USE % live if live else ""
@@ -1051,7 +1064,7 @@ def _tidy_locked(
         if tidied(entry):
             why = K_TIDIED_HALF if os.path.isdir(path) else ""
             return {"ok": bool(not why), "why": why, "path": path}
-    held = K_JUST_BACK if _just_back(entry) else _held(path, srv)
+    held = K_JUST_BACK if _just_back(entry) else _held(path, srv, _closed_ts(entry))
     if held:
         return {"ok": False, "why": held, "path": path}
     # Measured BEFORE the checks: nothing walks the folder between the last
@@ -1243,7 +1256,7 @@ def _late(entry: dict, path: str, usage, srv) -> str:
     ("" = none)."""
     fresh(usage)
     late = (usage.using(path) if usage is not None else "") or ""
-    why = _in_use(late) if late else _held(path, srv)
+    why = _in_use(late) if late else _held(path, srv, _closed_ts(entry))
     if not why:
         cur = _current(entry, srv)
         if cur is None:
