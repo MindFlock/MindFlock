@@ -184,7 +184,7 @@ describe("Needs you's head: one place, every capability (T-034)", () => {
     // Where each old tab went: Your list holds Couldn't do and Left over as
     // its tabs, History is Your answers; the queue's foot opens both too.
     const v = code("components/decisions/DecisionsView.tsx");
-    expect(v).toContain('const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or removed" } : t));');
+    expect(v).toContain('const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or dismissed" } : t));');
     expect(v).toContain('onYourList={() => onPage("todo")}');
     // Your answers is reached from the lower bar alone (never also a foot of
     // the queue: nothing on screen twice).

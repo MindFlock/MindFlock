@@ -154,7 +154,7 @@ describe("tabs under the title", () => {
     // Your answers is a page of its own; your list's own history (what was
     // checked off or removed) is a tab of Your list, never under the answers.
     expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs tabs={yourListTabs}");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or removed" } : t));');
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or dismissed" } : t));');
     expect(todo).toContain('export const LEFT_OVER = "Left over";');
     expect(todo).toContain("finished agent sessions you can tidy up");
     for (const id of ["todo-leftovers", "todo-couldnt", "todo-history"]) expect(todo).toContain('id: "' + id + '"');

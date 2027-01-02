@@ -2662,9 +2662,9 @@ export function renderList(api, host) {
       { class: "mfx-todo-line" },
       el(
         "span",
-        { class: "mfx-todo-outcome is-" + (removed ? "removed" : "done"), title: removed ? "Removed" : "Done" },
+        { class: "mfx-todo-outcome is-" + (removed ? "removed" : "done"), title: removed ? "Dismissed" : "Done" },
         icon(removed ? "trash" : "check"),
-        el("span", { class: "mfx-todo-outcome-word", text: removed ? "Removed" : "Done" })
+        el("span", { class: "mfx-todo-outcome-word", text: removed ? "Dismissed" : "Done" })
       ),
       el(
         "div",
@@ -2708,7 +2708,7 @@ export function renderList(api, host) {
         role: "listitem",
         tabindex: "0",
         "aria-expanded": isOpen ? "true" : "false",
-        "aria-label": (removed ? "Removed: " : "Done: ") + (h.text || ""),
+        "aria-label": (removed ? "Dismissed: " : "Done: ") + (h.text || ""),
         "data-key": "hrow:" + k,
         "data-sel": "hist:" + h.id,
         "data-hkey": k,

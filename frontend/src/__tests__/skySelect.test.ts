@@ -447,6 +447,8 @@ describe("round 14: removal asks only when something runs (removalNeedsAsk)", ()
 
   it("a session whose agent works or asks you something; never an idle, limited or offline one", () => {
     for (const a of ["working", "clarify"]) expect(removalNeedsAsk({ kind: "session", row: { activity: a } })).toBe(true);
+    // Listed before its agent was read: its first turn may be under way.
+    expect(removalNeedsAsk({ kind: "session", row: { activity: "starting" } })).toBe(true);
     expect(removalNeedsAsk({ kind: "session", row: { activity: "idle", asking: { kind: "dialog" } } })).toBe(true);
     for (const a of ["idle", "limit", "offline", ""]) expect(removalNeedsAsk({ kind: "session", row: { activity: a } })).toBe(false);
     expect(removalNeedsAsk({ kind: "session", row: undefined })).toBe(false);

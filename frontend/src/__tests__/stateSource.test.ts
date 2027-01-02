@@ -69,6 +69,33 @@ describe("M1: an agent that died reads Offline, at once", () => {
   });
 });
 
+describe("a session listed before its agent was read reads Starting, never Idle", () => {
+  // backend server.UNREAD_ACTIVITY: a row made a moment ago (or every row on
+  // a cold start) says activity "starting" until the first probe. Idle would
+  // read as free for work; Sleep would be offered on it.
+  it("reads Starting, in the muted tone, with nothing to restart", () => {
+    const s = deriveSessionState(row({ title: "fresh", activity: "starting" }));
+    expect([s.state, s.label, s.tone, s.restartable, s.inBell]).toEqual(["starting", "Starting", "muted", false, false]);
+    expect(s.hint).toBe("Starting its agent");
+  });
+
+  it("its first reading shows at once; going back into it keeps the 2-poll wait", () => {
+    noteActivity(row({ title: "fresh", activity: "starting" }));
+    expect(effectiveActivity(row({ title: "fresh" }))).toBe("starting");
+    noteActivity(row({ title: "fresh", activity: "working" }));
+    expect(effectiveActivity(row({ title: "fresh" }))).toBe("working");
+    dropActivity("fresh");
+    // A restarted server lists every session as starting for a few seconds:
+    // one such poll does not flash Starting over a session seen idle.
+    noteActivity(row({ title: "seen", activity: "idle" }));
+    noteActivity(row({ title: "seen", activity: "starting" }));
+    expect(effectiveActivity(row({ title: "seen" }))).toBe("idle");
+    noteActivity(row({ title: "seen", activity: "idle" }));
+    expect(effectiveActivity(row({ title: "seen" }))).toBe("idle");
+    dropActivity("seen");
+  });
+});
+
 describe("M2: finished work with an open check card reads Ready to check", () => {
   const ready = { card: "rv_release-notes-abc123", since: 1_800_000_000 };
 

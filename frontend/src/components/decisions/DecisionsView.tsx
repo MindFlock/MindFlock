@@ -1694,7 +1694,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   );
   const leave = windowed ? () => {} : () => setView("grid");
   const listTabs = useListTabs();
-  const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or removed" } : t));
+  const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or dismissed" } : t));
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [keysOpen, setKeysOpen] = useState(keysOpenAtStart);

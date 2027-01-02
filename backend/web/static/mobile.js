@@ -1930,6 +1930,10 @@
     }
     if (inst.pending || inst.status === "loading")
       return st("starting", { hint: "Provisioning workspace" });
+    // Listed before its agent was ever read (server.UNREAD_ACTIVITY): never
+    // idle, which reads as free for work (the desktop's sessionState too).
+    if (inst.activity === "starting" && !(inst.agent_block && !inst.device))
+      return st("starting", { hint: "Starting its agent" });
     // Its agent isn't signed in, or isn't installed here (the row's
     // `agent_block`, backend core/agent_block.py): the desktop's words
     // (sessionState.ts agentBlockedState), and a card in Needs you.
@@ -16918,7 +16922,7 @@
         var asked = String(ci.task || ci.prompt || ci.task_headline || "").trim();
         var nn = document.createElement("div");
         nn.className = "rd-note";
-        nn.textContent = (ci.activity === "working" || ci.status === "loading" ? "Starting\u2026" : "Nothing said yet.") +
+        nn.textContent = (ci.activity === "working" || ci.activity === "starting" || ci.status === "loading" ? "Starting\u2026" : "Nothing said yet.") +
           (asked ? " Its task: " + flockClip(asked, 120) : "");
         frag.appendChild(nn);
       }
