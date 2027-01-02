@@ -6,8 +6,10 @@
  *  - a close that fails puts the row back (and the focus it had), takes the
  *    toast down again and says so in plain words
  *  - Undo (the toast's button, Ctrl+Shift+T) waits for the close to land
- *  - Delete, once confirmed, behaves the same; a 409 "folder in use" puts the
- *    row back and is handed to the menu that asked
+ *  - Delete, once confirmed, takes the row out at the click too, but says
+ *    "Deleted" only once the server took it: a 409 (a folder in use, programs
+ *    still running) puts the row back and asks or hands it to the menu that
+ *    asked, with no toast before it
  *  - the bulk bar ends everything with ONE request (`POST /api/instances/end`)
  *  - keyboard close (Ctrl+W) and "delete missing" go through the same code
  *  - `session.teardown_failed` raises a card that can try again */
@@ -25,6 +27,7 @@ const BULK = BAR.slice(BAR.indexOf("export async function closeMany("), BAR.inde
 const toast = vi.fn();
 const retractToast = vi.fn();
 const errorPop = vi.fn();
+const confirmPop = vi.fn();
 const releaseTerms = vi.fn();
 const instApi = vi.fn();
 const api = vi.fn();
@@ -34,7 +37,7 @@ vi.mock("../lib/toast", () => ({
 }));
 vi.mock("../lib/errorPop", () => ({
   errorPop: (...a: unknown[]) => errorPop(...a),
-  confirmPop: vi.fn(),
+  confirmPop: (...a: unknown[]) => confirmPop(...a),
 }));
 vi.mock("../lib/terminals", () => ({ focusTerm: vi.fn(), releaseTerms: (...a: unknown[]) => releaseTerms(...a) }));
 vi.mock("../api/client", async (orig) => ({
@@ -346,23 +349,42 @@ describe("the ending filter", () => {
 });
 
 describe("Delete, once confirmed", () => {
-  it("takes the row out at the click and says what is happening", async () => {
+  it("takes the row out at the click and says Deleted once the server took it", async () => {
     const req = deferred<unknown>();
     instApi.mockReturnValueOnce(req.promise);
     const deleting = deleteSession("a", true);
     expect(instApi).toHaveBeenCalledWith("a", "/cleanup", { method: "POST" });
     expect(titles()).toEqual(["b", "c"]);
     expect(releaseTerms).toHaveBeenCalledWith("a");
+    // Not yet: the server may still ask once more (the owner's laptop saw
+    // "Deleted …" and THEN "2.1.358 is still running in this folder").
+    expect(toast).not.toHaveBeenCalled();
+    req.resolve({ ok: true, wiped: true });
+    server = [row("b"), row("c")];
+    expect(await deleting).toBe("done");
     // Where the folder went, and a button that opens Left over.
     expect(toast).toHaveBeenCalledWith("Deleted a: its folder is in Left over", expect.objectContaining({ action: expect.objectContaining({ label: "Open Left over" }) }));
     const opened = vi.spyOn(useUi.getState(), "openDecisions");
     (toast.mock.calls.at(-1)![1] as { action: { onClick(): void } }).action.onClick();
     expect(opened).toHaveBeenCalledWith({ tab: "leftovers" });
     opened.mockRestore();
-    req.resolve({ ok: true, wiped: true });
-    server = [row("b"), row("c")];
-    expect(await deleting).toBe("done");
     expect(errorPop).not.toHaveBeenCalled();
+  });
+
+  it("programs still running ask first, with no Deleted toast before or with the question", async () => {
+    instApi.mockRejectedValueOnce(new ApiError(409, "shell busy", { error: "shell busy", programs: [], detached: [], here: ["node"] }));
+    expect(await deleteSession("a", true)).toBeNull();
+    expect(titles()).toEqual(["a", "b", "c"]);
+    expect(confirmPop).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+    expect(retractToast).not.toHaveBeenCalled();
+    // "End them and delete": taken, and only now "Deleted".
+    instApi.mockResolvedValueOnce({ ok: true, wiped: true });
+    const press = (confirmPop.mock.calls[0][2] as Array<{ label: string; run(): void }>)[0];
+    expect(press.label).toBe("End them and delete");
+    press.run();
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted a: its folder is in Left over", expect.anything()));
+    expect(instApi).toHaveBeenLastCalledWith("a", "/cleanup", { method: "POST", json: { end_shell: true } });
   });
 
   it("still asks first when it has not been confirmed", async () => {
@@ -375,7 +397,8 @@ describe("Delete, once confirmed", () => {
     instApi.mockRejectedValueOnce(new ApiError(409, "folder in use", { error: "folder in use", sessions: ["b"] }));
     expect(await deleteSession("a", true)).toEqual({ inUse: ["b"] });
     expect(titles()).toEqual(["a", "b", "c"]);
-    expect(retractToast).toHaveBeenCalledWith("Deleted a: its folder is in Left over");
+    expect(toast).not.toHaveBeenCalled();
+    expect(retractToast).not.toHaveBeenCalled();
     expect(errorPop).not.toHaveBeenCalled(); // the menu that asked shows it
   });
 
