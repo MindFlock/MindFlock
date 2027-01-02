@@ -46,10 +46,12 @@ export function AgentLine({ agent, here }: { agent: HomeAgent; here: boolean }) 
   );
 }
 
-/** "Lives on this computer" (or "Lives on mac-mini") and a dot per OTHER
- * computer; a computer older than 1.0 shows its version (it sends and is
- * sent to, but holds no Home). Home's own computer is named once, never
- * again as a dot beside it (whole-day judge, fault 19: three times). */
+/** "Lives on this computer" (or "Lives on mac-mini") and, after "Linked:",
+ * a dot per OTHER computer; a computer older than 1.0 shows its version (it
+ * sends and is sent to, but holds no Home). Home's own computer is named
+ * once, never again as a dot beside it (whole-day judge, fault 19: three
+ * times). Without "Linked:" the other computer's name right after "Lives
+ * on this computer" read as this computer's (second desktop walk). */
 export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
   const all = homeComputers(host).filter((c) => c.name !== host.computer);
   return (
@@ -60,6 +62,7 @@ export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
           {host.on ? "" : " · off"}
         </span>
         <span className="home-comps-all">
+          {all.length ? <span className="home-comps-with">Linked:</span> : null}
           {all.map((c) => (
             <span
               key={c.name}

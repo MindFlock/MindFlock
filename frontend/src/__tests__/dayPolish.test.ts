@@ -190,6 +190,14 @@ describe("19: said once", () => {
     expect(html).toContain("Lives on this computer");
     expect(html.split(">studio<").length - 1).toBe(0);
     expect(html).toContain("mac-mini");
+    // The other computers come after "Linked:", so "mac-mini" never reads as
+    // the name of the computer Home lives on (second desktop walk).
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toMatch(/Lives on this computer .*Linked: .*mac-mini/);
+    const alone = renderToStaticMarkup(
+      createElement(HomeTop, { host: { ...host, computers: [] } as never, agent: { enabled: false } as never }),
+    );
+    expect(alone).not.toContain("Linked:");
   });
 
   it("a held choice drops the computer they all share and the why that repeats its label", () => {

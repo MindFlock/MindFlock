@@ -240,13 +240,18 @@ describe("SidebarRow — the card's lines don't repeat the state", () => {
     expect(subLines(html)).toEqual(["from lead · 6m"]);
   });
 
-  it("nothing left → no sub-line: a lane idle drops its · idle; a worker at the limit has no line at all", () => {
+  it("nothing left → no sub-line: a lane idle drops its · idle; a worker at the limit says only why it waits", () => {
     const idle = render(row({ title: "lane-idle", activity: "idle", lane: { target: "pr", ask_first: false } } as never));
     expect(idle).toContain('<span class="sl-lead">→ PR</span>');
     expect(idle).not.toContain("sl-rest");
     const lim = worker(row({ title: "w-lim", parent: "lead", activity: "limit" } as never), true);
     expect(tip(lim)).toMatch(/^Waits/);
-    expect(subLines(lim)).toEqual([]);
+    // Its worker line ("usage limit — waiting") only said the state, so it
+    // is dropped; the one line left says why it waits. With no line at all
+    // the row showed no words, and a session stuck at its limit read as one
+    // at work (second desktop walk).
+    expect(subLines(lim)).toEqual(["Waits for its usage limit to reset"]);
+    expect(lim).not.toContain("usage limit — waiting");
     expect(lim).not.toContain("has-lineage");
   });
 });

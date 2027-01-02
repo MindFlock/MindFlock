@@ -2517,6 +2517,33 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+
+#: How long the person in ``v1-after-lunch`` has been away.
+LUNCH_S = 3 * 3600
+
+
+def prepare_after_lunch(sb: Sandbox) -> None:
+    """The person's last input three hours ago (``away.json``,
+    core.away): everything the scenario makes after it came in while they
+    were away, so the first page they open is the one a person back from
+    lunch sees (While you were away)."""
+    (sb.mf_home / "away.json").write_text(
+        json.dumps({"last_input": time.time() - LUNCH_S, "absence": None, "landed": []})
+    )
+
+
+V1_SCENARIOS["v1-after-lunch"] = dict(
+    V1_SCENARIOS["v1-fleet"],
+    summary="v1-fleet, seen by someone back from lunch: their last input "
+    "three hours ago, so everything in it came in while they were away.",
+    prepare=_prepare(
+        prepare_accounts,
+        prepare_mac_mini_link,
+        prepare_move_record,
+        prepare_after_lunch,
+    ),
+)
+
 SESSIONS.update(V1_SESSIONS)
 ROUTES.update(V1_ROUTES)
 SCENARIOS.update(V1_SCENARIOS)

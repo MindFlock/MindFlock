@@ -51161,9 +51161,12 @@ function HomeTop({ host, agent }) {
 				className: "home-comps-home" + (host.on ? "" : " is-off"),
 				title: host.computer,
 				children: [host.this_computer ? "Lives on this computer" : "Lives on " + computerWords(host.computer), host.on ? "" : " · off"]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "home-comps-all",
-				children: all.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				children: [all.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-comps-with",
+					children: "Linked:"
+				}) : null, all.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "home-comp" + (c.on ? "" : " is-off"),
 					title: c.name + (c.on ? "" : " is off") + (c.version ? " · MindFlock " + c.version : ""),
 					children: [
@@ -51177,7 +51180,7 @@ function HomeTop({ host, agent }) {
 							children: c.version
 						}) : null
 					]
-				}, c.name))
+				}, c.name))]
 			})]
 		}), agent.enabled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLine, {
 			agent,

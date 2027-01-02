@@ -33,6 +33,7 @@ needs_tmux = pytest.mark.skipif(
 
 V1 = (
     "v1-fleet",
+    "v1-after-lunch",
     "needs-you-7",
     "plan-card",
     "routes-running",
@@ -65,6 +66,21 @@ def test_every_1_0_scenario_is_registered_and_self_consistent():
         assert sc.get("agent", "signed-in") in sandbox.AGENT_STATES
         for fn in sc.get("after") or ():
             assert callable(fn)
+
+
+def test_after_lunch_is_v1_fleet_with_the_last_input_three_hours_back(tmp_path):
+    # The second desktop walk: a person back from lunch sees While you were
+    # away on the first page, with everything in the fleet counted in it.
+    import time
+    from types import SimpleNamespace
+
+    lunch, fleet = scenarios.get("v1-after-lunch"), scenarios.get("v1-fleet")
+    assert lunch["sessions"] == fleet["sessions"]
+    assert lunch["routes"] == fleet["routes"] and lunch["after"] == fleet["after"]
+    scenarios.prepare_after_lunch(SimpleNamespace(mf_home=tmp_path))
+    kept = json.loads((tmp_path / "away.json").read_text())
+    assert abs(time.time() - scenarios.LUNCH_S - kept["last_input"]) < 60
+    assert kept["absence"] is None and kept["landed"] == []
 
 
 def test_v1_fleet_has_one_session_per_state_and_the_extras():
