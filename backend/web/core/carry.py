@@ -93,6 +93,10 @@ DEFAULT_FAR = "pr"
 #: Ends whose work leaves this computer (a commit stays on the session's own
 #: branch here).
 OUTWARD = frozenset({"push", "pr", "merge"})
+#: The ends that reach the project's main branch: with no remote, a Yes to
+#: one of them commits and then merges into main on this computer
+#: (:func:`reach` ``here``, core.merge_here).
+HERE_FROM = frozenset({"pr", "merge"})
 #: The first word of a Yes whose own check failed (SPEC §6.1.1, OD-97).
 ANYWAY = "Do it anyway"
 
@@ -444,18 +448,27 @@ def reach(
 
     A project with no remote (``snap["remotes"]``) stops at commit whatever
     was picked, and the rule says so: the button never says "push" where
-    there is nowhere to push."""
+    there is nowhere to push. When what was picked reaches the project's
+    main branch (open a PR, merge), the commit is followed by a merge into
+    it on this computer (``here``: core.merge_here, newcomer walk N1): work
+    with no remote still gets finished, where a person would finish it."""
     got = _reach(snap, title=title, key=key, session_depth=session_depth, live=live)
     snap = snap or {}
     if got["far"] in OUTWARD and (snap.get("remotes") or {}).get(title) is False:
         who = got.get("name") or "this project"
+        here = got["far"] in HERE_FROM
         got = dict(
             got,
             far="commit",
             wanted=got["far"],
+            here=here,
             # "After Yes: commit · acme-api has no remote to push to" (the
             # line said "commit" twice before, judge 7).
-            rule="%s has no remote to push to" % who,
+            rule=(
+                "%s has no remote, so it merges here" % who
+                if here
+                else "%s has no remote to push to" % who
+            ),
         )
     return got
 
@@ -543,14 +556,19 @@ def check_seen(now: dict, seen_far, seen_words=None) -> None:
 # --------------------------------------------------------------------------- #
 # Doing it, and what really happened
 # --------------------------------------------------------------------------- #
-async def ship(title: str, far: str) -> Tuple[bool, str]:
+async def ship(title: str, far: str, here: bool = False) -> Tuple[bool, str]:
     """Carry ``title`` to ``far`` now, through the ship-now route (its
-    guards, no "ask me first", no idle wait) → ``(ok, error words)``."""
+    guards, no "ask me first", no idle wait) → ``(ok, error words)``.
+    ``here`` (a commit on a project with no remote, :func:`reach`): once
+    committed, the run merges it into main on this computer."""
     if far not in OUTWARD and far != "commit":
         return True, ""
     from backend.web import server as _srv
 
-    resp = await _srv.instance_ship_now(title, {"lane": far})
+    body = {"lane": far}
+    if here and far == "commit":
+        body["merge_here"] = True
+    resp = await _srv.instance_ship_now(title, body)
     try:
         body = json.loads(bytes(resp.body).decode("utf-8") or "{}")
     except Exception:  # noqa: BLE001

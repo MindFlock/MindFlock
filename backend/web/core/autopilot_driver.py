@@ -561,6 +561,19 @@ async def _autopilot_step(title: str) -> bool:
         await asyncio.to_thread(_autopilot_wait, title, rec, snap, detail, now)
         return False
     if action == "done":
+        if rec.get("merge_here"):
+            # Committed, on a project with no remote: merge into main here
+            # (core.merge_here; a Yes whose far reached main, core.carry).
+            # Refused or conflicting, the run stops and says why: the work
+            # stays committed on its branch, nothing in main is touched.
+            res = await asyncio.to_thread(_merge_here_now, title)
+            if res.get("result") not in ("merged", "up_to_date"):
+                await asyncio.to_thread(
+                    _autopilot_halt,
+                    title,
+                    str(res.get("says") or "couldn't merge it here"),
+                )
+                return False
         await asyncio.to_thread(_autopilot_draft_for_approval, title, wt, rec)
         await asyncio.to_thread(_autopilot_finish, title)
         return False
@@ -865,6 +878,18 @@ def _autopilot_draft_for_approval(title: str, wt: str, rec: dict) -> None:
             )
     except Exception:  # noqa: BLE001 — a draft is never worth failing a run
         pass
+
+
+def _merge_here_now(title: str) -> dict:
+    """The merge into main on this computer a run ends with (core.merge_here)
+    → its result; the record's ``step`` says "merge_here" once it merged, so
+    the Yes's line reads "Merged into main on this computer"."""
+    from backend.web.core import merge_here as _merge_here
+
+    res = _merge_here.merge_session(title)
+    if res.get("result") in ("merged", "up_to_date"):
+        _autopilot.update(title, step="merge_here", merge_here=False)
+    return res
 
 
 def _autopilot_finish(title: str) -> None:

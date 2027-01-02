@@ -579,6 +579,7 @@ def ship_now(
     lane: str = "",
     *,
     message: str = "",
+    merge_here: bool = False,
     now: Optional[float] = None,
 ) -> Optional[dict]:
     """Ship what is there NOW: arm ``lane`` (default: the session's own lane)
@@ -635,6 +636,9 @@ def ship_now(
         owner=srv._SERVER_BOOT_ID,
         owner_at=ts,
         note="shipping now",
+        # A commit on a project with no remote, merged into main here once
+        # committed (core.carry.reach ``here``; autopilot_driver runs it).
+        merge_here=bool(merge_here) and target == "commit",
     ) or (armed or None)
 
 

@@ -280,6 +280,10 @@ def _blank() -> dict:
         "depth": "",
         "state": "running",
         "step": "",
+        # Once committed, merge into main on this computer (a Yes on a project
+        # with no remote: core.carry.reach ``here``, core.merge_here). Only a
+        # ship-now sets it; a new arming starts without it.
+        "merge_here": False,
         "reason": "",
         # The server's own sentence for what this pass is waiting on ("waiting for
         # checks to finish", "prompt queue still has work"). next_action already
@@ -422,6 +426,7 @@ def _normalize(entry) -> dict:
     state = str(entry.get("state", "") or "running")
     e["state"] = state if state in ("running", "halted", "done") else "running"
     e["step"] = str(entry.get("step", "") or "")
+    e["merge_here"] = bool(entry.get("merge_here", False))
     e["reason"] = str(entry.get("reason", "") or "")
     e["note"] = str(entry.get("note", "") or "")
     src = str(entry.get("source", "") or "session")

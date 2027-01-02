@@ -283,6 +283,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     greyed(fromTable("push"), empty ? NOTHING_TO_PUSH : ""),
     greyed(fromTable("pr"), empty ? NOTHING_TO_PUSH : noGithub),
     greyed(fromTable("merge"), noGithub),
+    fromTable("mergeHere"),
     fromTable("viewPr"),
     ft &&
       !peer &&

@@ -281,6 +281,20 @@ class TestShipNow:
         code, body = _run(server.instance_ship_now("ln-session", {"lane": "commit"}))
         assert code == 200 and body["lane"]["target"] == "commit"
 
+    def test_a_merge_here_is_noted_only_with_the_commit_lane(self, inst, monkeypatch):
+        """N1: a Yes on a project with no remote asks the commit lane to
+        merge into main here once committed (core.carry ``here``); the flag
+        rides the commit lane only, and a new arming starts without it."""
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        body = {"lane": "commit", "merge_here": True}
+        code, _ = _run(server.instance_ship_now("ln-session", body))
+        assert code == 200 and ap.get("ln-session")["merge_here"] is True
+        body = {"lane": "push", "merge_here": True}
+        code, _ = _run(server.instance_ship_now("ln-session", body))
+        assert code == 200 and ap.get("ln-session")["merge_here"] is False
+        code, _ = _run(server.instance_ship_now("ln-session", {"lane": "commit"}))
+        assert code == 200 and ap.get("ln-session")["merge_here"] is False
+
     def test_a_lane_that_ships_nothing_is_refused(self, inst, monkeypatch):
         monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
         code, body = _run(server.instance_ship_now("ln-session", {"lane": "leave"}))

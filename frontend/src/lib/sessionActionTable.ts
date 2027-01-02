@@ -40,6 +40,8 @@ import {
   showInHerdr,
   instances,
   makePrSession,
+  mergeHereBase,
+  mergeHereSession,
   mergeSession,
   pauseSession,
   popOutSession,
@@ -180,6 +182,14 @@ export const SESSION_ACTIONS = {
     external: (c) => !c.prSupport,
     enabled: (c) => gitHere(c) && c.inst?.stage === "pr",
     run: (t) => void mergeSession(t),
+  },
+  // A project with no remote (the row's has_origin false): nowhere to push,
+  // no PR to open, so its committed work goes into main here
+  // (core/merge_here.py). Asks first.
+  mergeHere: {
+    label: (c) => "Merge into " + mergeHereBase(c.inst) + " here…",
+    enabled: (c) => gitHere(c) && c.inst?.has_origin === false && c.inst?.stage === "committed",
+    run: (t) => void mergeHereSession(t),
   },
   viewPr: {
     label: "View PR",

@@ -2009,6 +2009,44 @@ export async function mergeSession(title: string, overrideRedZones = false, conf
   await freshStage(title);
 }
 
+/** What "Merge into <base> here" answers (POST /api/instances/<t>/merge-here). */
+interface MergeHereResult {
+  ok?: boolean;
+  result?: string;
+  says?: string;
+  base?: string;
+}
+
+/** The base a session's work goes into ("main" until the row says). */
+export function mergeHereBase(inst: Instance | undefined): string {
+  return (inst?.base_branch || "").trim() || "main";
+}
+
+/** Merge the session's branch into its base on this computer: a project with
+ * no remote has nowhere to push and no pull request to open, so this is how
+ * its work reaches main (core/merge_here.py). Asked first; a refusal says why
+ * in the server's words and changes nothing. */
+export async function mergeHereSession(title: string, confirmed = false) {
+  if (!title || !requireGit()) return;
+  const base = mergeHereBase(instances().find((r) => r.title === title));
+  if (!confirmed) {
+    confirmPop(
+      "Merge into " + base + " here?",
+      displayName(title) + "'s branch goes into " + base + " in this project's own folder on this computer. " +
+        "It has no remote, so this is how its work reaches " + base + ".",
+      [{ label: "Merge into " + base, primary: true, run: () => void mergeHereSession(title, true) }]
+    );
+    return;
+  }
+  try {
+    const r = await instApi<MergeHereResult>(title, "/merge-here", { method: "POST" });
+    toast(r?.says || "Merged into " + base + " on this computer");
+  } catch (err) {
+    errorPop("Couldn't merge it here", errMsg(err));
+  }
+  await freshStage(title);
+}
+
 /** Re-run a session's worktree setup (deps / env files) after it failed —
  * the row's "Setup failed" chip; its prompts are held until setup passes. */
 export async function rerunSetup(title: string) {
