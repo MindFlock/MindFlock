@@ -389,6 +389,31 @@ def test_one_merged_session_never_proves_what_others_still_work_on():
     assert (
         view(stmt(), [done, S("l4")])["state"] == "true"
     )  # idle, no PR: nothing pending
+    # Second desktop walk: a merged session beside one Ready to review (its
+    # commits on its branch, no pull request yet) read Done.
+    ready = S("l6", unshipped=True)
+    assert view(stmt(), [done, ready])["missing"] == ["merged"]
+    assert view(stmt(), [done, ready])["state"] == "open"
+    assert (
+        F.project_state([view(stmt(), [done, ready])], True, [done, ready], NOW)["word"]
+        != "done"
+    )
+    # Its own merge proves it: unshipped is only work not merged yet.
+    assert view(stmt(), [done, S("l7", **MERGED, unshipped=True)])["state"] == "true"
+    # What is left, by name: the page's Next says who holds merged back.
+    held = view(stmt(), [done, ready])
+    assert held["waits_on"] == ["invoice-l6"]
+    assert W.next_words([held], {"word": "track"}, NOW).endswith(
+        "Proof needed: merged; invoice-l6 is not merged yet."
+    )
+    two = view(stmt(), [done, ready, busy])
+    assert two["waits_on"] == ["invoice-l6", "invoice-l2"]
+    assert "invoice-l6 and invoice-l2 are not merged yet." in W.next_words(
+        [two], {"word": "track"}, NOW
+    )
+    # Nothing merged yet: merged is simply missing, no one named.
+    assert "waits_on" not in view(stmt(), [ready])
+    assert "waits_on" not in view(stmt(), [done, S("l4")])
     half = [S("l1", **MERGED, deployed_at=NOW - D), S("l5", **MERGED)]
     assert view(stmt(kinds=["merged", "deployed"]), half)["missing"] == ["deployed"]
 

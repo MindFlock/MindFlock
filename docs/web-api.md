@@ -1762,8 +1762,12 @@ agreeing tells no session to start), Stuck (work was going and stopped, with
 no move a person can name, or a deploy past its expected time). A statement's `state` is
 `true`, `open`, `false` (a later live check failed), `unchecked_since_deploy`
 or `not_provable`; `missing` lists the proof still needed. Merged counts
-only when nothing serving the statement is still working or waits on an
-unmerged pull request, and deployed only when every merged piece where the
+only when nothing serving the statement is still working, waits on an
+unmerged pull request or holds work not merged yet (committed on its
+branch with no pull request, as a session Ready to review does); when one
+piece merged and others hold it back, `waits_on` names them and the page's
+Next says so ("… Proof needed: merged; release-notes is not merged yet."),
+and deployed only when every merged piece where the
 project runs was deployed: one merged session never proves what others
 still work towards. A repository that runs nowhere makes merged the proof,
 with a note. `count.proposed` is true

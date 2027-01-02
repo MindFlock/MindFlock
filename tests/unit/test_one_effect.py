@@ -344,6 +344,18 @@ def test_a_pr_step_that_failed_says_why_with_try_again():
     (card,) = _pushed(state="halted", step="push", reason="gh not available.")
     assert card["kind"] == "ready_for_pr"
     assert card["headline"] == "Pushed, but couldn't open the PR: gh not available"
+    # The PR route's own words ("failed to open a pull request: <tool>")
+    # are not said twice after "couldn't open the PR" (day-two walk).
+    (card,) = _pushed(
+        state="halted",
+        step="pr",
+        reason="failed to open a pull request: gh: not available here",
+    )
+    assert (
+        card["headline"] == "Pushed, but couldn't open the PR: gh: not available here"
+    )
+    (card,) = _pushed(state="halted", step="pr", reason="failed to open a pull request")
+    assert card["headline"] == "Pushed, but couldn't open the PR"
     assert card["yes"]["label"] == "Try again"
     assert card["yes"]["effect"] == "Opens the PR into main again"
     assert card["yes"]["outward"] is True

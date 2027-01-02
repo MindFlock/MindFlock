@@ -2405,9 +2405,20 @@ def session_line(state: str, word: str) -> dict:
     return {"state": state, "word": word}
 
 
+#: The PR route's own lead-in to the tool's words (server ``/pr``): after
+#: "couldn't open the PR" it only says the same thing twice.
+_PR_LEAD_IN = "failed to open a pull request"
+
+
 def pr_failed_line(reason: str) -> str:
-    """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
-    return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
+    """ "Pushed, but couldn't open the PR: <reason>" (the card's headline,
+    and Work open's ``why``: one rule). The PR route's "failed to open a
+    pull request: " lead-in is left out: the line already says so."""
+    why = " ".join(str(reason or "").split())
+    if why.lower().startswith(_PR_LEAD_IN):
+        why = why[len(_PR_LEAD_IN) :].lstrip(" :")
+    why = why.rstrip(".")
+    return "Pushed, but couldn't open the PR" + (": " + why if why else "")
 
 
 #: The list row's words for finished work nobody committed (walk F7).

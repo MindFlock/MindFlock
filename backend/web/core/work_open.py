@@ -913,8 +913,9 @@ def _pr_not_opened(item: dict, row: dict) -> str:
     rec = row.get("autopilot") if isinstance(row.get("autopilot"), dict) else {}
     if rec.get("state") != "halted" or rec.get("depth") not in ("pr", "merge"):
         return ""
-    why = " ".join(str(rec.get("reason") or "").split())[:200]
-    return "Pushed, but couldn't open the PR" + (": " + why if why else "")
+    from backend.web.core.decisions import pr_failed_line
+
+    return pr_failed_line(" ".join(str(rec.get("reason") or "").split())[:200])
 
 
 def _files_words(n: int) -> str:

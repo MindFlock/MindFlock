@@ -260,6 +260,15 @@ def next_words(statements: List[dict], state: dict, now: float) -> str:
     if st == "not_provable":
         return "Next: say how %s would be proven." % q
     needed = proof_needed(s.get("missing") or [])
+    held = [str(t) for t in s.get("waits_on") or [] if t]
+    if needed and held:
+        # One piece merged, another not yet: name what is left.
+        return "Next: %s. %s; %s %s not merged yet." % (
+            q,
+            needed,
+            and_list(held),
+            "is" if len(held) == 1 else "are",
+        )
     return "Next: %s. %s." % (q, needed) if needed else "Next: %s." % q
 
 
