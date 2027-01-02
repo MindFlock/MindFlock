@@ -513,6 +513,7 @@ from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
 from backend.web.core import mobile_access as _mobile_access
+from backend.web.core import needs_you_expiry as _needs_you_expiry
 from backend.web.core import mobile_pair as _mobile_pair
 from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import phone_marks as _phone_marks
@@ -3564,6 +3565,13 @@ async def _inbox_partials_loop() -> None:
             await asyncio.to_thread(_hub.prune)
         except Exception:  # noqa: BLE001
             pass
+        if _needs_you_expiry_enabled():
+            try:
+                # Needs you cards that leave by themselves (old finished
+                # cards, cards of closed sessions): core.needs_you_expiry.
+                await asyncio.to_thread(_needs_you_expiry.run_pass)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 async def _instances_tick_loop() -> None:
@@ -4033,6 +4041,15 @@ def _model_downshift_loop_enabled() -> bool:
         return bool(_MODEL_DOWNSHIFT_LOOP_ENABLED)
     # MINDFLOCK_MODEL_DOWNSHIFT=0 forces it OFF at boot (sandboxed servers).
     if os.environ.get("MINDFLOCK_MODEL_DOWNSHIFT", "1") == "0":
+        return False
+    return not _restart._under_pytest()
+
+
+def _needs_you_expiry_enabled() -> bool:
+    """Needs you cards leave by themselves (core.needs_you_expiry) — off
+    under pytest (the list is the developer's real state there) and with
+    ``MINDFLOCK_NEEDS_YOU_EXPIRY=0`` (a sandboxed server)."""
+    if os.environ.get("MINDFLOCK_NEEDS_YOU_EXPIRY", "1") == "0":
         return False
     return not _restart._under_pytest()
 

@@ -9,6 +9,9 @@
   sessions}]``, every file two live sessions change now (core.overlap), with
   a card or not. ``?answers=1`` adds ``answers``:
   Your answers, newest first (core.needs_you).
+  ``put_away_notice``: the cards that left by themselves since the person
+  last saw it (core.needs_you_expiry), or null;
+  ``POST /api/needs-you/put-away-notice/seen`` says it was seen.
 * ``POST /api/decisions/answers`` ``{said, card?, ref?, kind?, session?,
   subject?, asked?, outcome?, note?}`` writes down an answer the web gave
   through another endpoint; ``{card, undone: true}`` marks one taken back.
@@ -68,6 +71,7 @@ from backend.web.core import carry as _carry
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
 from backend.web.core import needs_you as _needs_you
+from backend.web.core import needs_you_expiry as _expiry
 from backend.web.core import overlap as _overlap
 from backend.web.core import phone_gate as _phone_gate
 
@@ -135,6 +139,8 @@ async def decisions_list(request: Request) -> JSONResponse:
     out["cards"] = [_decisions.public(c) for c in cards]
     # Two sessions, one file (core.overlap): every live overlap, card or not.
     out["overlaps"] = _overlap.public()
+    # Cards that left by themselves since the person last saw it.
+    out["put_away_notice"] = await asyncio.to_thread(_expiry.notice)
     if str(request.query_params.get("answers") or "") not in ("", "0"):
         out["answers"] = await asyncio.to_thread(_needs_you.answers)
     return JSONResponse(out)
@@ -182,6 +188,9 @@ async def decisions_answer_log(request: Request) -> JSONResponse:
     )
     if entry is None:
         return JSONResponse({"error": "said is required"}, status_code=400)
+    if fields["card"]:
+        # An answer given for the card: its clock starts again.
+        await asyncio.to_thread(_expiry.touched, fields["card"])
     return JSONResponse({"ok": True, "answer": entry})
 
 
@@ -386,6 +395,8 @@ async def carry_out(
     calls = _decisions.acts(card, op)
     if calls is None:
         return 400, {"error": "this card has no %r action" % op, "code": "unknown_op"}
+    # A person acted on it: its clock (core.needs_you_expiry) starts again.
+    await asyncio.to_thread(_expiry.touched, card_id)
     if _answer_only_phone(request) and not _phone_gate.answer_only_card_op(
         str(card.get("kind") or ""), op
     ):
@@ -535,6 +546,19 @@ async def _run(
     if said:
         out["said"] = said
     return 200, out
+
+
+@router.post("/api/needs-you/put-away-notice/seen")
+async def decisions_put_away_notice_seen(request: Request) -> JSONResponse:
+    """The person saw ``put_away_notice`` (``GET /api/decisions``: cards
+    that left Needs you by themselves, core.needs_you_expiry): it goes,
+    until more leave → ``{"ok": true, "had": bool}``. The computer's list
+    only: a paired phone's allow-list does not name it."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    had = await asyncio.to_thread(_expiry.notice_seen)
+    return JSONResponse({"ok": True, "had": had})
 
 
 @router.post("/api/decisions/{card_id}/{op}")

@@ -1611,6 +1611,12 @@ class GeneralSettings:
     session lives, so thirty noisy shells cost real memory); kept within
     1,000–200,000. An agent's own pane keeps 10,000.
 
+    ``needs_you_expire_days``: a finished card (Ready to check; changed, not
+    committed) that nobody touched for this many days leaves Needs you by
+    itself, and so does any card whose session is closed
+    (:mod:`backend.web.core.needs_you_expiry`). ``None`` = 3; ``0`` turns it
+    off (nothing leaves by itself).
+
     ``fair_share`` ("Make room for new work when the CPU is busy"): while
     the CPU reads busy, a session whose commands kept the CPU busy for
     minutes gets a lower CPU weight (a share, never a cap: it still uses
@@ -1736,6 +1742,7 @@ class GeneralSettings:
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
     long_command_minutes: Optional[int] = None  # None = 10; 0 = off (see docstring)
     shell_history_lines: Optional[int] = None  # None = 20000 (see docstring)
+    needs_you_expire_days: Optional[int] = None  # None = 3; 0 = off (see docstring)
     fair_share: Optional[bool] = None  # None = on (see docstring)
     self_watch: Optional[bool] = None  # None = on (see docstring)
     self_watch_budgets_mb: Dict[str, int] = field(default_factory=dict)
@@ -1822,6 +1829,7 @@ class GeneralSettings:
             "memory_critical_pct",
             "long_command_minutes",
             "shell_history_lines",
+            "needs_you_expire_days",
             "max_live_agents",
             "agent_warmup_mb",
         ):
@@ -1892,6 +1900,7 @@ class GeneralSettings:
             memory_critical_pct=_opt_pct(d.get("memory_critical_pct")),
             long_command_minutes=_opt_nonneg_int(d.get("long_command_minutes")),
             shell_history_lines=_opt_pos_int(d.get("shell_history_lines")),
+            needs_you_expire_days=_opt_nonneg_int(d.get("needs_you_expire_days")),
             fair_share=_opt_bool(d.get("fair_share")),
             self_watch=_opt_bool(d.get("self_watch")),
             self_watch_budgets_mb=_self_watch_budgets(d.get("self_watch_budgets_mb")),

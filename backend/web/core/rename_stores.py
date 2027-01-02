@@ -371,6 +371,14 @@ def _couldnt_do(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _needs_you_expiry(old: str, new: str) -> None:
+    """The cards that left Needs you by themselves keep naming their
+    session by its new title (core.needs_you_expiry ``put_away_of``)."""
+    from backend.web.core import needs_you_expiry as m
+
+    m.rename_session(old, new)
+
+
 def _work_open(old: str, new: str) -> None:
     """Open work a new session carries on stays that session's
     (core.work_open ``carried_to``)."""
@@ -842,6 +850,7 @@ def install() -> None:
     register("limit holds", _limit_holds, files=("limit_holds.json",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("open work", _work_open, files=("work_open.json",))
+    register("needs you expiry", _needs_you_expiry, files=("needs_you_expiry.json",))
     register("ideas", _ideas, files=("ideas.json",))
     register("projects", _projects, files=("projects.json",))
     register(

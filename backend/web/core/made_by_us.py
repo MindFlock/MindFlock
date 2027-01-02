@@ -692,6 +692,12 @@ THINGS: Tuple[Thing, ...] = (
         "backend.web.core.decisions.dismiss",
     ),
     _a(
+        "needs_you_expiry.json",
+        "cards that left Needs you by themselves",
+        "90 days, 2000 kept",
+        "backend.web.core.needs_you_expiry._save",
+    ),
+    _a(
         "disk_ledger_sizes.json",
         "folder sizes",
         "only current items kept",
