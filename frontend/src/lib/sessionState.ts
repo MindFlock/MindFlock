@@ -127,7 +127,11 @@ export function noteActivity(inst: Instance) {
   // a poll identical to the last one keeps the rows' reference (react-query
   // structural sharing), App's effect never runs again, and a crashed agent
   // kept saying "Idle" until some other row changed (pass-2 judge M1).
-  if (raw === "offline" || actShown.get(title) === "offline") {
+  // Out of "starting" at once too: it is a row listed before its agent was
+  // ever read (backend server.UNREAD_ACTIVITY), so the first reading is
+  // news. Into it keeps the wait: a restarted server lists every session so
+  // for a few seconds, which must not flash Starting down the sidebar.
+  if (raw === "offline" || actShown.get(title) === "offline" || actShown.get(title) === "starting") {
     actShown.set(title, raw);
     actPending.delete(title);
     return;
@@ -857,6 +861,10 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
       "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)"
     );
   const act = extras?.activity ?? effectiveActivity(inst);
+  // Listed before its agent was ever read (backend server.UNREAD_ACTIVITY):
+  // never Idle — every reader takes that as free for work.
+  if (act === "starting")
+    return { state: "starting", label: STATE_LABEL.starting, tone: "muted", inBell: false, restartable: false, hint: "Starting its agent" };
   if (act === "clarify") {
     // Permission (a tool-approval dialog) or Question (asked in words):
     // lib/stateWords, the phone's word too.

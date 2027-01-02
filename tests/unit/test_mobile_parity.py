@@ -154,6 +154,9 @@ def test_session_state_reads_like_the_rail():
     src = js[start:end] + js[end:attn_end]
     rows = {
         "loading": {"status": "loading"},
+        # Listed before its agent was read (server.UNREAD_ACTIVITY): a
+        # running row that is not idle.
+        "unread": {"status": "running", "activity": "starting"},
         "working": {"activity": "working"},
         "clarify": {"activity": "clarify"},
         "precommit": {"activity": "idle", "stage": "interrupt"},
@@ -206,6 +209,8 @@ def test_session_state_reads_like_the_rail():
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
     assert out["loading"][:2] == ["Starting", "muted"]
+    assert out["unread"][:2] == out["loading"][:2]
+    assert out["unread"][4] == "Starting its agent"
     assert out["working"][:2] == ["Working", "working"]
     assert out["clarify"][:2] == ["Asks you", "attention"] and out["clarify"][3] == 0
     assert out["precommit"][:2] == ["Pre-commit failed", "attention"]

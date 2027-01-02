@@ -317,7 +317,7 @@ export function useListTabs(): DialogTab[] {
       label: "History",
       id: "todo-history",
       disabled: !extOn,
-      title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
+      title: extOn ? "Your list's history: to-dos checked off or dismissed" : "History is the To-do extension's — it is turned off",
     },
   ];
 }

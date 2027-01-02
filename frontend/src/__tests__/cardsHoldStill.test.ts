@@ -176,7 +176,7 @@ describe("N7: Your answers lists every answer, and only answers", () => {
 
   it("no to-do box under Your answers; your list's history is a tab of Your list", () => {
     expect(VIEW).toContain('{tab !== "history" && tab !== NOT_DONE_TAB && <ListView view={tab === LIST_HISTORY_TAB ? "history" : tab}');
-    expect(VIEW).toContain('key: LIST_HISTORY_TAB, label: "Done or removed"');
+    expect(VIEW).toContain('key: LIST_HISTORY_TAB, label: "Done or dismissed"');
   });
 });
 

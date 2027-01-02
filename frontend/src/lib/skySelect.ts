@@ -348,7 +348,7 @@ export type RemovalTarget =
 
 /** A session's agent is working, or asking you something. */
 export const sessionRuns = (row: { activity?: string; asking?: unknown } | null | undefined): boolean =>
-  !!row && (row.activity === "working" || row.activity === "clarify" || !!row.asking);
+  !!row && (row.activity === "working" || row.activity === "clarify" || row.activity === "starting" || !!row.asking);
 
 /** The flight is in the air and its current stop is one of these. */
 export const stopsRun = (indexes: readonly number[], flight: { state: string; cursor: number } | null | undefined): boolean =>

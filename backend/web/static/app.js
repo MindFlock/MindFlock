@@ -29389,7 +29389,7 @@ function noteActivity(inst) {
 		actPending.delete(title);
 		return;
 	}
-	if (raw === "offline" || actShown.get(title) === "offline") {
+	if (raw === "offline" || actShown.get(title) === "offline" || actShown.get(title) === "starting") {
 		actShown.set(title, raw);
 		actPending.delete(title);
 		return;
@@ -29838,6 +29838,14 @@ function deriveSessionState(inst, extras) {
 	};
 	if (inst.setup && inst.setup.state === "failed" && setupHolds(inst.setup)) return needsYou$1("setup_failed", "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)");
 	const act = extras?.activity ?? effectiveActivity(inst);
+	if (act === "starting") return {
+		state: "starting",
+		label: STATE_LABEL$1.starting,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Starting its agent"
+	};
 	if (act === "clarify") {
 		const word = askWordKey(inst);
 		return {
@@ -157609,7 +157617,7 @@ function mergeTargetAt(point, lines, except = "") {
 	}
 	return "";
 }
-var sessionRuns = (row) => !!row && (row.activity === "working" || row.activity === "clarify" || !!row.asking);
+var sessionRuns = (row) => !!row && (row.activity === "working" || row.activity === "clarify" || row.activity === "starting" || !!row.asking);
 var stopsRun = (indexes, flight) => !!flight && (flight.state === "running" || flight.state === "waiting_you") && indexes.includes(flight.cursor);
 function removalNeedsAsk(t) {
 	switch (t.kind) {
@@ -179160,7 +179168,7 @@ function useListTabs() {
 			label: "History",
 			id: "todo-history",
 			disabled: !extOn,
-			title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"
+			title: extOn ? "Your list's history: to-dos checked off or dismissed" : "History is the To-do extension's — it is turned off"
 		}
 	];
 }
@@ -180651,7 +180659,7 @@ function DecisionsView({ windowed = false }) {
 	const yourListTabs = useListTabs().map((t) => t.key === "history" ? {
 		...t,
 		key: LIST_HISTORY_TAB,
-		label: "Done or removed"
+		label: "Done or dismissed"
 	} : t);
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
 	const extOn = extensionEnabled(TODO_EXT_ID);
