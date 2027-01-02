@@ -26,7 +26,8 @@ addresses, so the port is on the tailnet but not on the LAN
 (and narrows by itself once it is) or its addresses can't be bound here;
 ``MINDFLOCK_BIND_ALL=1`` (or the mode word ``all``) asks for 0.0.0.0 on
 purpose. Any non-local bind auto-enables the auth gate unless the user turned
-it off: clients need the printed access token (see ``core/auth.py``).
+it off: clients need the access token, printed in a terminal and by
+``mindflock token`` (see ``core/auth.py``).
 """
 
 from __future__ import annotations

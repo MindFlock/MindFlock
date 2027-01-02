@@ -1168,15 +1168,12 @@ async def lifespan(app: FastAPI):
         except Exception:  # noqa: BLE001
             pass
         # Mobile/Tailscale banner (probes shell out -> keep off the event loop).
-        # stdout gets the full banner (token + QR); the log file gets the
-        # redacted copy — mindflock.log is served back out via GET /api/logs, so
-        # the access token (or a QR encoding it) must never land there.
+        # A person's terminal gets the full banner (token + QR). Anywhere
+        # else stdout goes — the login service's journal, the desktop app's
+        # server log, a pipe, a file — gets the copy without them, as does
+        # the log file (mindflock.log is served back out via GET /api/logs).
         try:
-            # Run as the login service (backend.service), stdout is the
-            # journal: the redacted copy there too — no token or QR in logs.
-            banner = await asyncio.to_thread(
-                _mobile_banner, for_log=_under_login_service()
-            )
+            banner = await asyncio.to_thread(_mobile_access.console_banner)
             if _banner_for_stdout(banner):
                 print(banner, flush=True)
             if log.ErrorLog is not None:

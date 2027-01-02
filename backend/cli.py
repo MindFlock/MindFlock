@@ -5002,9 +5002,9 @@ def _start_server_detached(port: Optional[int] = None) -> str:
     """Start ``mindflock serve`` in the background (its own session) on
     ``port`` (default its own 8765); return the log path.
 
-    Only stderr goes to ~/.mindflock/logs/serve.log: stdout is where the
-    startup banner prints the access token and its sign-in QR, which must
-    never land in a log file (the server logs a redacted banner itself)."""
+    Only stderr goes to ~/.mindflock/logs/serve.log. The startup banner
+    goes to stdout, and with no terminal there it carries no access token
+    or sign-in QR (the server logs that same copy itself)."""
     from backend import compat
     from backend.config.config import GetConfigDir
 
