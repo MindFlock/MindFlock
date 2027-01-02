@@ -3206,9 +3206,49 @@ def forget(hid: str, seen: str = "") -> str:
             if why:
                 return why  # the note stays locked, the row stays
             _drop_record(os.path.join(root(), hid))
+            _forget_made(str(rec.get("path") or ""))
             return ""
     except LockError as exc:
         return str(exc)
+
+
+def _forget_made(path: str) -> None:
+    """After Forget it the folder that stood at ``path`` is gone for good,
+    so MindFlock's line that it made that worktree
+    (:mod:`backend.session.git.created`) goes too: nothing else ever drops
+    it (the worktree collector drops a line only for a folder it removes),
+    and a disk walk found one such line left behind per deleted session.
+    It stays while its branch is still in the repository, being the proof
+    that branch is MindFlock's (``branch_tidy``), and while the repository
+    can't be read (a drive not mounted) or a folder stands at ``path``
+    again. Never raises."""
+    if not path or os.path.lexists(path):
+        return
+    try:
+        from backend.session.git import created
+
+        line = created.load_records().get(created._norm(path))
+        if not line:
+            return
+        repo = str(line.get("repo") or "")
+        branch = str(line.get("branch") or "")
+        if branch:
+            if not repo or not os.path.isdir(repo):
+                return
+            # 1 is git's "no such ref"; a timeout, a repository it can't
+            # read or anything else keeps the line.
+            cp = _gitutil.git(
+                ["rev-parse", "--verify", "--quiet", "refs/heads/" + branch],
+                repo,
+                timeout=10,
+                stdin=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if cp.returncode != 1:
+                return
+        created.forget_records([path])
+    except Exception:  # noqa: BLE001 — unsure: the line stays
+        pass
 
 
 def forget_many(ids: Iterable[str], seen: Dict[str, str]) -> dict:

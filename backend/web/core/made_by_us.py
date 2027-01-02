@@ -202,8 +202,9 @@ THINGS: Tuple[Thing, ...] = (
         "worktrees_created.jsonl",
         "which worktrees and branches MindFlock" " made",
         APP,
-        "a line goes when its worktree is collected; it is the"
-        " proof a branch is MindFlock's",
+        "a line goes when its worktree is collected, or at Forget it"
+        " once its branch is gone too; it is the proof a branch is"
+        " MindFlock's",
         "one line per worktree made",
         "backend.session.git.created.forget_records",
     ),

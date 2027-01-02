@@ -1372,6 +1372,31 @@ class TestNewSaysWhatLsSays:
         )
         assert "Waits for sign-in" in out and "starting" not in out
 
+    def test_a_moment_of_closed_while_it_starts_is_read_again(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        # The disk walk: 2 of 8 fresh sessions read "closed" right after the
+        # start, then idle. `new` reads again rather than say closed.
+        _api, out = self._new(
+            monkeypatch,
+            capsys,
+            tmp_path,
+            {"status": "running", "activity": "offline"},
+            {"status": "running", "activity": "idle"},
+        )
+        assert "started — idle" in out
+        assert "closed" not in out
+
+    def test_a_session_that_stays_closed_says_so_at_the_deadline(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        monkeypatch.setattr(cli, "_NEW_WAIT_S", 0.2)
+        _api, out = self._new(
+            monkeypatch, capsys, tmp_path, {"status": "running", "activity": "offline"}
+        )
+        assert "closed" in out
+        assert "next:    see why: mindflock logs myrepo" in out
+
     def test_a_question_says_answer_it(self, monkeypatch, capsys, tmp_path):
         asks = {
             "status": "running",

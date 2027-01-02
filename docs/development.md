@@ -922,6 +922,7 @@ errors the browser reported under each file.
 | `decisions-steer` | only the Decisions cards whose session isn't up: a Ready to check card for an offline (crashed) session, a closed one (Recently closed) and a gone (deleted) one — `decisions` has them too, behind the others (view `decisions`) |
 | `todo` | a busy To-do (view `#todo`): three permission prompts, a route waiting for me, one paused, a failed stop, five Ready to check cards and eight to-dos of your own, beside every session of `sky` |
 | `empty` / `empty-first-run` | no sessions; onboarded / the very first launch |
+| `disk-day` | no sessions and no projects, with the sweeps a real day runs turned on (finished workers close themselves after their grace window, the worktree sweep runs): make two projects under the preview home and walk a day of sessions, counting what stays on disk after each step |
 | `hub` / `hub-full` / `hub-empty` | Shared files: a screenshot, a log, a snippet, a PDF, a phone screenshot and a picture an agent put, beside three sessions / 30 items / empty (view `hub` opens the drawer) |
 | `closed-workers` | Recently closed after a lead's 40 workers finished: 30 of their folders put away, 10 still on disk, the lead, and three more closed sessions — click the clock button to open the list (the workers fold into one line under the lead) |
 | `leftovers-empty`, `leftovers-one`, `leftovers-30` | Left over with no folder, one and 30, each a real checkout put away (closed by itself, Remove pressed, session deleted); shoot with `--view '#todo' --click '#todo-leftovers'` |
