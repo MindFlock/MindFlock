@@ -263,13 +263,25 @@ def statement_view(
             if failed is None or check["at"] > failed["at"]:
                 failed = {"at": float(check["at"]), "sess": sess, "check": check}
     # The work is merged only when nothing serving the statement is still
-    # being worked on or waits on an unmerged pull request; deployed only
-    # when every merged piece where the project runs has been deployed. One
-    # merged session never proves a statement others still work towards.
-    if "merged" in found and any(
-        s.get("working") or (s.get("pr") and not s.get("merged_at")) for s in sessions
-    ):
+    # being worked on, waits on an unmerged pull request or holds work not
+    # merged yet (``unshipped``: committed or not, no pull request opened);
+    # deployed only when every merged piece where the project runs has been
+    # deployed. One merged session never proves a statement others still
+    # work towards: a project of a merged session and one ready to review
+    # read Done (second desktop walk).
+    holding = [
+        s
+        for s in sessions
+        if s.get("working")
+        or (s.get("pr") and not s.get("merged_at"))
+        or (s.get("unshipped") and not s.get("merged_at"))
+    ]
+    waits_on: List[str] = []
+    if "merged" in found and holding:
         found.pop("merged")
+        # Who holds it back, by name: "Proof needed: merged" beside a
+        # session that reads Merged said nothing of what is left.
+        waits_on = [str(s.get("title") or "") for s in holding if s.get("title")]
     if "deployed" in found and any(
         s.get("merged_at") and s.get("live") is True and not s.get("deployed_at")
         for s in sessions
@@ -310,6 +322,8 @@ def statement_view(
     }
     if notes:
         out["notes"] = notes
+    if waits_on and "merged" in missing:
+        out["waits_on"] = waits_on[:5]
     if state == "false" and failed is not None:
         words = str(
             failed["check"].get("detail") or failed["check"].get("evidence") or ""

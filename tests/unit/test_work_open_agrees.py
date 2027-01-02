@@ -488,6 +488,10 @@ def test_a_pr_that_failed_to_open_says_so_not_ready_to_review():
     got = wo.decide(wo.get(LID), {}, row, NOW)
     assert (got["stage"], got["line"]) == ("you", "PR didn't open")
     assert got["why"] == "Pushed, but couldn't open the PR: gh isn't installed"
+    # One rule with the card's headline: the PR route's lead-in is left out.
+    row["autopilot"]["reason"] = "failed to open a pull request: gh isn't installed"
+    again = wo.decide(wo.get(LID), {}, row, NOW)
+    assert again["why"] == "Pushed, but couldn't open the PR: gh isn't installed"
     listed = wo.listing(rows=_server_rows([row]), now=NOW)
     assert listed["items"][0]["line"] == "PR didn't open"
 
