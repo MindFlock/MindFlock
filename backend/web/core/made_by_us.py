@@ -558,6 +558,16 @@ THINGS: Tuple[Thing, ...] = (
         "backend.web.core.update_watch._save_book",
     ),
     _a(
+        "card-stories.json",
+        "the helper model's paragraph for each Needs you card, kept so a"
+        " restart asks the model nothing",
+        "an entry older than 14 days is dropped each time the file is read"
+        " (at the first list after a start) and written; the file goes with"
+        " the home",
+        "backend.web.core.decisions_story._load + backend.web.core.decisions_story._save",
+        bound="one entry per explained card, at most 400",
+    ),
+    _a(
         "update.log",
         "the installer's output",
         "trimmed to its last 1 MB past" " 8 MB",

@@ -959,13 +959,24 @@ def _load() -> None:
     if not isinstance(data, dict):
         return
     cutoff = time.time() - STORE_DAYS * 86400
+    fresh = [
+        (str(cid), e)
+        for cid, e in data.items()
+        if isinstance(e, dict)
+        and e.get("story")
+        and e.get("facts")
+        and float(e.get("ts") or 0.0) >= cutoff
+    ]
+    # The newest KEEP_MAX (the file's bound: made_by_us THINGS).
+    fresh.sort(key=lambda kv: float(kv[1].get("ts") or 0.0))
+    fresh = fresh[-KEEP_MAX:]
     with _LOCK:
-        for cid, e in data.items():
-            if not isinstance(e, dict) or not e.get("story") or not e.get("facts"):
-                continue
-            if float(e.get("ts") or 0.0) < cutoff:
-                continue
-            _KEPT.setdefault(str(cid), {k: str(v) for k, v in e.items()})
+        for cid, e in fresh:
+            _KEPT.setdefault(cid, {k: str(v) for k, v in e.items()})
+    # What was dropped (too old, past the bound, unreadable) leaves the file
+    # now, not at the next paragraph written.
+    if len(fresh) != len(data):
+        _save()
 
 
 def _save() -> None:

@@ -1066,3 +1066,26 @@ def test_only_the_list_a_person_reads_may_ask(monkeypatch):
     monkeypatch.setattr(route._decisions, "decisions", lambda: st._READING.get())
     assert route._read_cards() is True
     assert st._READING.get() is False
+
+
+def test_the_kept_file_drops_old_entries_when_it_is_read(helper, monkeypatch):
+    """made_by_us THINGS: card-stories.json keeps an entry 14 days, 400 at
+    most; what is past that leaves the file when it is read."""
+    import json
+    import time as _time
+
+    path = st.STORE_PATH
+    now = _time.time()
+    entry = {"story": "It waits.", "from": "model", "prompt": "", "facts": "f"}
+    data = {"old": dict(entry, ts=str(round(now - 15 * 86400)))}
+    for i in range(st.KEEP_MAX + 3):
+        data["c%d" % i] = dict(entry, ts=str(round(now - i)))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    st._load()
+    with open(path, encoding="utf-8") as f:
+        left = json.load(f)
+    assert "old" not in left
+    assert len(left) == st.KEEP_MAX
+    # The newest are the ones kept.
+    assert "c0" in left and "c%d" % (st.KEEP_MAX + 2) not in left
