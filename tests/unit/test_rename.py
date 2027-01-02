@@ -509,6 +509,7 @@ def test_a_failing_store_never_stops_the_rename(monkeypatch):
 # --------------------------------------------------------------------------- #
 #: Config-dir JSON files that are NOT keyed by session title, and why.
 NOT_SESSION_KEYED = {
+    "danger_list.json": "the danger list (core.danger_list): groups of command and path patterns and MCP verbs, one list for the install; no title is a key",
     "left_running.json": "what a closed session left running (core.session_reap.note_left): rows keyed by pid and start time; the title is the closed session's name as it was, said in the row, not a key",
     "held.json": "a held folder's own record in the holding folder (core.holding): keyed by the held id, with the path it came from; no title is a key",
     "decisions.json": "dismissed decision-card ids (core.decisions): hashes of the ask, kept 14 days; no title is a key",

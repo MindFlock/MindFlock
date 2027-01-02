@@ -698,6 +698,24 @@ THINGS: Tuple[Thing, ...] = (
         "backend.web.core.needs_you_expiry._save",
     ),
     _a(
+        "deliverables.json",
+        "finished work that passed, for its project",
+        "90 days, 1000 kept",
+        "backend.web.core.deliverables._save",
+    ),
+    _a(
+        "danger_list.json",
+        "the danger list: permissions never answered by MindFlock itself",
+        "until you change it",
+        "backend.web.core.danger_list.save",
+    ),
+    _a(
+        "auto_answers.json",
+        "permissions MindFlock answered Yes by itself, per session",
+        "30 days, 200 per session, 500 sessions",
+        "backend.web.core.auto_answer._save",
+    ),
+    _a(
         "disk_ledger_sizes.json",
         "folder sizes",
         "only current items kept",
