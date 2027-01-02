@@ -104,6 +104,7 @@ TASK_MAX = 18000
 WATCHED = frozenset(
     {
         "session.turn_ended",
+        "session.turn_finishing",
         "session.deleted",
         "session.pr_state_changed",
         "session.autopilot_changed",
@@ -669,7 +670,13 @@ def file_card(
     p: dict, why: str, report: Optional[dict] = None, at: Optional[float] = None
 ):
     """File or refresh ``p``'s card (``why``: ``turn`` / ``report`` /
-    ``scan``) → the stored card, or ``None`` when nothing changed."""
+    ``scan`` / ``early``) → the stored card, or ``None`` when nothing changed.
+
+    ``early`` (``session.turn_finishing``: the agent's own finish, before
+    the dwell; newcomer walk N4) files only a card nobody has yet, marked
+    ``early``, with no push (``new`` "changed"). The confirmed turn end or
+    a report confirms it: ``early`` goes and the push (``new`` "ready")
+    is sent then. :func:`withdraw_early` takes an unconfirmed one back."""
     when = float(at if at is not None else time.time())
     cid = card_id(p["session"], p["branch"])
 
@@ -685,6 +692,8 @@ def file_card(
             return None
         if old is not None and why == "scan":
             return None  # the scan only files what nobody has seen yet
+        if old is not None and why == "early":
+            return None  # early files only a card nobody has yet
         same_head = old is not None and old.get("head") == p["head"]
         _carry((old or {}).get("steps") or [], steps, "result", same_head)
         _carry((old or {}).get("claims") or [], claims, "evidence", same_head)
@@ -727,14 +736,40 @@ def file_card(
             card["finished_at"] = when
         card.setdefault("finished_at", when)
         card.setdefault("check", None)
-        if old is not None and _public(old) == _public(card):
+        confirming = bool((old or {}).get("early")) and why != "early"
+        if why == "early":
+            card["early"] = True
+        elif confirming:
+            card.pop("early", None)
+        if old is not None and _public(old) == _public(card) and not confirming:
             return None
         cards[cid] = card
-        return (
-            "ready" if reopened else "refreshed",
-            cid,
-            "ready" if reopened else "changed",
-        )
+        if why == "early":
+            return ("early", cid, "changed")
+        ready = reopened or confirming
+        return ("ready" if ready else "refreshed", cid, "ready" if ready else "changed")
+
+    return _mutate(fn)
+
+
+def withdraw_early(title: str):
+    """The agent worked again before its early finish was confirmed
+    (``session.turn_finishing`` ``withdrawn``): its early card, untouched
+    by the person (no verdict, no check), is taken back. The next card
+    waits for the confirmed turn end."""
+
+    def fn(data: dict, now: float):
+        hit = ""
+        for cid, c in list(data["cards"].items()):
+            if (
+                c.get("session") == title
+                and c.get("early")
+                and _is_open(c)
+                and not c.get("check")
+            ):
+                del data["cards"][cid]
+                hit = cid
+        return ("withdrawn", hit, "changed") if hit else None
 
     return _mutate(fn)
 
@@ -1812,6 +1847,12 @@ def handle(env: dict) -> None:
         return
     if event == "session.turn_ended":
         on_turn_end(title, _num(env.get("ts")) or None)
+    elif event == "session.turn_finishing":
+        data = env.get("data") if isinstance(env.get("data"), dict) else {}
+        if data.get("withdrawn"):
+            withdraw_early(title)
+        else:
+            on_turn_end(title, _num(env.get("ts")) or None, why="early")
     elif event == "session.deleted":
         data = env.get("data") if isinstance(env.get("data"), dict) else {}
         # core.session_end: a Close says {"closed": true}; a Delete does not.

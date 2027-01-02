@@ -6610,7 +6610,17 @@ channel's `(ts, say)` memory therefore apply unchanged, and the next tick
 does not repeat the announcement. For hook CLIs the idle
 `session.activity_changed` and its `say` keys arrive at turn end; CLIs with
 no `Stop` hook get no speedup. `session.turn_ended` is **not** hastened — its
-dwell still runs on the tick. A tick that started before a reply
+dwell still runs on the tick. What is hastened is the review card alone:
+when the end is the agent's own word (the marker lane, authoritative for
+the idle reading, or the reply file) and nothing is queued, in flight,
+typed or mid-chain, `session.turn_finishing` (`data: {"withdrawn": false}`)
+fires at once, once per cycle of work, and Ready to check files its card
+from it with no push (`todo.review` `new: "changed"`, reason `early`). The
+confirmed `session.turn_ended` (or a `report_result`) confirms the card and
+sends the push (`new: "ready"`). If the agent works again first,
+`session.turn_finishing` fires with `withdrawn: true` and the card, if
+nobody acted on it, is taken back; that session then waits the full dwell
+until a turn end is confirmed, so a card never flickers twice. A tick that started before a reply
 republished its session read it as `working`: that tick skips the session's
 emit and publishes the fresher row in place of its own
 (`_reply_superseded`, `_keep_reply_rows`), so the chip never flicks back.

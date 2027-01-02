@@ -1440,3 +1440,97 @@ def test_republishing_a_session_keeps_its_work_evidence(monkeypatch, seeded_stat
     monkeypatch.setattr(server._events, "patch_session_snapshot", lambda t, d: None)
     assert server._republish_session(_LIVE) is not None
     assert server._agent_state.worked_at(_LIVE) == 1000.0
+
+
+# --------------------------------------------------------------------------- #
+# The finish at once, for the review card (newcomer walk, N4)
+# --------------------------------------------------------------------------- #
+def _finishing(got):
+    return [e["data"] for e in got if e["event"] == "session.turn_finishing"]
+
+
+@pytest.fixture()
+def marker_lane(bus, monkeypatch):
+    from backend.web.core import state_events
+
+    state_events._EARLY_FINISH.clear()
+    state_events._EARLY_HELD.clear()
+    monkeypatch.setattr(server._agent_state, "worked_at", lambda t: 5.0)
+    monkeypatch.setattr(server._agent_state, "work_evidence", lambda t: "marker")
+    monkeypatch.setattr(
+        server._agent_state, "reading_is_authoritative", lambda t, v: True
+    )
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock["t"])
+    yield clock
+    state_events._EARLY_FINISH.clear()
+    state_events._EARLY_HELD.clear()
+
+
+def _settle(title, clock):
+    _tick(title, "working")
+    clock["t"] += 4
+    _tick(title, "idle")
+    clock["t"] += 1
+    _tick(title, "idle")  # the chip settles: the agent's own idle
+
+
+def test_the_agents_own_finish_is_said_at_once_then_confirmed(bus, marker_lane):
+    got = []
+    bus.subscribe(got.append)
+    clock = marker_lane
+    _settle("s30", clock)
+    assert _finishing(got) == [{"withdrawn": False}]
+    assert _ended(got) == []
+    for _ in range(2):  # once per cycle of work, not per tick
+        clock["t"] += 2
+        _tick("s30", "idle")
+    assert len(_finishing(got)) == 1
+    clock["t"] += server._TURN_END_DWELL_MARKER_S
+    _tick("s30", "idle")
+    assert len(_ended(got)) == 1
+    assert _finishing(got) == [{"withdrawn": False}], "confirmed: nothing taken back"
+
+
+def test_working_again_takes_it_back_and_the_next_end_waits_the_dwell(bus, marker_lane):
+    got = []
+    bus.subscribe(got.append)
+    clock = marker_lane
+    _settle("s31", clock)
+    clock["t"] += 2
+    _tick("s31", "working")  # a chained turn: the agent carries on
+    assert _finishing(got) == [{"withdrawn": False}, {"withdrawn": True}]
+    clock["t"] += 4
+    _tick("s31", "idle")
+    clock["t"] += 1
+    _tick("s31", "idle")
+    assert len(_finishing(got)) == 2, "no second early card: it would flicker"
+    clock["t"] += server._TURN_END_DWELL_MARKER_S
+    _tick("s31", "idle")
+    assert len(_ended(got)) == 1
+    # Confirmed once, the next cycle may go early again.
+    _settle("s31", clock)
+    assert _finishing(got)[-1] == {"withdrawn": False}
+
+
+def test_no_early_finish_on_a_pane_end_cpu_evidence_or_a_queued_prompt(
+    bus, marker_lane, monkeypatch
+):
+    got = []
+    bus.subscribe(got.append)
+    clock = marker_lane
+    monkeypatch.setattr(
+        server._agent_state, "reading_is_authoritative", lambda t, v: False
+    )
+    _settle("s32", clock)
+    monkeypatch.setattr(
+        server._agent_state, "reading_is_authoritative", lambda t, v: True
+    )
+    monkeypatch.setattr(server._agent_state, "work_evidence", lambda t: "cpu")
+    _settle("s33", clock)
+    monkeypatch.setattr(server._agent_state, "work_evidence", lambda t: "marker")
+    monkeypatch.setattr(
+        server._prompt_queue, "peek_next", lambda title: {"id": "1", "text": "next"}
+    )
+    _settle("s34", clock)
+    assert _finishing(got) == []

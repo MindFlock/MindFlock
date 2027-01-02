@@ -700,6 +700,71 @@ def _autopilot_running(title: str) -> bool:
     return time.time() - owner_at <= _autopilot.LEASE_STALE_S * 2
 
 
+def _nothing_pending(srv, title: str) -> bool:
+    """Gates 5-8 of :func:`_note_turn_boundary`: nothing queued, no send in
+    flight, no human at the keys, fast-track not mid-chain."""
+    if _prompt_queue.peek_next(title) is not None:
+        return False
+    # A popped-but-not-picked-up prompt: the drain disarms on send and
+    # re-arms only when it OBSERVES working, so "disarmed and recently
+    # sent" is precisely the in-flight window peek_next cannot see.
+    q = srv._QUEUE_STATE.get(title)
+    if (
+        q
+        and not q.get("armed", True)
+        and time.time() - float(q.get("sent_at") or 0.0) < _QUEUE_SEND_GRACE_S
+    ):
+        return False
+    if time.time() - srv._HUMAN_INPUT_AT.get(title, 0.0) < _HUMAN_HOLD_S:
+        return False
+    if srv._tmux_client_input_recent(title, _HUMAN_HOLD_S):
+        return False
+    # Exact, not a bigger number: while the chain runs, its own events are
+    # the narrative, and its completion releases this gate. A file read,
+    # but only reachable once every cheaper gate has passed — at most a
+    # couple of reads per announce, not per tick. Bounded by the driver's
+    # own lease: _autopilot_observe early-returns WITHOUT claiming on the
+    # paths it cannot step (budget lock, missing worktree), so a chain no
+    # driver is actually advancing goes lease-stale and announcements
+    # resume — "running" alone must not be able to mute a session forever.
+    if srv._autopilot_running(title):
+        return False
+    return True
+
+
+# ---- the finish, at once, when it is unmistakable (newcomer walk, N4) ----- #
+# The dwell holds "has finished" 12-45 s, and Needs you's review card with
+# it. When the end is the agent's OWN word (the marker lane: its Stop hook,
+# authoritative for the idle reading, or its reply file) and nothing else
+# is pending (_nothing_pending), ``session.turn_finishing`` fires at once,
+# once per cycle of work, and the review card files from it without a
+# push. If the agent reads working again before the dwell confirms the end,
+# ``session.turn_finishing`` fires again with ``withdrawn: true`` and the
+# card is taken back; that session then waits the full dwell until a turn
+# end is confirmed, so a card never flickers twice. Everything else (the
+# bell, the push, "has finished") still waits for ``session.turn_ended``.
+#: title → the work stamp whose finish went early (unconfirmed yet).
+_EARLY_FINISH: Dict[str, float] = {}
+#: Sessions whose early card was withdrawn: no early card until confirmed.
+_EARLY_HELD: set = set()
+
+
+def _early_finish(srv, title: str, worked: float) -> None:
+    if title in _EARLY_HELD or _EARLY_FINISH.get(title) == worked:
+        return
+    if not _nothing_pending(srv, title):
+        return
+    _EARLY_FINISH[title] = worked
+    _events.BUS.emit("session.turn_finishing", session=title, data={"withdrawn": False})
+
+
+def _withdraw_early(title: str) -> None:
+    if _EARLY_FINISH.pop(title, None) is None:
+        return
+    _EARLY_HELD.add(title)
+    _events.BUS.emit("session.turn_finishing", session=title, data={"withdrawn": True})
+
+
 def _note_turn_boundary(title: str, snap: dict, now: float) -> None:
     """Emit ``session.turn_ended`` once per observed work cycle. Never raises.
 
@@ -748,6 +813,8 @@ def _note_turn_boundary(title: str, snap: dict, now: float) -> None:
     """
     srv = _server()
     try:
+        if snap.get("activity") == "working":
+            _withdraw_early(title)
         if snap.get("activity") != "idle" or srv._in_boot_quiet():
             return
         # Evidence label BEFORE the timestamp — the mirror of _verdict's write
@@ -780,6 +847,8 @@ def _note_turn_boundary(title: str, snap: dict, now: float) -> None:
         dwell = _TURN_END_DWELLS.get(evidence, srv._TURN_END_DWELL_S)
         idle_for = now - float(snap.get("activity_at") or now)
         if idle_for < dwell:
+            if evidence == "marker":
+                _early_finish(srv, title, float(worked))
             return
         # The same dwell against the EVIDENCE's own clock. The two can disagree:
         # ``activity_at`` moves only when a settled reading reaches this
@@ -794,32 +863,10 @@ def _note_turn_boundary(title: str, snap: dict, now: float) -> None:
         # two uncached probes — with one comparison. (Epoch here, monotonic
         # above; each is compared only against its own kind.)
         if time.time() - float(worked) < dwell:
+            if evidence == "marker":
+                _early_finish(srv, title, float(worked))
             return
-        if _prompt_queue.peek_next(title) is not None:
-            return
-        # A popped-but-not-picked-up prompt: the drain disarms on send and
-        # re-arms only when it OBSERVES working, so "disarmed and recently
-        # sent" is precisely the in-flight window peek_next cannot see.
-        q = srv._QUEUE_STATE.get(title)
-        if (
-            q
-            and not q.get("armed", True)
-            and time.time() - float(q.get("sent_at") or 0.0) < _QUEUE_SEND_GRACE_S
-        ):
-            return
-        if time.time() - srv._HUMAN_INPUT_AT.get(title, 0.0) < _HUMAN_HOLD_S:
-            return
-        if srv._tmux_client_input_recent(title, _HUMAN_HOLD_S):
-            return
-        # Exact, not a bigger number: while the chain runs, its own events are
-        # the narrative, and its completion releases this gate. A file read,
-        # but only reachable once every cheaper gate has passed — at most a
-        # couple of reads per announce, not per tick. Bounded by the driver's
-        # own lease: _autopilot_observe early-returns WITHOUT claiming on the
-        # paths it cannot step (budget lock, missing worktree), so a chain no
-        # driver is actually advancing goes lease-stale and announcements
-        # resume — "running" alone must not be able to mute a session forever.
-        if srv._autopilot_running(title):
+        if not _nothing_pending(srv, title):
             return
         # Claiming the evidence is what grants permission to speak: two
         # unsynchronised tickers can reach this line in the same instant, and
@@ -832,6 +879,10 @@ def _note_turn_boundary(title: str, snap: dict, now: float) -> None:
             return
         data = {"idle_for": round(idle_for, 1)}
         data.update(_spoken_payload(title, "turn"))
+        # The early card (if any) is confirmed now; the next cycle may go
+        # early again.
+        _EARLY_FINISH.pop(title, None)
+        _EARLY_HELD.discard(title)
         _events.BUS.emit("session.turn_ended", session=title, data=data)
     except Exception:  # noqa: BLE001 — a notification never breaks the tick
         pass

@@ -640,6 +640,26 @@ def _create(sb: FleetSandbox, title: str, repos: Dict[str, str]) -> Optional[str
     return None
 
 
+#: How long the stub may take to commit before its report is filed: two
+#: fleets on one machine (pytest -n 2) took past the old flat 60 s.
+COMMIT_CEILING_S = 240
+
+
+def _committed(sb: FleetSandbox, title: str) -> bool:
+    """The session's own commit is on its branch (its worktree is past
+    main): the card the report files needs it."""
+    folder = str((sb.row(title) or {}).get("folder") or "")
+    if not folder or not os.path.isdir(folder):
+        return False
+    try:
+        return (
+            int(sb.git(Path(folder), "rev-list", "--count", "main..HEAD").strip() or 0)
+            > 0
+        )
+    except Exception:  # noqa: BLE001 — not yet a repo, or git busy: not yet
+        return False
+
+
 def _file_report(sb: FleetSandbox, title: str) -> Optional[str]:
     rep = dict(FLEET[title]["report"], session=title, status="done")
 
@@ -648,6 +668,11 @@ def _file_report(sb: FleetSandbox, title: str) -> Optional[str]:
         return status < 400 and (body or {}).get("kind") == "card"
 
     try:
+        # The card files only once the server sees the stub's commit: wait
+        # on the commit itself (generous ceiling), then on the card.
+        wait_for(
+            lambda: _committed(sb, title), COMMIT_CEILING_S, 1.0, "%s's commit" % title
+        )
         wait_for(filed, 60, 1.0, "a check card for %s" % title)
     except AssertionError as err:
         return str(err)

@@ -105,6 +105,7 @@ def test_event_names_vocabulary_is_complete():
         "session.queue_changed",
         "session.usage_restored",
         "session.turn_ended",
+        "session.turn_finishing",
         "session.question",
         "session.answered",
         "session.step_answered",

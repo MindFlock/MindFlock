@@ -1293,3 +1293,49 @@ def test_a_top_level_report_reaches_its_project(client, work, monkeypatch):
     assert len(got) == 1
     (title, data, summary), _ = got[0]
     assert title == LIVE and data["claims"][0]["text"] == "Export button added"
+
+
+# --------------------------------------------------------------------------- #
+# The card at once on the agent's own finish (newcomer walk, N4)
+# --------------------------------------------------------------------------- #
+def _finishing(withdrawn=False):
+    R.handle(
+        {
+            "event": "session.turn_finishing",
+            "session": LIVE,
+            "data": {"withdrawn": withdrawn},
+        }
+    )
+
+
+def test_the_early_finish_files_the_card_at_once_and_the_push_waits(client, work, bus):
+    _finishing()
+    (card,) = _cards(client)
+    assert card["session"] == LIVE
+    news = _reviews(bus)
+    assert [e["new"] for e in news] == ["changed"], "no push before it is confirmed"
+    assert news[0]["data"]["reason"] == "early"
+    # The dwell confirms it: now it is news (the push rule keys on "ready").
+    R.handle({"event": "session.turn_ended", "session": LIVE})
+    assert [e["new"] for e in _reviews(bus)] == ["changed", "ready"]
+    (card,) = _cards(client)
+    # Confirmed, a working reading no longer takes it back.
+    _finishing(withdrawn=True)
+    assert len(_cards(client)) == 1
+
+
+def test_working_again_takes_the_early_card_back(client, work, bus):
+    _finishing()
+    assert len(_cards(client)) == 1
+    _finishing(withdrawn=True)
+    assert _cards(client) == []
+    assert not any(e["new"] == "ready" for e in _reviews(bus))
+
+
+def test_the_early_finish_never_touches_a_card_already_there(client, work, bus):
+    R.on_turn_end(LIVE)
+    before = _reviews(bus)[:]
+    _finishing()
+    _finishing(withdrawn=True)
+    assert len(_cards(client)) == 1, "a card from a confirmed end stays"
+    assert _reviews(bus) == before
