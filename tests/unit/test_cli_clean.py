@@ -85,12 +85,12 @@ def test_the_table_says_own_not_frees(setup, capsys):
 def test_collect_removes_only_the_safe_set(setup, capsys):
     assert cli.main(["clean", "--local", "--collect"]) == 0
     out = capsys.readouterr().out
-    assert "1 moved to Left over" in out and "freed" not in out
+    assert "1 put away in Left over" in out and "freed" not in out
     # The summary fits 80 columns (the per-folder lines carry a full path).
     summary = [
         ln
         for ln in out.splitlines()
-        if not ln.startswith(("moved ", "kept ", "deleted "))
+        if not ln.startswith(("put away ", "kept ", "deleted "))
     ]
     assert summary and max(len(ln) for ln in summary) <= 80, summary
     assert "Nothing is deleted" in out
@@ -101,7 +101,7 @@ def test_remove_of_work_asks_and_refuses_without_a_terminal(setup, capsys, monke
     monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
     assert cli.main(["clean", "--local", "--remove", "u/wip"]) == 1
     out = capsys.readouterr().out
-    assert "1 untracked file" in out and "Nothing moved." in out
+    assert "1 untracked file" in out and "Nothing put away." in out
     assert "(No terminal to ask: add --yes.)" in out
     assert setup["wip"].is_dir()
 
@@ -114,8 +114,8 @@ def test_remove_yes_moves_the_work_whole_and_says_where(setup, capsys):
     assert cli.main(["clean", "--local", "--remove", "u/wip", "--yes"]) == 0
     out = capsys.readouterr().out
     assert not setup["wip"].exists()
-    assert "moved %s to Left over" % setup["wip"] in out
-    assert "to Left over" in out and "Put back there returns it" in out
+    assert "put away %s in Left over" % setup["wip"] in out
+    assert "in Left over" in out and "Put back there returns it" in out
     rec = holding.find(str(setup["wip"]))
     # Left over says who moved it: this command, not Disk cleanup.
     assert holding.WHY[rec["kind"]] == "Put away by mindflock clean"
@@ -196,10 +196,10 @@ def test_even_unchecked_asks_and_refuses_without_a_terminal(setup, capsys, monke
         "--even-unchecked",
     ]
     assert cli.main(argv) == 1
-    assert "Nothing moved." in capsys.readouterr().out and path.is_dir()
+    assert "Nothing put away." in capsys.readouterr().out and path.is_dir()
     assert cli.main(argv + ["--yes"]) == 0
     out = capsys.readouterr().out
-    assert "moved %s to Left over (2 files" % path in out
+    assert "put away %s in Left over (2 files" % path in out
     assert not path.exists()
 
 

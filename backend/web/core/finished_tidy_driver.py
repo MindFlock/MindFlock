@@ -351,7 +351,7 @@ def judge(srv, now: Optional[float] = None) -> dict:
     usage = _usage(srv)
     items, kept, total = [], {}, 0
     for e in ft.candidates(_entries(srv), now=now, include_backlog=True):
-        r = ft.check(e, usage)
+        r = ft.may_put_away(e, usage, now=now)
         if not r["ok"]:
             kept[r["path"]] = r["why"]
             continue
@@ -463,17 +463,31 @@ def held() -> dict:
     return holding.summary()
 
 
+def _row_for(entries: List[dict], path: str) -> Optional[dict]:
+    """The newest Recently closed row naming ``path`` → ``{"id", "title"}``
+    (what Reopen needs), or None."""
+    key = gc.norm(path)
+    rows = [e for e in entries if key and gc.norm(ft.folder_of(e)) == key]
+    if not rows:
+        return None
+    e = max(rows, key=ft.closed_ts)
+    return {"id": str(e.get("id") or ""), "title": str(e.get("title") or "")}
+
+
 def put_back(srv, ids: List[str]) -> dict:
     """The person's Put back: each held folder moves back to its own path
     (one rename, git told, HEAD back on its branch when it can be) and its
     closed session's entry says it is back → ``{"back": [{id, path,
-    shown, note, title, start}], "kept": {id: why}}``: ``shown`` is the
-    path as every surface says it (``~``), ``start`` that its session was
-    deleted, so the one next step is a new session there (the result line's
-    Start a session here)."""
+    shown, note, title, start, reopen}], "kept": {id: why}}``: ``shown`` is
+    the path as every surface says it (``~``), ``start`` that its session
+    was deleted, ``reopen`` the Recently closed row that still names the
+    folder (``{"id", "title"}``, the newest; None when there is none). The
+    one next step after a deleted session's folder: Reopen when its row is
+    there (its agent resumes), else Start a session here."""
     from backend.web.core import holding
 
     back, kept = [], {}
+    entries = _entries(srv)
     for hid in [str(x) for x in ids if str(x)]:
         rec = holding.read(hid)
         with ft._lock:
@@ -492,6 +506,7 @@ def put_back(srv, ids: List[str]) -> dict:
                 "note": note,
                 "title": str((rec or {}).get("title") or ""),
                 "start": (rec or {}).get("kind") == "deleted",
+                "reopen": _row_for(entries, path),
             }
         )
     if back:

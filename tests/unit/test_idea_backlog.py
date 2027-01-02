@@ -521,6 +521,9 @@ class TestRunning:
             "e": {"activity": "working"},
         }
         assert ib.running_count(ideas, rows, lambda t: t == "d", NOW) == 3
+        # Listed before its agent was read: it still holds the next idea.
+        rows["b"] = {"activity": "starting"}
+        assert ib.running_count(ideas, rows, lambda t: t == "d", NOW) == 4
 
 
 class TestReconcile:

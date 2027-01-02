@@ -100,6 +100,9 @@ MAX_OPEN_S = 24 * 3600.0
 METER_MAX_AGE = 600.0
 #: Activities that mean the session is still on the job.
 BUSY = frozenset({"working", "clarify", "limit"})
+#: A row listed before its agent was read (server.UNREAD_ACTIVITY): not
+#: usage, and not a sign that the run finished either.
+UNREAD = "starting"
 #: Flight states that end a route's run.
 FLIGHT_ENDED = frozenset({"done", "cancelled", "halted"})
 #: A job kind -> the id prefix.
@@ -331,6 +334,10 @@ def close_decision(
         act = str(o.get("activity") or "")
         if act in BUSY:
             seen[title] = True
+            finished = False
+            continue
+        if act == UNREAD:
+            # Not read yet: neither work to count nor a sign it finished.
             finished = False
             continue
         te = _num(o.get("turn_ended_at")) or 0.0

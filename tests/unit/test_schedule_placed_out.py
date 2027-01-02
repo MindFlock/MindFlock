@@ -189,6 +189,9 @@ def test_a_placed_run_keeps_where_it_went_and_is_not_called_failed():
         ("working", "still working"),
         ("clarify", "waiting on a question"),
         ("limit", "usage limit"),
+        # Listed there before its agent was read (server.UNREAD_ACTIVITY):
+        # a run placed a moment ago, not a free computer.
+        ("starting", "still starting"),
     ],
 )
 def test_its_session_busy_there_holds_the_next_run(activity, words):

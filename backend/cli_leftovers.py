@@ -390,12 +390,20 @@ def cmd_leftovers(args: argparse.Namespace) -> int:
             where = str(b.get("shown") or "") or home_short(str(b.get("path") or ""))
             line = "%s is back in %s." % (names.get(b.get("id"), b.get("id")), where)
             print(line + (" " + b["note"] if b.get("note") else ""))
-            if b.get("start"):
-                # Its session was deleted: the one next step, as the app's
-                # Start a session here.
+            row = b.get("reopen") if isinstance(b.get("reopen"), dict) else None
+            if row and row.get("title"):
+                # Its Recently closed row is still there: Reopen resumes its
+                # agent, as the app's result line offers.
                 print(
-                    "Its session stays deleted. To carry on there: "
-                    "mindflock new --in-place -t %s %s"
+                    "To carry on with its agent: mindflock reopen %s"
+                    % shlex.quote(str(row["title"]))
+                )
+            elif b.get("start"):
+                # Its session was deleted and its row is gone too: the one
+                # next step, as the app's Start a session here.
+                print(
+                    "Its session is no longer in Recently closed. To carry on "
+                    "there: mindflock new --in-place -t %s %s"
                     % (
                         shlex.quote(str(b.get("title") or names.get(b.get("id"), ""))),
                         (

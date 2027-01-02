@@ -255,7 +255,7 @@ def _git(cwd, *a):
     subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True)
 
 
-def test_collect_now_removes_only_the_safe_and_forgets_closed_rows(
+def test_collect_now_puts_a_closed_folder_away_and_keeps_its_row(
     home, tmp_path, monkeypatch
 ):
     gcfg = tmp_path / "gitconfig"
@@ -278,6 +278,7 @@ def test_collect_now_removes_only_the_safe_and_forgets_closed_rows(
     _git(repo, "worktree", "add", "-q", "-b", "u/busy", busy)
     closed = [
         {
+            "id": "safe-1",
             "title": "safe",
             "folder": safe,
             "closed_at": _iso(old),
@@ -286,13 +287,24 @@ def test_collect_now_removes_only_the_safe_and_forgets_closed_rows(
     ]
     saved = []
     srv = _srv({"busy": _Inst("busy", busy, repo=str(repo), branch="u/busy")}, closed)
-    srv._save_recently_closed = lambda entries: saved.append(entries)
+
+    def save(entries):
+        saved.append(entries)
+        closed[:] = entries
+
+    srv._save_recently_closed = save
     res = drv.collect_now(srv)
     assert [r["path"] for r in res["removed"]] == [gc.norm(safe)]
     assert not os.path.exists(safe) and os.path.isdir(busy)
-    assert saved == [[]]  # the closed row that could only 410 is gone
-    assert not (home / "worktrees" / "u" / "safe").exists()
     assert drv._state()["last_collect"]["removed"] == 1
+    # Put away through the tidy, never removed here: the closed row stays,
+    # marked held, so Reopen brings the folder back from Left over.
+    assert [e["id"] for e in closed] == ["safe-1"]
+    mark = closed[0]["tidied"]
+    assert mark["state"] == "held" and mark["held"]
+    from backend.web.core import holding
+
+    assert holding.read(mark["held"])["path"] in (safe, gc.norm(safe))
 
 
 # ------------------------------------------------------------------- routes

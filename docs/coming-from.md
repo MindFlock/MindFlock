@@ -26,7 +26,7 @@ please [open an issue](https://github.com/MindFlock/MindFlock/issues).
 | review | diff view | `tab` to the diff | the session's **Diff** tab |
 | ship | commit, PR and checks in the app | `s` commits and pushes the branch | **Commit… → Push → Open PR → Merge**, one click each; or let a route do it (**Goes as far as**) |
 | pause | — | `c` commits and pauses, `r` resumes | **Pause** / `mindflock pause`, `resume`; **Sleep** frees memory, your next message wakes it |
-| put it away | archive (an archive script runs first) | `D` deletes it | **Close** keeps the worktree and branch (Recently closed, reopen later); **Delete** removes both. There is no archive script |
+| put it away | archive (an archive script runs first) | `D` deletes it | **Close** keeps the worktree and branch (Recently closed, reopen later); **Delete** is Close and Put away in one: the worktree moves whole to Left over and the branch goes when nothing on it would be lost, and Reopen brings it all back. There is no archive script |
 | auto-accept prompts | — | `-y` / `--autoyes` (experimental) | the agent's own flag as a launch flag (New → Launch flags, e.g. `--dangerously-skip-permissions`), shown with a warning |
 | tickets | — | — | **Incoming work**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
 | agents working together | — | — | the [MindFlock MCP](mcp.md): read, message and spawn other sessions |

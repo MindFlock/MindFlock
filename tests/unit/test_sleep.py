@@ -284,6 +284,9 @@ def test_an_orchestrator_whose_workers_have_not_begun_vetoes():
 def test_an_orchestrator_whose_workers_are_busy_vetoes():
     rows = [_row("a"), _row("w1", parent="a", activity="working")]
     assert _veto(_Srv(live={"a"}), _Inst(), rows=rows) == sleep.V_WORKERS
+    # A worker listed before its agent was read is on its way, not idle.
+    rows = [_row("a"), _row("w1", parent="a", activity="starting")]
+    assert _veto(_Srv(live={"a"}), _Inst(), rows=rows) == sleep.V_WORKERS
     # Workers that are idle (or asleep) leave it free to sleep.
     rows = [
         _row("a"),
