@@ -143,6 +143,12 @@ export function rowSortValue(
 ): string | number | null {
   if (key === "name") return entryLabel(e, alias);
   if (key === "size") return e.size_bytes ?? null;
+  // A closed session sorts by the time its row SHOWS (whenText: "closed 3 d
+  // ago"): its last_used is the newest of that and its folder's last touch,
+  // shared by every row on the same path, which put a session closed days
+  // ago above the ones closed tonight.
+  const closed = e.source === "closed" ? closedMs(e) : null;
+  if (closed != null) return closed / 1000;
   return e.last_used ?? null;
 }
 

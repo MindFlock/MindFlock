@@ -8,9 +8,9 @@ import RECENT from "../components/dialogs/RecentDialog.tsx?raw";
 
 describe("what the list leaves out", () => {
   it("says why a row is not listed, not that it is hidden", () => {
-    expect(notListedText(2, 0)).toBe("not listed: 2 in use by running sessions");
-    expect(notListedText(0, 1, "12 MB")).toBe("not listed: 1 the app keeps (12 MB)");
-    expect(notListedText(2, 1)).toBe("not listed: 2 in use by running sessions, 1 the app keeps");
+    expect(notListedText(2, 0)).toBe("not listed: 2 folders in use by running sessions");
+    expect(notListedText(0, 1, "12 MB")).toBe("not listed: 1 folder the app keeps (12 MB)");
+    expect(notListedText(2, 1)).toBe("not listed: 2 folders in use by running sessions, 1 folder the app keeps");
     expect(notListedText(0, 0)).toBe("");
     expect(RECENT).not.toContain(" hidden`");
   });

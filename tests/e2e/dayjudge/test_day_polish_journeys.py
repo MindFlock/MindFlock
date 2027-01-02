@@ -10,6 +10,7 @@ the docs now tell. Same fleet and fixtures (conftest.py).
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -95,6 +96,30 @@ def test_the_phone_opens_a_sleeping_session_without_waking_it(fleet, surface):
     )
     time.sleep(6)
     assert _asleep(fleet, PHONE_TITLE), "the phone woke it by opening it"
+
+    # Every tab says so (laptop L1): Diff in its own panel, Shell with where
+    # the waking message goes, and back on the agent's tab the line again.
+    # (The 1.0 page says it in the toast under the header, the older one in
+    # the status line: whichever is on screen.)
+    def said(words):
+        return page.locator("#status:visible, #fl-session-toast:visible").filter(
+            has_text=words
+        )
+
+    page.locator('.tab[data-tab="diff"]').tap()
+    expect(said("Asleep. Wakes on your next message").first).to_be_visible(
+        timeout=10_000
+    )
+    page.locator('.tab[data-tab="shell"]').tap()
+    shell_line = (
+        r"^The agent is asleep\. It wakes on your next message in (Terminal|Agent)$"
+    )
+    expect(said(re.compile(shell_line)).first).to_be_visible(timeout=15_000)
+    page.locator('.tab[data-tab="agent"]').tap()
+    expect(said("Asleep. Wakes on your next message").first).to_be_visible(
+        timeout=15_000
+    )
+    assert _asleep(fleet, PHONE_TITLE), "walking the tabs woke it"
     page.locator("#compose").fill("what is left to do here?")
     page.locator("#send").tap()
     assert _wait(

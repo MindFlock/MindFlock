@@ -4728,7 +4728,8 @@ html.v1 .v1s-card {
   user-select: none;
 }
 html.v1 .v1s-head { display: flex; align-items: center; gap: var(--s2); min-height: 24px; }
-html.v1 .v1s-who { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Never cut in Needs you: a long session name wraps. */
+html.v1 .v1s-who { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); overflow-wrap: anywhere; min-width: 0; }
 html.v1 .v1s-age { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 html.v1 .v1s-grow { flex: 1 1 auto; }
 html.v1 .v1s-more {
