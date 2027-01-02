@@ -480,7 +480,10 @@ to that feature: the waiting part is a place the router scores like the
 session it is about to be. Words that surely fit it go there without asking
 ("<name> has not started yet: this goes in with it"), and they reach the
 agent with its first prompt; words that only might fit it ask, with that
-feature offered first. It never starts a second session for the same work.
+feature offered first. The same holds while Home talks to another session:
+a detail that surely fits the waiting feature goes to it, and one that only
+might fit asks with the feature first and the session talked to next. It
+never starts a second session for the same work.
 Undo on the detail takes it back out; Undo on the feature takes its details
 with it. A line that is a feature of its own is new work, not a detail. **Plan it first (a few questions)** at the top of **Move it…** forces
 the fuller way on a small start. The top box, Ctrl+P and the phone are not
