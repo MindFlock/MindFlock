@@ -184,6 +184,9 @@ describe("Not done yet", () => {
   it("empty: the sentence", () => {
     expect(W.groupWork([item({ stage: "done" })])).toEqual([]);
     expect(W.ALL_DONE_WORDS).toBe("Everything you started is done.");
+    // Done only when it is true: set-aside work is counted (e).
+    expect(W.allDoneWords(0)).toBe("Everything you started is done.");
+    expect(W.allDoneWords(2)).toBe("Everything you started is done or set aside: 2 set aside.");
   });
   it("a row: the task's first words, its buttons in order, what its click opens", () => {
     expect(W.taskWords("Add the export button\nand more")).toBe("Add the export button");

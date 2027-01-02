@@ -88,6 +88,22 @@ describe("a part waiting its 5 s", () => {
     expect(draw(Acts.LegActs, { entry: entry(sent), leg: sent })).not.toContain("Send now");
   });
 
+  it("once its wait is out: sending…, Undo only, no Send now (N5)", async () => {
+    const { legMoving } = await import("../components/home/HomeThread");
+    const gone = leg({ goes_at: NOW - 1 });
+    expect(legMoving(gone, NOW * 1000)).toBe("sending…");
+    expect(legMoving(leg(), NOW * 1000)).toBe("goes in 5 s");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW * 1000);
+    try {
+      const html = draw(Acts.LegActs, { entry: entry(gone), leg: gone });
+      expect(html).toContain(">Undo<");
+      expect(html).not.toContain("Send now");
+      expect(draw(Acts.LegActs, { entry: entry(leg()), leg: leg() })).toContain("Send now");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("a held part's Undo is Take it back", () => {
     const held = leg({ state: "held", choices: [{ label: "heron-csv · laptop", to: { kind: "session", title: "heron-csv" } }] });
     const html = draw(Acts.LegActs, { entry: entry(held), leg: held });

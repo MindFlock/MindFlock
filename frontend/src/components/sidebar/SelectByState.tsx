@@ -73,15 +73,20 @@ export const EVERY_SESSION = "Every session";
  * ./rowStatus) and the band of its most pressing card on the server's one
  * list. With the list loaded, "waiting" is exactly its Waiting on you group;
  * without it (an older server) the row's own asks / paused say it. Every
- * session lands in exactly one group. Pure. */
-export function stateGroupOf(state: StateId, band: Band | null, haveList: boolean): StateGroupId {
+ * session lands in exactly one group. Pure.
+ *
+ * "Finished" is only work that is finished: landed, merged, or said done
+ * by the person (`done`). Work that waits for a check — uncommitted,
+ * unmerged — is not, so the clean-up pick never takes it for a bulk close
+ * (day-two audit, j); its agent stopped, so it is with the idle ones. */
+export function stateGroupOf(state: StateId, band: Band | null, haveList: boolean, done = false): StateGroupId {
   if (band === "blocked") return "waiting";
   if (!haveList && (state === "asks" || state === "paused")) return "waiting";
   if (band === "trouble" || state === "failed" || state === "offline") return "stopped";
   // Its icon says asleep: it is with the sleeping ones, even with work to
   // check (Sleep and Wake are what a pick of this group is for).
   if (state === "asleep") return "sleeping";
-  if (band === "to_check" || state === "review" || state === "landed") return "finished";
+  if (state === "landed" || (done && state !== "working")) return "finished";
   if (state === "working") return "working";
   return "idle";
 }
@@ -128,7 +133,8 @@ export function groupSessions(
     if (inst.pending) continue;
     out.all.push(inst.title);
     const st = stateOf(inst);
-    const g = stateGroupOf(st, bands.get(inst.title) ?? null, haveList);
+    const done = !!inst.pr_merged || inst.work?.stage === "done";
+    const g = stateGroupOf(st, bands.get(inst.title) ?? null, haveList, done);
     out[g].push(inst.title);
     if (g === "waiting" || (haveList && bands.has(inst.title))) out.need!.push(inst.title);
     if (inst.pr_merged || st === "landed") out.merged.push(inst.title);

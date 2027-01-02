@@ -1308,3 +1308,25 @@ export function haltedRemedies(o: { kind: string; state: string; canFix: boolean
   if (o.canFix && FIX_LEADS.has(o.kind)) return ["fix", "retry", "skip"];
   return o.canFix ? ["retry", "fix", "skip"] : ["retry", "skip"];
 }
+
+/** The stops a finished route passed by skipping their failure (`on_fail:
+ * skip`: state failed, `detail.moved_on`), in route order: the server's
+ * `flights.skipped_failures`. */
+export function skippedFailures(f: Pick<Flight, "steps" | "step_states">): string[] {
+  const out: string[] = [];
+  for (const s of f.steps || []) {
+    const ss = f.step_states?.[s.id];
+    if (ss?.state === "failed" && ss.detail?.moved_on) out.push(s.title || s.kind || "a stop");
+  }
+  return out;
+}
+
+/** "CI failed and was skipped" for a finished route that skipped a failure,
+ * else "": a route like that never reads a plain "finished" (day-two audit,
+ * f; the server's `finish_title` says the same words). */
+export function skippedWords(f: Pick<Flight, "steps" | "step_states">): string {
+  const s = skippedFailures(f);
+  if (!s.length) return "";
+  const names = s.slice(0, 3).join(", ") + (s.length > 3 ? " and more" : "");
+  return names + (s.length === 1 ? " failed and was skipped" : " failed and were skipped");
+}

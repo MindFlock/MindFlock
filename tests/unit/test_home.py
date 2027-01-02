@@ -443,6 +443,23 @@ def test_session_states_map_to_the_chip():
     assert core.session_state({"activity": "offline"}) == "closed"
 
 
+def test_finished_work_waiting_for_a_check_is_done_not_idle():
+    """Newcomer walk N4: a finished session read "· idle" on Home while its
+    check card was open. An open card (the row's ready_to_check) is done."""
+    rtc = {"card": "c1", "since": 1.0}
+    assert core.session_state({"activity": "idle", "ready_to_check": rtc}) == "done"
+    asleep = {"activity": "idle", "sleeping": {"at": 1}, "ready_to_check": rtc}
+    assert core.session_state(asleep) == "done"
+    # Working or asking again outranks it; a closed window is closed.
+    assert core.session_state({"activity": "working", "ready_to_check": rtc}) == (
+        "working"
+    )
+    assert core.session_state({"activity": "clarify", "ready_to_check": rtc}) == "asks"
+    assert core.session_state({"activity": "offline", "ready_to_check": rtc}) == (
+        "closed"
+    )
+
+
 def test_a_leg_on_another_computer_names_it():
     piece = {
         "id": "p1",

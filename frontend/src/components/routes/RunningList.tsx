@@ -43,7 +43,7 @@ import { useCardWordSet } from "../../lib/cardWords";
 import { bandOf, decisionCards, titlesToRead, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { runDecision } from "../../lib/decisionsRun";
 import { notSentToast } from "../../lib/deckSend";
-import { isLive, stripDots, type Flight, type FlightPlan, type FlightRow } from "../../lib/flights";
+import { isLive, skippedWords, stripDots, type Flight, type FlightPlan, type FlightRow } from "../../lib/flights";
 import { jumpFlight, refreshFlights, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { routeLineOf } from "../../lib/routeLine";
 import { routeClock } from "../../lib/lineTime";
@@ -422,6 +422,9 @@ export function RunRow({ item, inst, open, onToggle, primary, instances, plans, 
             </span>
           )}
           {item.group === "finished" && <span className="rl-when">{finishedWords(item.finished)}</span>}
+          {item.group === "finished" && item.flight && skippedWords(item.flight) ? (
+            <span className="rl-skipped">{skippedWords(item.flight)}</span>
+          ) : null}
         </div>
         <span className="rl-acts" onClick={stop}>
           {item.group === "finished" && <RunAgainButton flight={item.flight} />}

@@ -501,16 +501,21 @@ def refresh_entries(
 # The view: what the page reads
 # --------------------------------------------------------------------------- #
 def session_state(row: Optional[dict], closed: bool = False) -> Optional[str]:
-    """The leg's chip from a session row (``GET /api/instances``)."""
+    """The leg's chip from a session row (``GET /api/instances``). Finished
+    work waiting on the person's check (the row's ``ready_to_check``, an open
+    check card) is ``done`` — "Ready to check", never a bare "idle" or
+    "asleep" (newcomer walk, N4)."""
     if row is None:
         return "closed" if closed else None
-    if row.get("sleeping"):
-        return "asleep"
     act = str(row.get("activity") or "")
     if row.get("asking") or act == "clarify":
         return "asks"
     if act in ("working", "limit"):
         return "working"
+    if row.get("ready_to_check") and act != "offline":
+        return "done"
+    if row.get("sleeping"):
+        return "asleep"
     if act == "offline":
         return "closed"
     if act == "idle":

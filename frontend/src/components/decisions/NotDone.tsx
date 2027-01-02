@@ -30,7 +30,7 @@ import { toast } from "../../lib/toast";
 import { errMsg, sinceSpoken, sinceWords } from "../../lib/format";
 import { openSession } from "../outbox/WaitingRow";
 import {
-  ALL_DONE_WORDS,
+  allDoneWords,
   groupWork,
   NOT_DONE,
   oldLine,
@@ -431,7 +431,7 @@ export function NotDoneYet() {
       <section className="nd-page" id="not-done" aria-label={NOT_DONE} ref={ref}>
         <div className="nd-empty" id="nd-empty">
           <Icon name="st-landed" size={24} />
-          <p>{ALL_DONE_WORDS}</p>
+          <p>{allDoneWords(aside.length)}</p>
         </div>
         <SetAsideFold items={aside} now={now} />
       </section>

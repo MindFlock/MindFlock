@@ -411,6 +411,7 @@ class TestRestart:
         fin = _run_events(env, "run.finished")
         assert len(fin) == 1
         assert fin[0]["data"]["detail"].endswith(", 1 skipped")
+        assert fin[0]["data"]["left_out"] == ["1 skipped"]
         summ = tr.load(rid)["summary"]
         assert " · 1 skipped · " in summ["text_md"]
         assert tr.left_out(tr.load(rid)) == ["1 skipped"]

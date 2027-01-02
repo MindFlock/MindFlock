@@ -1,6 +1,7 @@
 /** Getting a closed session back (first-time judge, finding 2): the sidebar's
  * way to Recently closed has a word and a count, the empty rail offers
- * "1 closed: Reopen", and the top box finds a closed session by its name,
+ * "1 closed: Recently closed" (it opens the list, never reopens at the
+ * click), and the top box finds a closed session by its name,
  * leads with Reopen for a clear match, and never starts a second session
  * when Enter is pressed on a closed session's exact name. */
 
@@ -14,6 +15,7 @@ import { RailEmpty } from "../components/sidebar/RailEmpty";
 import { RAIL_EMPTY_TEXT } from "../components/sidebar/railPin";
 import { boxMode, clearClosed, closedRows, findClosed, reopenRowWords } from "../components/omnibox/omniModel";
 import TOPBOX_SRC from "../components/omnibox/TopBox.tsx?raw";
+import RAIL_SRC from "../components/sidebar/RailEmpty.tsx?raw";
 
 const wrap = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, el));
 
@@ -34,16 +36,20 @@ describe("the sidebar's way back", () => {
     expect(h).toContain('aria-label="Recently closed: 2 sessions"');
     expect(recentLabel(1)).toBe("Recently closed: 1 session");
   });
-  it("the empty rail says \"1 closed: Reopen\" while one is closed", () => {
+  it("the empty rail says \"1 closed: Recently closed\" while one is closed", () => {
     const h = wrap(createElement(RailEmpty, { closed: [LIST[2]] }));
     expect(h).toContain("1 closed: ");
-    expect(h).toMatch(/<button[^>]*id="rail-empty-reopen"[^>]*>Reopen<\/button>/);
+    expect(h).toMatch(/<button[^>]*id="rail-empty-reopen"[^>]*>Recently closed<\/button>/);
     expect(h).not.toContain(RAIL_EMPTY_TEXT);
   });
-  it("several closed: Reopen… opens Recently closed to pick", () => {
+  it("several closed: the same button opens Recently closed to pick", () => {
     const h = wrap(createElement(RailEmpty, { closed: LIST }));
     expect(h).toContain("4 closed: ");
-    expect(h).toContain(">Reopen…</button>");
+    expect(h).toContain(">Recently closed</button>");
+  });
+  it("one closed session never reopens at the click: the list opens (N2)", () => {
+    expect(RAIL_SRC).not.toContain("reopenFromList");
+    expect(RAIL_SRC).toContain('onClick={() => openDialogFor("recent")}');
   });
   it("nothing closed: the one quiet line, no button", () => {
     const h = wrap(createElement(RailEmpty, { closed: [] }));

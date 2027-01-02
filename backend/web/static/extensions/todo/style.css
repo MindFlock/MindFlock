@@ -819,6 +819,15 @@
   font-weight: 500;
 }
 
+/* An agent says it is done: a button that asks the person to confirm. */
+.mfx-todo .mfx-todo-chip.is-agent-done {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font: inherit;
+  font-size: 12px;
+}
+
 .mfx-todo .mfx-todo-chip.is-tier.is-high {
   color: var(--red);
   border-color: color-mix(in srgb, var(--red) 50%, var(--border));

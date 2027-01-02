@@ -126,6 +126,13 @@ _STAGE_ACHIEVED = {
     "pushed": "push",
     "pr": "pr",
 }
+#: The rung a lane already stands on, in plain words for its waiting line
+#: ("Already at commit" was jargon: newcomer walk, N8).
+_ALREADY_WORDS = {
+    "commit": "Already committed",
+    "push": "Already pushed",
+    "pr": "Its pull request is already open",
+}
 
 #: Hooks whose failure must never be skipped, whatever the settings say. A test
 #: hook failing is the signal the owner explicitly wants to keep stopping the
@@ -647,7 +654,8 @@ def _ladder(rec: dict, snap: dict, depth: str, stage: str) -> Tuple[str, dict]:
         if int(rec.get("commits") or 0) > 0 or rec.get("step"):
             return "done", {}
         return "wait", {
-            "reason": "already at %s — waiting for new work" % stage_achieved(stage),
+            "reason": "%s: waiting for new work"
+            % _ALREADY_WORDS.get(stage_achieved(stage), "Already done"),
             "idle_wait": True,
         }
 

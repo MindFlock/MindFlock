@@ -329,9 +329,11 @@ export function runNote(
       // branch: "one PR opened", "its branch was pushed …"); an older server
       // sends no outcome and gets the per-line count.
       const what = str(d.outcome) || shipped + word;
+      // Skipped or cancelled tasks ("1 skipped"): said, and never green.
+      const out = Array.isArray(d.left_out) ? d.left_out.map((w) => String(w)).filter(Boolean) : [];
       return {
-        text: name + " finished — " + what + (failed ? ", " + failed + " failed" : ""),
-        cls: failed ? "n-warn" : "n-done",
+        text: name + " finished — " + what + (failed ? ", " + failed + " failed" : "") + out.map((w) => ", " + w).join(""),
+        cls: failed || out.length ? "n-warn" : "n-done",
         run,
         dedupe: "finished:" + run,
         rule: "run_finished",

@@ -98,17 +98,22 @@ describe("Select ▾ by state", () => {
     expect(g.idle).toEqual(["d"]);
   });
 
-  it("finished is to check and landed; a row still being made is in none", () => {
-    expect(SS.stateGroupOf("review", null, true)).toBe("finished");
+  it("finished is landed, merged or said done, never work still to check; a row still being made is in none", () => {
+    // Work that waits for a check is not finished: never in a bulk close (j).
+    expect(SS.stateGroupOf("review", null, true)).toBe("idle");
+    expect(SS.stateGroupOf("idle", "to_check", true)).toBe("idle");
+    expect(SS.stateGroupOf("review", null, true, true)).toBe("finished");
+    expect(SS.stateGroupOf("working", null, true, true)).toBe("working");
     expect(SS.stateGroupOf("landed", null, true)).toBe("finished");
     expect(SS.stateGroupOf("asleep", null, true)).toBe("sleeping");
     // A sleeping session with work to check is with the sleeping ones (its icon).
     expect(SS.stateGroupOf("asleep", "to_check", true)).toBe("sleeping");
     expect(SS.stateGroupOf("waiting", null, true)).toBe("idle");
     expect(SS.stateGroupOf("asks", null, false)).toBe("waiting");
-    const g = SS.groupSessions([row("p", { pending: true }), row("q")], new Map(), true, () => "review");
-    expect(g.all).toEqual(["q"]);
+    const g = SS.groupSessions([row("p", { pending: true }), row("q", { pr_merged: true }), row("r")], new Map(), true, () => "review");
+    expect(g.all).toEqual(["q", "r"]);
     expect(g.finished).toEqual(["q"]);
+    expect(g.idle).toEqual(["r"]);
   });
 
   it("each row has its count; a state with none is greyed; a pick selects exactly that group", () => {

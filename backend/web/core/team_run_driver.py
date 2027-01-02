@@ -1937,6 +1937,9 @@ def _announce(
                         ),
                         "grouping": run["policy"]["grouping"],
                         "outcome": outcome,
+                        # ["1 skipped", "2 cancelled"]: the app's note says
+                        # them and is not green (day-two audit, h).
+                        "left_out": _runs.left_out(run),
                         "detail": "%s finished — %s%s%s"
                         % (
                             run["name"],

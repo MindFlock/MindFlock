@@ -203,7 +203,7 @@ before any other card, even in the moment before the server lists its ask.
   checks under **Details**, shut, with one line ("2 files changed, checks:
   all 2 passed"); how far its Yes goes is changed there too, since the Yes
   already says it. What nobody checked is said in plain view above it, by
-  name ("Nobody checked: CHANGELOG.md has a 1.4.0 section."), and a failed
+  name ("Not checked yet: CHANGELOG.md has a 1.4.0 section."), and a failed
   check stays open: those are what you decide on.
 - **An agent that waits on you is answered in one block**, the same in Needs
   you, in a tile and on the phone. It lists the terminal's own answers,
@@ -6123,7 +6123,8 @@ screen, then a tap adds); a lead's **⋯ › Select with its 3 workers** picks i
 with all of them, folded or not; a computer's header **⋯ › Select its 5
 sessions** picks every session on that computer. Each says *Unselect…* while
 all of its sessions are picked. The head's **Select ▾** picks a set, the
-clean-up ones first: *All finished*, *All
+clean-up ones first: *All finished* (landed, merged or marked done: never work still waiting for
+your check), *All
 merged* (its pull request merged, or landed), *All crashed or offline*,
 *Idle for more than a day* (not working nor asking, and unchanged for a day),
 *Every session*; then *By state* (*All that need you*, *All sleeping*, *All

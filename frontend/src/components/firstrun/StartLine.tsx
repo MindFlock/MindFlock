@@ -98,7 +98,7 @@ export function startWords(f: FirstStart): string {
     case "project":
       return "No git project found on this computer.";
     case "commits":
-      return (p?.name || "This project") + " has no commits yet, so the agent's own copy would be empty.";
+      return (p?.name || "This project") + " has no saved work yet (no commit), so the agent would start from an empty folder.";
     case "ready":
       // Where it is too: "Start a new project" makes one without asking, and
       // a found project can be any folder of the person's (the walk: "which

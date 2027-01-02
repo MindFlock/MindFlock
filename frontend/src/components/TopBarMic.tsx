@@ -369,7 +369,10 @@ function taskHeadline(title: string): string {
 
 /** Re-read `title`'s last Say line: its question waits until it works again. */
 function refreshQuestion(title: string) {
-  if (!hasLocalSayLine(title, instRow(title))) return;
+  // Closed (no row any more): nothing to ask; the server answers 404
+  // (newcomer walk, N8: "stop asking").
+  const row = instRow(title);
+  if (!row || !hasLocalSayLine(title, row)) return;
   void instApi<{ say?: string; has_question?: boolean }>(title, "/voice")
     .then((j) => {
       if (j?.has_question && liveActivity(title) !== "working") questions.set(title, String(j.say || ""));
@@ -756,6 +759,8 @@ export function TopBarMic() {
         speak(tracker.take(title, inline, ts), data.has_question ? inline : "");
         return;
       }
+      // A session closed meanwhile has no Say line to read: not asked (N8).
+      if (!instRow(title)) return speak(tracker.take(title, "", null));
       void instApi<{ say?: string; ts?: number; has_question?: boolean }>(title, "/voice")
         .then((j) => {
           const said = String(j?.say || "");

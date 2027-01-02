@@ -110,7 +110,9 @@ describe("ui/Confirm", () => {
   it("closing a session asks with its name and says what is kept, from the row's ✕ and from the pane's ⋯", () => {
     const row = code("components/sidebar/SidebarRow.tsx");
     expect(row).toContain('title={"Close " + shown + "?"}');
-    expect(row).toContain("Recently closed can reopen it.");
+    // The body is lib/closeAsk's, which also names what is only here (N3).
+    expect(row).toContain("body={closeAskBody(");
+    expect(code("lib/closeAsk.ts")).toContain("Recently closed can reopen it.");
     const pane = code("components/grid/PaneMoreMenu.tsx");
     expect(pane).toContain('title={"Close " + name + "?"}');
     expect(code("components/grid/Pane.tsx")).toContain("Recently closed can reopen it.");

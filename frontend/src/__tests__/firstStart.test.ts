@@ -50,7 +50,7 @@ describe("its words", () => {
     );
     expect(startWords({ ...ready, project: null })).toBe("No git project found on this computer.");
     expect(startWords({ ...ready, project: { ...ready.project!, commits: false, files: 3 } })).toBe(
-      "demo-app has no commits yet, so the agent's own copy would be empty.",
+      "demo-app has no saved work yet (no commit), so the agent would start from an empty folder.",
     );
     expect(startWords(ready)).toBe("Works in demo-app with Claude Code.");
     // Where it is, when the server says (the desktop walk: "which my-project?").

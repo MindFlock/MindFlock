@@ -444,6 +444,7 @@ describe("finished workers fold under their parent in Recently closed", () => {
   it("forty closed workers of one lead take two lines", () => {
     const rows = [row("lead"), ...Array.from({ length: 40 }, (_, i) => row("w" + i, { spawned: true, parent: "lead" }))];
     expect(foldWorkers(rows)).toHaveLength(2);
-    expect(foldLine("lead", 40)).toBe("40 finished workers of lead");
+    // Not "finished": a failed worker folds here too (i).
+    expect(foldLine("lead", 40)).toBe("40 workers of lead");
   });
 });

@@ -439,7 +439,7 @@ var MindFlockStack = (function () {
       .filter(function (c) { return c && c.passed !== true && c.passed !== false && !c.running; })
       .map(function (c) { return str(c.name).trim().replace(/[.;\s]+$/, ""); })
       .filter(Boolean);
-    return names.length ? "Nobody checked: " + names.join("; ") + "." : "";
+    return names.length ? "Not checked yet: " + names.join("; ") + "." : "";
   }
   // "billing-export also changed export_csv.py", or "".
   function overlapLine(review) {
@@ -1039,7 +1039,7 @@ var MindFlockStack = (function () {
         b.setAttribute("aria-expanded", on ? "true" : "false");
         b.appendChild(icon(on ? "chev-d" : "chev-r", 12));
         b.appendChild(document.createTextNode(" " + str(fd.title)));
-        // "0✓ 0✗": nothing ran, which "Nobody checked" already says.
+        // "0✓ 0✗": nothing ran, which "Not checked yet" already says.
         if (fd.counts && !(unchecked && /^0\D+0\D*$/.test(str(fd.counts).trim()))) b.appendChild(el("span", "v1s-counts", str(fd.counts)));
         b.addEventListener("click", function () {
           S.fold = on ? "" : fd.id;

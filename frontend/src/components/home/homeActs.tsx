@@ -22,6 +22,7 @@ import { answerLog, subscribeAnswers } from "../../lib/answerLog";
 import { ANSWERED_HOLD_MS } from "../../lib/oneList";
 import { topBoxDraft } from "../../lib/topBoxOpen";
 import { putEntry } from "./useHome";
+import { secondsLeft } from "./homeApi";
 import { StartRightBlock, startLate, startOffered, startOpen, type StartPress } from "./StartRight";
 import { useUi, windowKey } from "../../state/store";
 import { talkTo } from "./homeTalk";
@@ -307,7 +308,8 @@ export function LegActs({ entry, leg }: { entry: HomeEntry; leg: HomeLeg }) {
       </Button>
     );
   }
-  if (sendsNow(leg) && !leg.start) {
+  // Nothing left to skip once its wait is out: no Send now beside "sending…".
+  if (sendsNow(leg) && !leg.start && secondsLeft(leg) > 0) {
     buttons.push(
       <Button key="now" size="sm" variant="quiet" className="home-leg-now" disabled={busy} title="Send it now, without waiting out the 5 s" onClick={() => run({ act: "now" })}>
         Send now

@@ -50,6 +50,8 @@ describe("another computer's session has no Say line here", () => {
   it("the mic's refreshQuestion checks the same before its GET /voice", () => {
     const src = source("components/TopBarMic.tsx");
     const body = src.slice(src.indexOf("function refreshQuestion("), src.indexOf("function refreshQuestion(") + 400);
-    expect(body).toMatch(/if \(!hasLocalSayLine\(title, instRow\(title\)\)\) return;/);
+    // The row read once: no row (closed) or no Say line here, no GET (N8).
+    expect(body).toContain("const row = instRow(title);");
+    expect(body).toMatch(/if \(!row \|\| !hasLocalSayLine\(title, row\)\) return;/);
   });
 });

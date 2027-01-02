@@ -96,6 +96,15 @@ export const NOT_DONE = "Not done yet";
 /** The page's words when nothing is open. */
 export const ALL_DONE_WORDS = "Everything you started is done.";
 
+/** The empty Not done list's line: "Everything you started is done." only
+ * when that is true; with work set aside (by you, or its session deleted)
+ * "Everything you started is done or set aside: 2 set aside.", the list one
+ * click away in the fold under it (day-two audit, e). The phone says the
+ * same (static/mobile-home.js allDone). */
+export function allDoneWords(aside: number): string {
+  return aside > 0 ? "Everything you started is done or set aside: " + aside + " set aside." : ALL_DONE_WORDS;
+}
+
 /** The groups of Not done yet, in this order. */
 export const WORK_GROUPS: ReadonlyArray<{ stage: Exclude<WorkStage, "done">; title: string }> = [
   { stage: "failed", title: "Something's wrong" },

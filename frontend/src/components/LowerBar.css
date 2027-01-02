@@ -107,14 +107,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   color: var(--attn);
 }
 
-/* The loop's › between the tabs: muted, not buttons. */
-.lb-arrow {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  color: var(--muted);
-}
-
 /* The hairline between the loop and Terminals. */
 .lb-hair {
   flex: none;

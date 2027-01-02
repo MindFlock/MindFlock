@@ -21,6 +21,7 @@ import {
   placeWords,
   replyLine,
   replyOpen,
+  secondsLeft,
   tookWords,
   type HomeEntry,
   type HomeLeg,
@@ -81,8 +82,10 @@ export function legMoving(leg: HomeLeg, now = Date.now()): string {
   if (leg.state === "waiting") {
     // Start right's interview says its own wait in its block.
     if (startOpen(leg)) return "";
-    const left = leg.goes_at ? Math.max(0, Math.ceil(leg.goes_at - now / 1000)) : Math.ceil(leg.seconds_left || 0);
-    return left > 0 ? "goes in " + left + " s" : "going now";
+    const left = secondsLeft(leg, now);
+    // At 0 it is on its way: one state ("sending…") and one action (Undo);
+    // "going now" beside Send now read as noise (newcomer walk, N5).
+    return left > 0 ? "goes in " + left + " s" : "sending…";
   }
   if (leg.state === "sending") return "sending…";
   if (leg.state === "undoing") return "taking it back…";

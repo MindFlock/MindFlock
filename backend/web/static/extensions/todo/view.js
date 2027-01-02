@@ -1778,6 +1778,30 @@ export function renderList(api, host) {
         )
       );
     }
+    // An agent said it is done (the server's agent_done): only the person
+    // checks it off, so it asks; Confirm is the checkbox's own setDone
+    // (day-two audit, k). Reopen stays the unchecked box as it is.
+    if (t.agent_done && !t.done) {
+      const said = "An agent says this is done. Only you can check it off: Confirm if it is.";
+      out.push(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "mfx-todo-chip is-agent-done",
+            title: said,
+            "aria-label": said,
+            "data-key": "row:" + t.id + ":agentdone",
+            onClick: (e) => {
+              e.stopPropagation();
+              setDone(t.id, true);
+            },
+          },
+          icon("check"),
+          el("span", { class: "mfx-todo-chip-text", text: "Agent says done · Confirm" })
+        )
+      );
+    }
     // Calm: a plain ask sits under "For you" already — only Manual test says more.
     if (t.kind && KIND_LABELS[t.kind] && !(calm && t.kind === "needs_you"))
       out.push(el("span", { class: "mfx-todo-chip is-kind is-" + t.kind, text: KIND_LABELS[t.kind] }));

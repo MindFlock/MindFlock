@@ -62,6 +62,12 @@ describe("the auto-close toast", () => {
     expect(ac.autoClosedToastText({ parent: "", titles: ["a", "b"] }, (t) => t)).toBe("Closed 2 finished workers");
   });
 
+  it("a worker whose last report failed is closed, never counted finished (i)", () => {
+    const d = { parent: "lead", titles: ["w1", "w2", "w3"], failed: ["w3"] };
+    expect(ac.autoClosedToastText(d, (t) => t)).toBe("Closed 3 workers of “lead”: 2 finished, 1 failed");
+    expect(ac.autoClosedToastText({ parent: "", titles: ["w3"], failed: ["w3"] }, (t) => t)).toBe("Closed worker “w3”: 1 failed");
+  });
+
   it("carries an Undo that reopens exactly those entries and keeps them open", async () => {
     apiMock.mockResolvedValue({ reopened: ["w1", "w2"], failed: {} });
     ac.autoClosedToast(data);

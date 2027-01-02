@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent a
 import { pageShown, useUi, type ViewMode } from "../state/store";
 import { useInstances } from "../state/queries";
 import { Icon, type IconName } from "../icons";
+import { useHomeOver } from "./home/homeOpen";
 import { onRouteNow } from "./grid/PaneRouteStrip";
 import { needsYouCount, useNeedsYou } from "../lib/needsYou";
 import { needYouWords, openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
@@ -71,6 +72,10 @@ export type LoopState = {
   view: string;
   /** Incoming is open (a page over the view, components/work/IncomingTab). */
   incomingOpen: boolean;
+  /** Home's pane is over the view (components/home/homeOpen): no view tab
+   * is the one showing, so none is lit (newcomer walk, N7: Terminals stayed
+   * lit under Home). */
+  homeOver?: boolean;
   /** Sessions on a route now. */
   onRoute: number;
   /** The Needs you count and its breakdown in words. */
@@ -119,7 +124,7 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
       kbd: s.key("routes"),
       count: s.onRoute,
       countWords: onRouteWords,
-      selected: !s.incomingOpen && s.view === "routes",
+      selected: !s.incomingOpen && !s.homeOver && s.view === "routes",
       open: open.routes,
     },
     {
@@ -132,7 +137,7 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
       count: s.needs,
       countWords: s.needsWords,
       attn: s.needs > 0,
-      selected: !s.incomingOpen && s.view === "needs-you",
+      selected: !s.incomingOpen && !s.homeOver && s.view === "needs-you",
       open: open["needs-you"],
     },
     {
@@ -143,7 +148,7 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
       tip: "Terminals: " + VIEW_BLURB.grid.charAt(0).toLowerCase() + VIEW_BLURB.grid.slice(1),
       kbd: s.key("view"),
       count: 0,
-      selected: !s.incomingOpen && s.view === "terminals",
+      selected: !s.incomingOpen && !s.homeOver && s.view === "terminals",
       open: open.terminals,
     },
   ];
@@ -265,6 +270,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   };
   const openDialogFor = useUi((s) => s.openDialogFor);
   const onRoute = useOnRoute();
+  const homeOver = useHomeOver();
   // The Needs you count: THE server's (lib/oneList, T-173) — every card in
   // the four groups, the number the page head, the bell and the phone say;
   // its head words are the tooltip. From a server without it: lib/needsYou's
@@ -282,6 +288,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
     {
       view: settingsOpen ? "settings" : ctx.view,
       incomingOpen,
+      homeOver,
       onRoute,
       needs: shown ? shown.n : 0,
       needsWords: shown?.label,
@@ -311,14 +318,9 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   return (
     <div className="lb-views">
       <div ref={ref} className="lb-tabs" role="tablist" aria-label="Views" onKeyDown={onKeyDown}>
+        {/* No › between them: they read as a path (newcomer walk, N7). */}
         <ViewTab t={incoming} iconOnly={iconOnly} />
-        <span className="lb-arrow" aria-hidden="true">
-          <Icon name="chev-r" size={12} />
-        </span>
         <ViewTab t={routes} iconOnly={iconOnly} />
-        <span className="lb-arrow" aria-hidden="true">
-          <Icon name="chev-r" size={12} />
-        </span>
         <ViewTab t={needs} iconOnly={iconOnly} />
         <span className="lb-hair" aria-hidden="true" />
         <ViewTab t={terminals} iconOnly={iconOnly} />

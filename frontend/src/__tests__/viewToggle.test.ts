@@ -181,7 +181,7 @@ describe("⋯ More", () => {
 describe("the lower bar: the loop, then Terminals ▾, then the open view's controls", () => {
   const bar = () => render(createElement(LowerBar));
 
-  it("Incoming › Routes › Needs you │ Terminals, as one tablist; the open view is the selected tab", () => {
+  it("Incoming · Routes · Needs you │ Terminals, as one tablist; the open view is the selected tab", () => {
     setUi({ view: "grid" });
     const html = bar();
     expect(html).toContain('role="tablist" aria-label="Views"');
@@ -189,7 +189,8 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
       at(html, n)
     );
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html.match(/class="lb-arrow"/g)).toHaveLength(2);
+    // No chevrons between the tabs: they read as a path (N7).
+    expect(html).not.toContain("lb-arrow");
     expect(html.match(/class="lb-hair"/g)).toHaveLength(1);
     expect(html).toMatch(/id="view-terminals-btn"[^>]*role="tab" aria-selected="true"[^>]*class="lb-tab is-on"/);
     expect(html).toMatch(/id="view-routes-btn"[^>]*aria-selected="false"/);
@@ -228,6 +229,12 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     expect(t.map((x) => x.kbd)).toEqual(["Alt+I", "Alt+R", "Alt+J", "Ctrl+Y"]);
     expect(t.map((x) => x.count)).toEqual([0, 4, 5, 0]);
     expect(t.map((x) => x.selected)).toEqual([false, false, true, false]);
+    // Home over the view: none of them is the one showing, none is lit (N7).
+    const under = loopTabs(
+      { view: "terminals", incomingOpen: false, homeOver: true, onRoute: 0, needs: 0, needsLine: "", key: () => undefined },
+      open
+    );
+    expect(under.map((x) => x.selected)).toEqual([false, false, false, false]);
     // Needs you's icon is amber while its count is above 0, and only then.
     expect(t[2].attn).toBe(true);
     expect(loopTabs({ view: "x", incomingOpen: false, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open)[2].attn).toBe(false);
