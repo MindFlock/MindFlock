@@ -936,9 +936,11 @@ def _whole_words(text: str) -> str:
 def name_from(prompt: str, repo: str = "") -> str:
     """A project name from a prompt: the short noun phrase of a plain order
     ("Fix the login redirect on mobile" -> "Login redirect"), else the
-    repository plus the prompt's first words, whole words only, never
-    ending on a small word ("shop: Find out why the dashboard test"). A
-    repository named by an id is no name (:func:`folder_name`)."""
+    repository's name alone ("shop": a prompt's first words made poor names
+    on the owner's check, and a person renames in one click); with no
+    repository, the prompt's first words, whole words only, never ending on
+    a small word. A repository named by an id is no name
+    (:func:`folder_name`)."""
     repo = folder_name(repo)
     text = gist(prompt, 200)
     if not text:
@@ -954,13 +956,13 @@ def name_from(prompt: str, repo: str = "") -> str:
         if len(noun) >= 2:
             name = " ".join(noun[:6])
             return clean(name[:1].upper() + name[1:], NAME_CHARS)
+    repo = clean(repo, 40)
+    if repo:
+        return clean(repo, NAME_CHARS)
     head = _NAME_BREAK_RX.split(text, 1)[0].strip()
     if len(head.split()) < 2:  # "Search and replace": "and" is in the name
         head = _BREAK_RX.split(text, 1)[0].strip() or text
-    words = _whole_words(head)
-    repo = clean(repo, 40)
-    name = "%s: %s" % (repo, words) if repo and words else (words or repo)
-    return clean(name, NAME_CHARS)
+    return clean(_whole_words(head), NAME_CHARS)
 
 
 def statements_from_prompt(prompt: str, kinds: List[str]) -> List[dict]:

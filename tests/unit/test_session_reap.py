@@ -346,3 +346,99 @@ def test_a_close_ends_its_own_and_lists_what_it_leaves(scratch, tmp_path, monkey
         assert _gone(served)
     finally:
         _kill(mine, served, person)
+
+
+# --------------------------------------------------------------------------- #
+# The session's own agent is never "a program still running" for its Delete
+# --------------------------------------------------------------------------- #
+_SERVE = (
+    "import signal, socket, sys, time\n"
+    "if sys.argv[1] == 'nohup': signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+    "s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)\n"
+    "time.sleep(60)\n"
+)
+_PANE = (
+    "import subprocess, sys, time\n"
+    "serve = sys.argv[1]\n"
+    "agent = subprocess.Popen([sys.executable, '-c', serve, 'agent'])\n"
+    "tool = subprocess.Popen([sys.executable, '-c', serve, 'tool'], start_new_session=True)\n"
+    "kept = subprocess.Popen([sys.executable, '-c', serve, 'nohup'])\n"
+    "print(agent.pid, tool.pid, kept.pid, flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
+@pytest.fixture
+def agent_pane(tmp_path):
+    """A pane stand-in in ``tmp_path/wt``: its own process (a session and
+    group leader, as tmux makes a pane's), and three children working in
+    the folder, each listening on a port: the agent CLI (in the pane's
+    group, as the launcher starts it; the owner's was Claude Code's
+    ``2.1.358``), a tool's server the agent started in a session of its own,
+    and one that ignores the hangup (``nohup``)."""
+    import signal
+
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    root = subprocess.Popen(
+        [sys.executable, "-c", _PANE, _SERVE],
+        cwd=str(wt),
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    agent, tool, kept = (int(x) for x in root.stdout.readline().split())
+    time.sleep(0.5)  # the children listen and set their signal masks
+    try:
+        yield {
+            "wt": str(wt),
+            "root": root.pid,
+            "agent": agent,
+            "tool": tool,
+            "kept": kept,
+        }
+    finally:
+        for p in (tool,):
+            try:
+                os.kill(p, signal.SIGKILL)
+            except OSError:
+                pass
+        try:
+            os.killpg(root.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        root.wait(timeout=5)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups")
+def test_the_hangup_reaches_the_panes_own_group_only(agent_pane):
+    cap = sr.capture([agent_pane["root"]])
+    hung = sr.hung_up(cap)
+    assert agent_pane["root"] in hung and agent_pane["agent"] in hung, (hung, cap)
+    assert agent_pane["tool"] not in hung  # a session of its own
+    assert agent_pane["kept"] not in hung  # ignores the hangup
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups")
+def test_a_delete_never_names_the_sessions_own_agent_as_still_running(
+    agent_pane, monkeypatch
+):
+    """Seen on the owner's laptop: "2.1.358 is still running in this folder …
+    End them and delete" — Claude Code itself, spared by the reap as a
+    process serving a port. The kill's hangup ends it; what outlives the
+    hangup is still named."""
+    # This test's own children stand for the pane's: the rule that spares
+    # what the server (here: pytest) started is off.
+    monkeypatch.setattr(sr, "_spared", lambda table: {0, 1, os.getpid()})
+    cap = sr.capture([agent_pane["root"]])
+    monkeypatch.setattr(
+        sr, "panes", lambda name, jobs=False: cap if name == "a" else {}
+    )
+    got = {r["pid"] for r in sr.survivors_in("a", "sh", agent_pane["wt"])}
+    assert agent_pane["agent"] not in got and agent_pane["root"] not in got, got
+    assert {agent_pane["tool"], agent_pane["kept"]} <= got, got
+
+
+def test_hung_up_reads_nothing_without_roots():
+    assert sr.hung_up({}) == set()
+    assert sr.hung_up({"tree": [{"pid": 5, "start": 1.0}], "roots": []}) == set()

@@ -476,7 +476,7 @@ def test_make_it_better_and_speed_up_read_as_plain_orders():
         "Speed up it",
     ):
         assert W.claim_from(not_plain) == "", not_plain
-        assert W.name_from(not_plain, "shop").startswith("shop: "), not_plain
+        assert W.name_from(not_plain, "shop") == "shop", not_plain
 
 
 def test_a_report_line_is_kept_as_a_claim_turned_or_dropped_never_clumsy():
@@ -498,22 +498,34 @@ def test_a_report_line_is_kept_as_a_claim_turned_or_dropped_never_clumsy():
     ]
 
 
-def test_a_name_is_a_short_noun_phrase_or_the_repository_and_whole_words():
+def test_a_name_is_a_short_noun_phrase_or_the_repository_alone():
+    # The owner's check called "shop: <a prompt's first words>" poor: with
+    # no noun phrase, a real repository's name is the whole name.
     assert W.name_from("Fix the login redirect on mobile", "shop") == ("Login redirect")
-    assert W.name_from("Find out why the dashboard test fails", "shop") == (
-        "shop: Find out why the dashboard test fails"
+    for no_phrase in (
+        "Find out why the dashboard test fails",
+        "Bump the dependencies and run the tests",
+        "Search and replace in the editor",
+        "Fix it",
+        "Look into the slow search on the orders page when filtering by date",
+    ):
+        assert W.name_from(no_phrase, "shop") == "shop", no_phrase
+
+
+def test_with_no_repository_a_name_is_the_prompts_whole_first_words():
+    assert W.name_from("Find out why the dashboard test fails") == (
+        "Find out why the dashboard test fails"
     )
-    assert W.name_from("Bump the dependencies and run the tests", "shop") == (
-        "shop: Bump the dependencies"
+    assert W.name_from("Bump the dependencies and run the tests") == (
+        "Bump the dependencies"
     )
-    assert W.name_from("Search and replace in the editor", "shop") == (
-        "shop: Search and replace in the editor"
+    assert W.name_from("Search and replace in the editor") == (
+        "Search and replace in the editor"
     )
-    assert W.name_from("Fix it", "shop") == "shop: Fix it"
     long = "Look into the slow search on the orders page when filtering by date"
-    name = W.name_from(long, "shop")
-    assert name == "shop: Look into the slow search"
-    for n in (name, W.name_from("x " * 300, "shop")):
+    name = W.name_from(long)
+    assert name == "Look into the slow search"
+    for n in (name, W.name_from("x " * 300)):
         assert not n.endswith(("…", " the", " to", " a"))
 
 

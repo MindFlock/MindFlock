@@ -932,6 +932,27 @@ def session_pids(agent: str, shell: str) -> set:
     return out
 
 
+def hung_up(captured: Dict[str, object]) -> set:
+    """The processes of a captured AGENT pane that its kill ends by itself:
+    the pane's own process and every one in its process group (the agent
+    CLI the launcher started: Claude Code's ``2.1.358``, named by its
+    version), which the hangup reaches — never one that ignores it
+    (``detached``: ``nohup``). Serving a port changes nothing for them: the
+    session's own agent is never "a program still running" in its folder.
+    What the agent started in a session or group of its own (Claude Code
+    runs each tool command so) is not here."""
+    roots = {int(p) for p in captured.get("roots") or ()}
+    if not roots:
+        return set()
+    tree = {int(r["pid"]) for r in captured.get("tree") or ()}
+    off = {int(p) for p in captured.get("detached") or ()}
+    groups = _groups(tree | roots)
+    pgids = {groups[r][0] for r in roots if r in groups}
+    out = {p for p in roots if p not in off}
+    out |= {p for p in tree if p not in off and p in groups and groups[p][0] in pgids}
+    return out
+
+
 def survivors_in(agent: str, shell: str, folder: str) -> List[dict]:
     """What a Delete would leave running inside ``folder`` (the session's
     folder, about to move), from either pane, detached or not (judge 15,
@@ -945,7 +966,7 @@ def survivors_in(agent: str, shell: str, folder: str) -> List[dict]:
     a = panes(agent) if agent else {}
     if a:
         _ok, left = judge(find([a]), a)
-        spared = {int(r["pid"]) for r in left}
+        spared = {int(r["pid"]) for r in left} - hung_up(a)
         out += [r for r in still_in(folder, [a]) if r["pid"] in spared]
     sh = panes(shell, jobs=True) if shell else {}
     if sh:
