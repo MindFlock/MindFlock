@@ -329,6 +329,18 @@ def make_session(dev: Device, title: str, prompt: str) -> dict:
     )
     if st not in (200, 201, 202):
         raise RuntimeError("create %s on %s: %s %s" % (title, dev.name, st, body))
+    # Its first turn ends first, as a person is told to wait for idle: the
+    # stub works on the prompt it is started with for a few seconds. Until
+    # the tick has read a new session, GET /api/instances lists it with a
+    # placeholder activity ("idle", never read), which reads as settled; a
+    # move asked then met the real reading, mid-turn (working), and was
+    # refused (409 not_at_turn_boundary, once on Linux CI).
+    wait(
+        "%s's first turn to start on %s" % (title, dev.name),
+        lambda: (dev.row(title) or {}).get("activity") == "working",
+        120,
+        0.25,
+    )
     return wait(
         "%s settled on %s" % (title, dev.name), lambda: settled(dev, title), 120
     )
