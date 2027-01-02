@@ -17276,12 +17276,18 @@
     return v === "agent" ? "agent" : "chat";
   }
   function flockList() {
+    var toCheck = flockToCheck();
     return instances.map(function (inst) {
-      return { title: inst.title, peer: isPeerRow(inst),
+      var peer = isPeerRow(inst);
+      return { title: inst.title, peer: peer,
                // Paused still attaches: its Shell works, and the agent socket's
                // 4423 refusal is connect()'s to explain (PAUSED_LINE).
                ready: !isLoading(inst.title) && !inst.workspace_missing,
-               gone: !isPeerRow(inst) && inst.activity === "offline" };
+               gone: !peer && inst.activity === "offline",
+               // Finished: its work to check, or merged. It opens on the
+               // Reader, where what it did reads (FL.firstView).
+               done: !peer && inst.activity !== "working" &&
+                     (!!inst.pr_merged || inst.stage === "merged" || !!toCheck[inst.title]) };
     });
   }
   // What you type belongs to the screen you typed it on: each session keeps
@@ -19377,7 +19383,7 @@
       // OD-76: sessions open on Terminal; the Reader first is the choice.
       // The line says where they open now and what the Reader is (newcomer
       // judge 3: "Off: sessions open on Terminal" read twice).
-      row("Open sessions on the Reader", flockPref() === "chat" ? "now on the Reader; tap to open them on Terminal again" : "now on Terminal; the Reader shows the conversation as plain text", function () {
+      row("Open sessions on the Reader", flockPref() === "chat" ? "now on the Reader; tap to open them on Terminal again" : "now on Terminal, and a finished one on the Reader, which shows the conversation as plain text", function () {
         try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "chat" ? "agent" : "chat"); } catch (e) {}
       });
     } else {

@@ -17,7 +17,8 @@ def test_the_phone_menu_says_where_sessions_open_and_what_the_reader_is():
     assert "off: sessions open on Terminal" not in MOBILE
     assert "on: sessions open on Reader" not in MOBILE
     assert (
-        '"now on Terminal; the Reader shows the conversation as plain text"' in MOBILE
+        '"now on Terminal, and a finished one on the Reader, which shows the'
+        ' conversation as plain text"' in MOBILE
     )
     assert '"now on the Reader; tap to open them on Terminal again"' in MOBILE
     # The row's own name stays: the phone parity walk taps it by name.

@@ -873,3 +873,32 @@ def test_a_finished_session_opens_on_the_reader():
     assert first("done-one", "agent") == "chat"
     assert first("busy-one", "agent") == "agent"
     assert first("busy-one", "chat") == "chat"
+
+
+def test_the_phone_list_says_which_sessions_are_finished():
+    # mobile.js hands FL.nav the rows: "done" is its work to check (Ready to
+    # check) or merged, and never while it works or for a peer's row.
+    js = MOBILE_JS.read_text()
+    body = js.split("function flockList() {", 1)[1].split("\n  }\n", 1)[0]
+    assert "var toCheck = flockToCheck();" in body
+    assert 'done: !peer && inst.activity !== "working" &&' in body
+    assert (
+        '(!!inst.pr_merged || inst.stage === "merged" || !!toCheck[inst.title])' in body
+    )
+
+
+def test_a_session_that_finishes_while_open_keeps_its_tab():
+    # Only opening picks the Reader: a poll that finds it finished leaves
+    # the person on the tab they are reading.
+    home = run("F.start()")
+    act = {"type": "open", "title": "one", "pref": "agent"}
+    opened = run(
+        f"F.nav({json.dumps(home)}, {json.dumps(act)}, "
+        f'{json.dumps([{"title": "one", "ready": True}])})'
+    )
+    assert opened["view"] == "agent"
+    polled = run(
+        f'F.nav({json.dumps(opened)}, {{"type": "poll"}}, '
+        f'{json.dumps([{"title": "one", "ready": True, "done": True}])})'
+    )
+    assert polled["view"] == "agent"
