@@ -340,6 +340,23 @@ EMPTY_CASES: List[Tuple[str, List[str], str]] = [
     ("we need to add rate limiting", ["new"], "need to"),
     ("refactor the auth module", ["new"], "new"),
     ("is there a way to use my phone?", ["help"], "help"),
+    # Days the words are about, never when (u10, the phone walk: a new
+    # person's first task was held as "“Monday” is not a time I can read").
+    (
+        "change the opening hours on the site to Monday to Saturday",
+        ["new"],
+        "days it is about",
+    ),
+    ("show Mon-Fri on the contact page", ["new"], "days it is about"),
+    ("fix the banner that says open Monday", ["new"], "days it is about"),
+    ("make the footer say we are closed on Sunday", ["new"], "days it is about"),
+    ('put "Open Tuesday" on the banner', ["new"], "days in quotes"),
+    (
+        "every friday change the banner to say open monday to saturday",
+        ["schedule:2027-01-01|schedule"],
+        "every, and days it is about",
+    ),
+    ("from monday to friday run the tests at 9am", ["ask"], "a range said as when"),
 ]
 
 BUSY_CASES: List[Tuple[str, List[str], str]] = [

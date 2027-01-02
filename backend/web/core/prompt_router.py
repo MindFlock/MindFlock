@@ -4636,7 +4636,7 @@ def _kind_piece(
                 text,
                 "“%s” is not a time I can read. When should it run?" % k["unclear"],
                 "kind",
-                [place_idea()],
+                _new_there(text, rows, projects) + [place_idea()],
             )
         prompt = k["prompt"] or text
         place = {
@@ -4673,6 +4673,20 @@ def _kind_piece(
             quote=text,
         )
     return None
+
+
+def _new_there(text: str, rows: List[dict], projects) -> List[dict]:
+    """A new session to offer, as a list of none or one, for work held
+    with no session to go to: in the project the words name, else in the
+    only project MindFlock knows (u10, the phone walk: "Change the opening
+    hours on the bakery site …" held over its time offered only Your ideas,
+    while New's project picker listed bakery-site)."""
+    there = _project_named(text, rows, projects or [])
+    if there is None:
+        known = _known_projects(rows, projects) if projects else []
+        if len(known) == 1:
+            there = {"name": known[0][0], "path": known[0][1]}
+    return [place_new(text, there)] if there and there.get("path") else []
 
 
 def _lower_first(s: str) -> str:

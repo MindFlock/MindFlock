@@ -2360,6 +2360,33 @@ def _rm_sessions_in_use(payload: Optional[dict]) -> List[str]:
     return out
 
 
+#: How long `mindflock delete` waits for the folder to show in Left over: the
+#: server answers once the session is out of its list, and the folder moves
+#: on its teardown a moment later (core.session_teardown).
+LEFT_OVER_WAIT = 10.0
+
+
+def _in_left_over(base: str, title: str, since: float) -> bool:
+    """Whether Left over lists ``title``'s folder, put there at ``since`` or
+    later, within :data:`LEFT_OVER_WAIT` seconds."""
+    end = time.time() + LEFT_OVER_WAIT
+    while True:
+        try:
+            held = (client.get(base, "/api/leftovers") or {}).get("held") or {}
+        except (client.ClientError, AttributeError):
+            return False
+        for it in held.get("items") or []:
+            if (
+                isinstance(it, dict)
+                and it.get("title") == title
+                and float(it.get("at") or 0) >= since - 1
+            ):
+                return True
+        if time.time() >= end:
+            return False
+        time.sleep(0.25)
+
+
 def _cmd_rm(args: argparse.Namespace) -> int:
     """Close or delete one or more sessions on the running server
     (``close`` / ``delete``, and their alias ``rm`` / ``rm --wipe``).
@@ -2412,6 +2439,7 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                 return 0
         rc = 0
         for title in titles:
+            since = time.time()
             try:
                 client.post(
                     base,
@@ -2439,17 +2467,13 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                 isinstance(i, dict) and i.get("title") == title and i.get("in_place")
                 for i in instances
             )
-            print(
-                "deleted session %s%s"
-                % (
-                    title,
-                    (
-                        ""
-                        if kept
-                        else ": its folder is in Left over (`mindflock leftovers`)"
-                    ),
-                )
-            )
+            if kept:
+                where = ""
+            elif _in_left_over(base, title, since):
+                where = ": its folder is in Left over (`mindflock leftovers`)"
+            else:
+                where = ": its folder is moving to Left over (`mindflock leftovers`)"
+            print("deleted session %s%s" % (title, where))
         return rc
     if not args.yes:
         try:

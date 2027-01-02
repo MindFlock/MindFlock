@@ -33,7 +33,7 @@ import difflib
 import functools
 import re
 import time
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 # --------------------------------------------------------------------------- #
 # Names
@@ -1953,7 +1953,122 @@ def _addressed(t: str, rows: List[dict]) -> bool:
     return re.match(r"(?i)^(?:the\s+)?" + re.escape(first), rest) is not None
 
 
+#: A day word for the phrases below: a weekday's name or its short form.
+_DAY_WORD = r"(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?s?\.?"
+#: Days the words are ABOUT, never when to run them (u10, the phone walk: a
+#: new person's first task, "change the opening hours on the bakery site
+#: to Monday to Saturday", was held as "“Monday” is not a time I can
+#: read"): a range of days ("Monday to Saturday", "Mon-Fri", "Monday
+#: through Friday"), a day the thing is open or closed on ("says open
+#: Monday", "closed on Sunday"), and anything in double quotes.
+_DAY_RANGE = r"%s(?:\s*(?:to|through|thru|till|until|-|\u2013|\u2014)\s*%s)?" % (
+    _DAY_WORD,
+    _DAY_WORD,
+)
+_DAY_CONTENT_RE = re.compile(
+    r"(?i)\b(?:open|opens|opened|closed|closes|shut)\s+(?:on\s+)?%s(?!\w)"
+    # A range said as when ("from Monday to Friday run the tests") stays a
+    # time to read: it is asked about as before, never a guess.
+    r"|(?<!from )(?<!every )(?<!each )(?<!on )(?<!between )"
+    r"\b%s\s*(?:to|through|thru|till|until|-|\u2013|\u2014)\s*%s(?!\w)"
+    r"|\"[^\"]*\"|\u201c[^\u201d]*\u201d" % (_DAY_RANGE, _DAY_WORD, _DAY_WORD)
+)
+
+
+#: A weekday on its own, for :func:`_aside_days`' second pass.
+_LONE_DAY_RE = re.compile(r"(?i)\b%s(?!\w)" % _DAY_WORD)
+#: The word before a weekday that puts it where a time goes ("every Monday",
+#: "on Monday", "by Friday", "next Tuesday", "from Monday").
+_DAY_AS_WHEN_BEFORE_RE = re.compile(
+    r"(?i)(?:\b(?:every|each|on|by|next|this|coming|until|till|before|after|"
+    r"from|between)|\bremind\s+(?:me|us)"
+    # a clock just before it: "at 3pm friday", "9:15am friday", "noon friday"
+    r"|\b\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?|h)?|\bnoon|\bmidnight)\s+$"
+)
+#: What follows a weekday said as when: a clock or a part of the day
+#: ("Monday at 9", "Friday 3pm", "Monday morning").
+_DAY_AS_WHEN_AFTER_RE = re.compile(
+    r"(?i)^\s*,?\s*(?:(?:at|around|about|by|from)\s+(?:\d|noon|midnight|half|"
+    r"quarter|a\s+quarter|ten|twenty|five)|\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\b|h\b)|"
+    r"morning|afternoon|evening|night|noon|midnight|lunchtime)"
+)
+#: Words before a sentence's first weekday that still leave it leading.
+_LEADING_RE = re.compile(r"(?i)^\s*(?:(?:please|ok|okay|so|and|then|hey)\W*\s*)*$")
+#: Between two weekdays of one list or range ("Monday and Thursday", "Mon,
+#: Wed", "Monday to Friday"): the second reads as the first did.
+_DAY_JOIN_RE = re.compile(
+    r"(?i)^\s*(?:,|and|or|&|/|to|through|thru|till|until|-|\u2013|\u2014)"
+    r"\s*(?:and\s+)?$"
+)
+
+
+def _aside_days(t: str) -> Tuple[str, List[str]]:
+    """``t`` with the days its words are ABOUT set aside as marks no time
+    reader knows, and the phrases, in order: every :data:`_DAY_CONTENT_RE`
+    phrase, then each weekday that does not sit where a time goes — after
+    "every / on / by / next …" (:data:`_DAY_AS_WHEN_BEFORE_RE`), leading
+    the sentence, or with a clock after it (:data:`_DAY_AS_WHEN_AFTER_RE`).
+    A day listed after another ("and Thursday") reads as that one did.
+    When unsure, a day is content: the task runs now, whole, rather than
+    be scheduled with its words cut off (the lead, u10: "never wrong")."""
+    kept: List[str] = []
+
+    def mark(m: "re.Match") -> str:
+        kept.append(m.group(0))
+        return "\ue010%d\ue011" % (len(kept) - 1)
+
+    t = _DAY_CONTENT_RE.sub(mark, t)
+    out: List[str] = []
+    at = 0
+    last_end, last_when = -1, False
+    for m in _LONE_DAY_RE.finditer(t):
+        before, after = t[: m.start()], t[m.end() :]
+        if last_end >= 0 and _DAY_JOIN_RE.match(t[last_end : m.start()]):
+            when = last_when
+        else:
+            when = bool(
+                _DAY_AS_WHEN_BEFORE_RE.search(before)
+                or _LEADING_RE.match(before)
+                or _DAY_AS_WHEN_AFTER_RE.match(after)
+            )
+        out.append(t[at : m.start()])
+        out.append(m.group(0) if when else mark(m))
+        at = m.end()
+        last_end, last_when = m.end(), when
+    out.append(t[at:])
+    return "".join(out), kept
+
+
+def _put_back(got: Any, kept: List[str]) -> Any:
+    """:func:`_aside_days`'s phrases back in every string of ``got``."""
+    if isinstance(got, str):
+        return re.sub(r"\ue010(\d+)\ue011", lambda m: kept[int(m.group(1))], got)
+    if isinstance(got, dict):
+        return {k: _put_back(v, kept) for k, v in got.items()}
+    if isinstance(got, list):
+        return [_put_back(v, kept) for v in got]
+    return got
+
+
 def kind_of(
+    text: str,
+    rows: List[dict],
+    *,
+    strong=None,
+    projects: Iterable[str] = (),
+    explicit: bool = False,
+    now: Optional[float] = None,
+) -> Optional[dict]:
+    """:func:`_kind_of` with the days the words are about set aside
+    (:data:`_DAY_CONTENT_RE`): read as what is asked, never as when."""
+    t, kept = _aside_days(" ".join(str(text or "").split()))
+    got = _kind_of(
+        t, rows, strong=strong, projects=projects, explicit=explicit, now=now
+    )
+    return _put_back(got, kept) if kept else got
+
+
+def _kind_of(
     text: str,
     rows: List[dict],
     *,

@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+import time
 import types
 import urllib.error
 from pathlib import Path
@@ -1464,8 +1465,22 @@ class TestRmCommand:
         """Record every POST path; DELETE must never be used by rm any more."""
         calls = []
         monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:8765")
+        # A deleted session's folder shows in Left over once its teardown
+        # has moved it (here at once).
+        left = {
+            "held": {
+                "items": [
+                    {"title": r["title"], "at": time.time() + 3600}
+                    for r in self._LISTING
+                ]
+            }
+        }
         monkeypatch.setattr(
-            client, "get", lambda base, path, timeout=None: self._LISTING
+            client,
+            "get",
+            lambda base, path, timeout=None: (
+                left if path == "/api/leftovers" else self._LISTING
+            ),
         )
         monkeypatch.setattr(
             client,
@@ -1601,6 +1616,26 @@ class TestRmCommand:
         assert posted == ["/api/instances/docs/cleanup"]
         out = capsys.readouterr().out
         assert "deleted session docs: its folder is in Left over" in out
+
+    def test_delete_says_in_left_over_only_once_it_is_listed_there(
+        self, posted, monkeypatch, capsys
+    ):
+        # The server answers before the folder has moved (its teardown
+        # follows): until Left over lists it, it is "moving" there.
+        monkeypatch.setattr(cli, "LEFT_OVER_WAIT", 0.0)
+        monkeypatch.setattr(
+            client,
+            "get",
+            lambda base, path, timeout=None: (
+                {"held": {"items": [{"title": "docs", "at": 1.0}]}}  # an old one
+                if path == "/api/leftovers"
+                else self._LISTING
+            ),
+        )
+        assert cli.main(["delete", "docs", "--yes"]) == 0
+        out = capsys.readouterr().out
+        assert "its folder is moving to Left over" in out
+        assert "is in Left over" not in out
 
     def test_wipe_in_place_does_not_say_the_folder_moved(
         self, posted, monkeypatch, capsys

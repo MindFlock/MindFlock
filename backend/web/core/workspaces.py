@@ -260,16 +260,6 @@ def _worktree_in_use_by_other(path: str, exclude_title: str) -> bool:
 # work. It is still COUNTED, so the page can say what it is not showing.
 
 
-def _held(folder: str) -> bool:
-    """Whether Left over holds ``folder`` (a deleted session's)."""
-    try:
-        from backend.web.core import holding
-
-        return bool(folder) and holding.find(folder) is not None
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _realpath(path: str) -> str:
     try:
         return os.path.realpath(path) if path else ""
@@ -576,7 +566,7 @@ def recent_rows(sizes: bool = False) -> dict:
         # puts it back, so the row reopens like one whose folder is there.
         tidied = bool(_finished_tidy.tidied(e)) and not exists
         # A deleted session's folder waits in Left over: Reopen brings it back.
-        held = bool(e.get("wiped")) and not exists and _held(folder)
+        held = not exists and _finished_tidy.held(e)
         data = e.get("data") if isinstance(e.get("data"), dict) else {}
         rows.append(
             {

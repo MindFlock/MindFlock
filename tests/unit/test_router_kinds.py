@@ -302,6 +302,32 @@ def test_two_tells_are_two_messages():
     assert len(_one("tell docs-refresh to finish and tell me when it is done")) == 1
 
 
+def test_a_time_not_read_offers_a_new_session_in_the_project():
+    """u10 (the phone walk): work held over a time it could not read
+    offered only Your ideas, while New's project picker knew the project.
+    It offers a new session there first: in the project the words name,
+    else the only one there is; with several and none named, no guess."""
+    bakery = {"path": "/w/bakery-site", "name": "bakery-site"}
+    notes = {"path": "/w/notes", "name": "notes"}
+
+    def held(text, projects):
+        [p] = _one(text, rows=[], projects=projects, guess=lambda _t: None)
+        assert p["to"] is None and "is not a time I can read" in p["why"], p
+        return [(c["kind"], c.get("repo_path")) for c in p["choices"]]
+
+    assert held("after lunch update the bakery site menu", [bakery, notes]) == [
+        ("new", "/w/bakery-site"),
+        ("idea", None),
+    ]
+    assert held("after lunch clean the logs", [bakery]) == [
+        ("new", "/w/bakery-site"),
+        ("idea", None),
+    ]
+    assert held("after lunch clean the logs", [bakery, notes]) == [("idea", None)]
+    [p] = _one("after lunch clean the logs", rows=[], projects=[bakery])
+    assert p["choices"][0]["why"] == "A new session in bakery-site"
+
+
 def test_a_time_in_the_reason_is_no_schedule():
     for p in _one("clean up the old builds, i need the space tonight"):
         assert (p["to"] or {}).get("kind") != "schedule"
