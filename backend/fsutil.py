@@ -290,3 +290,19 @@ def settled(st: os.stat_result) -> bool:
     mtime = st.st_mtime_ns
     grain = SETTLE_WHOLE_S if mtime % 1_000_000_000 == 0 else SETTLE_FINE_S
     return time.time_ns() - mtime >= grain * 1e9
+
+
+def home_reach(path: PathLike, home: Optional[PathLike] = None) -> str:
+    """Whether ``path`` is the home folder (``"home"``), a folder that holds
+    it or the top of the disk (``"above"``), or neither (``""``). A session
+    or a new git project there would take in everything the person has: the
+    first start, ``mindflock new``, ``mindflock init`` and the server's
+    ``init_repo`` refuse it (the web's New: ``homeOrAbove``). Both paths are
+    resolved, so ``~``, a trailing slash or a link say the same."""
+    p = os.path.realpath(os.path.expanduser(os.fspath(path)))
+    h = os.path.realpath(os.path.expanduser(os.fspath(home) if home else "~"))
+    if p == h:
+        return "home"
+    if p == os.path.dirname(p) or h.startswith(p.rstrip(os.sep) + os.sep):
+        return "above"
+    return ""

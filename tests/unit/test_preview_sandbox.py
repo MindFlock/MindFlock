@@ -251,6 +251,14 @@ def test_machine_global_tools_are_failing_stubs(laid_out):
             "MINDFLOCK_SETTINGS_FILE is not set",
         ),
         (lambda env, sb: env.update(MINDFLOCK_HOME_GUARD="0"), "HOME_GUARD"),
+        # A `mindflock` command in a preview's env reached the real server on
+        # 8765 (2027-01-02): the CLI reads MINDFLOCK_PORT, not PORT.
+        (lambda env, sb: env.pop("MINDFLOCK_PORT"), "would find the real server"),
+        (
+            lambda env, sb: env.update(MINDFLOCK_PORT="8765"),
+            "would find the real server",
+        ),
+        (lambda env, sb: env.pop("MINDFLOCK_DISCOVER_SCAN"), "DISCOVER_SCAN"),
     ],
 )
 def test_assert_isolated_refuses_a_leak(laid_out, mutate, words):

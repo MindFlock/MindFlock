@@ -12,7 +12,7 @@ created from either shows up in both.
 `mindflock --help` lists the commands in four groups — **Get started** (`init`,
 `serve`, `doctor`), **Sessions**, **This computer** (`update`, `restart`,
 `settings`, `devices`, `join`, `token`, `uninstall`) and **Advanced** — and ends with
-"New here? Run mindflock init". `git-credential` (git's credential helper, not
+"New here? Run mindflock init" (which its first lines say too). `git-credential` (git's credential helper, not
 a human command) works but is never listed: while a GitHub sign-in is
 connected, every git call MindFlock makes against GitHub, and git inside its
 sessions, run it per process as `<the server's python> -I -m backend.cli
@@ -925,7 +925,19 @@ mindflock new ~/code/webapp -p "fix the failing tests"
 mindflock new -t hotfix --program codex
 mindflock new --provision --strategy clone   # run repo setup / warm caches
 mindflock new --in-place -t fix ~/code/fix   # work in that folder itself
+mindflock new --init ~/code/notes            # not a git project yet: make it one first
 ```
+
+**A folder that is not a git project asks first**, like the app's New: the
+agent would change its files directly, so `new` stops with the two answers,
+`--init` (make it a project: `git init` and a first commit of its files, then
+the agent works on its own branch) or `--in-place` (work in it directly). The
+home folder, or one above it, is never made a project: `new` there says to
+`cd` into the project's own folder (`--in-place` still starts it there, said
+out loud). A `REPO_PATH` that doesn't exist and reads like a task ("fix the
+typo") says to put the task after `-p`. These checks run only against a server
+on this computer; a remote server judges its own folders. `--from` asks the
+same, and passes `--in-place` / `--init` on to every line.
 
 | Flag | Meaning |
 |---|---|
@@ -934,6 +946,7 @@ mindflock new --in-place -t fix ~/code/fix   # work in that folder itself
 | `--provision` | provisioned mode (repo setup commands, warm test caches) |
 | `--strategy worktree\|clone` | workspace strategy for `--provision` |
 | `--in-place` | work directly in `REPO_PATH`, on the branch it has out: no new worktree or branch (the app's *This folder directly*). A later Delete keeps that folder |
+| `--init` | `REPO_PATH` is not a git project yet: make it one first (`git init` and a first commit of its files), so the agent works on its own branch. Never the home folder or one above it |
 | `--program` | agent program (default: the server's default provider) |
 | `--account` | auth profile the session runs under (`mindflock accounts`; `default` = the CLI's own login) |
 | `--start-anyway` | start it even while memory is low (see below) |
