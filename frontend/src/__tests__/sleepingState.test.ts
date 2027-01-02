@@ -120,16 +120,16 @@ describe("deriveSessionState — a sleeping agent", () => {
     expect(mem).toContain("2.0 GB");
   });
 
-  it("after a shutdown: says the computer was off, and whether it will be asked to continue", () => {
+  it("after a restart: says it stopped (it freed nothing), and whether it will be asked to continue", () => {
     const off = { since: NOW / 1000 - 120, reason: "shutdown", freed_mb: 0 };
     const ss = deriveSessionState(row({ activity: "offline", sleeping: off }), { now: NOW });
-    expect(ss.label).toBe("Asleep");
+    expect(ss.label).toBe("Stopped at restart");
     expect(ss.inBell).toBe(false);
     expect(ss.restartable).toBe(false);
-    expect(ss.hint).toContain("the computer was turned off or restarted");
-    expect(ss.hint).not.toContain("idle");
+    expect(ss.hint).toMatch(/^Stopped when MindFlock restarted/);
+    expect(ss.hint).not.toMatch(/Asleep|memory|freed|idle/);
     expect(ss.hint).not.toContain("continue");
-    expect(ss.hint).toContain("wakes it");
+    expect(ss.hint).toContain("wakes on your next message");
     const mid = deriveSessionState(row({ activity: "offline", sleeping: { ...off, mid_turn: true } }), { now: NOW }).hint;
     expect(mid).toContain("continue where it left off");
   });

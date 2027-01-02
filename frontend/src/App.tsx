@@ -29,6 +29,7 @@ import { TopBar } from "./components/TopBar";
 import { LowerBar } from "./components/LowerBar";
 import { BottomBar } from "./components/bars/BottomBar";
 import { ConnBanner } from "./components/ConnBanner";
+import { PhonePageLine } from "./components/banners/PhonePageLine";
 import { MemoryNotice } from "./components/MemoryNotice";
 import { LongCommandNotice } from "./components/LongCommandNotice";
 import { StateNotice } from "./components/StateNotice";
@@ -412,6 +413,8 @@ export default function App() {
         }}
       />
       <StateNotice />
+      {/* `/` on a phone: where the phone page is (P2), over the top bar. */}
+      <PhonePageLine />
       {/* The two bars at the top (SPEC §5.1): what you do app-wide, then
           where you are (the views and the open view's own controls). */}
       <TopBar />

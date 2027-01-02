@@ -339,6 +339,7 @@ var MindFlockThread = (function () {
   function projectWaits(items) {
     return (items || []).filter(function (i) { return i.action === "new" && !i.repo && !i.repo_picked; });
   }
+  var CHOOSE_FOLDER = "Choose a folder\u2026";
   function projectWord(it) {
     return it.repo ? it.repo.name : it.repo_picked ? "No project" : "Pick a project";
   }
@@ -705,10 +706,61 @@ var MindFlockThread = (function () {
         list.textContent = "";
         repoChoices(T.recent, it).forEach(function (r) { list.appendChild(sheetRow(r, function () { change(it.line, { repo: r.repo }); })); });
         if (!T.recent) list.appendChild(el("div", "hth-why", "Reading your projects\u2026"));
+        // Any folder, not only the recent ones (the newcomer walk, P1): the
+        // folders read are this computer's, so only for a start here.
+        if (!it.computer || it.computer.this_computer)
+          list.appendChild(sheetRow({ label: CHOOSE_FOLDER, sub: "Any folder on this computer" }, function () { folderSheet(it, ""); }));
       };
       draw();
       if (!T.recent) readRecent().then(function () { if (T.sheet) draw(); });
     });
+  }
+  /** The phone's folder picker (GET /api/browse): a tap opens a folder,
+   * "Use this folder" picks the one open. A plain folder is fine: the
+   * server sets it up. */
+  function folderSheet(it, start) {
+    sheet("Choose a folder", function (sh) {
+      var cur = null;
+      var where = el("div", "hth-why hth-folder-where", "");
+      sh.appendChild(where);
+      var use = button("hth-sheet-row is-primary", "Use this folder", function () {
+        if (cur) change(it.line, { repo: { path: cur.path, name: folderName(cur.path) } });
+      });
+      use.disabled = true;
+      sh.appendChild(use);
+      var list = el("div", "hth-sheet-list");
+      sh.appendChild(list);
+      var go = function (p) {
+        list.textContent = "";
+        list.appendChild(el("div", "hth-why", "Reading\u2026"));
+        call("GET", "/api/browse" + (p ? "?path=" + encodeURIComponent(p) : "")).then(function (j) {
+          if (!T.sheet) return;
+          cur = j;
+          use.disabled = false;
+          where.textContent = homeShort(j.path);
+          list.textContent = "";
+          if (j.parent) list.appendChild(sheetRow({ label: "\u2039 Up", sub: homeShort(j.parent) }, function () { go(j.parent); }));
+          (j.entries || []).forEach(function (e) {
+            list.appendChild(sheetRow({ label: e.name + " \u203a", sub: e.is_git ? "a project" : "" }, function () { go(e.path); }));
+          });
+          if (!(j.entries || []).length) list.appendChild(el("div", "hth-why", "No folders inside."));
+        }, function (err) {
+          if (!T.sheet) return;
+          list.textContent = "";
+          list.appendChild(el("div", "hth-why", "Couldn't read that folder: " + ((err && err.message) || "it is not there")));
+        });
+      };
+      go(start || "");
+    });
+  }
+  function folderName(p) {
+    var parts = String(p || "").replace(/\/+$/, "").split("/");
+    return parts[parts.length - 1] || String(p || "");
+  }
+  function homeShort(p) {
+    var home = T.recent && T.recent.home ? String(T.recent.home).replace(/\/+$/, "") : "";
+    p = String(p || "");
+    return home && (p === home || p.indexOf(home + "/") === 0) ? "~" + p.slice(home.length) : p;
   }
   function computerSheet(it) {
     sheet("Computer", function (sh) {
@@ -1019,7 +1071,8 @@ var MindFlockThread = (function () {
   }
   // No session and no project yet: nothing said work needs a project folder
   // (u10's phone walk, a first open). Both counts known and 0; else nothing.
-  var FIRST_WHERE = "Work happens in a project folder: New session \u2192 Pick a project.";
+  // It leads where a start works from empty (P4): Choose a folder… (P1).
+  var FIRST_WHERE = "Choose a folder to start: New session \u2192 Pick a project \u2192 Choose a folder\u2026";
   function firstOpen() {
     var W = typeof window !== "undefined" ? window : {};
     var H = W.MindFlockHome, PJ = W.MindFlockProjects;
@@ -1329,6 +1382,10 @@ var MindFlockThread = (function () {
     // no tap (Home lay over them) yet a key or a screen reader still reached
     // them. The head above Home stays (its pills, its + and ⋯).
     "#app.hth-open #home-list, #app.hth-open #home-note { visibility: hidden; }",
+    // One card on the page at a time (the newcomer walk, P6): the session
+    // screen's own card and key row under Home are not a second copy to tap,
+    // Tab to or hear; Home's card is the one.
+    "#app.hth-open #wk-session, #app.hth-open #smart-keys { visibility: hidden; }",
     ".hth-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--s2); padding: max(10px, calc(env(safe-area-inset-top) - var(--v1-head-h, 0px))) var(--s4) var(--s2) var(--s2); background: var(--panel); border-bottom: 1px solid var(--hair); }",
     ".hth-back { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; gap: 2px; padding: 0 var(--s2); border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm); }",
     ".hth-title { display: grid; gap: 2px; min-width: 0; } .hth-title b { font-size: 16px; font-weight: var(--fw-semibold); }",

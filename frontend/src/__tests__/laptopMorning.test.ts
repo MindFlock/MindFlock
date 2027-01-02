@@ -57,3 +57,13 @@ describe("L4: nothing is cut off in the phone's Needs you", () => {
     expect(rule).not.toMatch(/ellipsis|nowrap/);
   });
 });
+
+describe("word b: a row with nothing left to reopen", () => {
+  it("is known only from the server's reopenable:false (a missing field still reopens)", async () => {
+    const { nothingToReopen } = await import("../components/dialogs/recentRows");
+    expect(nothingToReopen({ source: "closed", reopenable: false })).toBe(true);
+    expect(nothingToReopen({ source: "closed" })).toBe(false);
+    expect(nothingToReopen({ source: "closed", reopenable: true })).toBe(false);
+    expect(nothingToReopen({ source: "disk", reopenable: false })).toBe(false);
+  });
+});

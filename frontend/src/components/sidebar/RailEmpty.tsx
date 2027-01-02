@@ -10,6 +10,7 @@ import { useUi } from "../../state/store";
 import { btnClass } from "../ui/Button";
 import { closedRows } from "../omnibox/omniModel";
 import { RAIL_EMPTY_TEXT, railEmptyClosedWords } from "./railPin";
+import { withoutKeys } from "../../lib/touch";
 
 export function RailEmpty({ closed }: { closed: unknown }) {
   const openDialogFor = useUi((s) => s.openDialogFor);
@@ -17,7 +18,7 @@ export function RailEmpty({ closed }: { closed: unknown }) {
   if (!rows.length)
     return (
       <p className="rail-empty" id="rail-empty">
-        {RAIL_EMPTY_TEXT}
+        {withoutKeys(RAIL_EMPTY_TEXT)}
       </p>
     );
   const w = railEmptyClosedWords(rows.length);
@@ -33,7 +34,7 @@ export function RailEmpty({ closed }: { closed: unknown }) {
         {w.open}
       </button>
       <br />
-      {w.tail}
+      {withoutKeys(w.tail)}
     </p>
   );
 }

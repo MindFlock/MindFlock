@@ -888,6 +888,20 @@
    beside a short folder name used to do nothing), and the transparent border
    reserves the same box .rb-use's outline occupies so the list doesn't shift
    by a pixel between the two. */
+/* A folder row and its › (Open) beside it: a tap selects, › opens (P3). */
+.rb-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rb-row > .rb-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rb-open {
+  flex: none;
+}
+
 .rb-item {
   display: flex;
   align-items: center;

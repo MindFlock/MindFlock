@@ -30,7 +30,7 @@ import {
 import { ROUTE_LABEL, autopilotChipTitle, mergeBlockerLabel } from "./autopilot";
 import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
-import { deriveSessionState, isPausedRouteChip, REASON_LABEL, SLEEPING_LABEL, STATE_LABEL, verifyOf, type SessionState } from "./sessionState";
+import { deriveSessionState, isPausedRouteChip, isSleepLabel, REASON_LABEL, STATE_LABEL, verifyOf, type SessionState } from "./sessionState";
 import type { SessionVerify, TestPlan, TestPlansResponse } from "../api/types";
 import { verifyWords } from "./behaviors";
 import type { SessionMenuModel } from "./sessionMenu";
@@ -193,7 +193,7 @@ const STATE_CLS: Record<SessionState["state"], string> = {
 export function stateChip(ss: SessionState): ChipState {
   let cls = STATE_CLS[ss.state];
   if (ss.label === "Paused") cls = "s-paused";
-  else if (ss.label === SLEEPING_LABEL) cls = "s-sleeping";
+  else if (isSleepLabel(ss.label)) cls = "s-sleeping";
   else if (ss.label === "Missing") cls = "s-missing";
   // A flight's chip carries the step's title, which can be long: it gets a
   // width cap and an ellipsis (SidebarRow.css), the full words in its title.

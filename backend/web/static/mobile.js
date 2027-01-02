@@ -216,6 +216,16 @@
   // and Diff said nothing, only the clock and Wake).
   // It names the agent's tab as the page does (V1_TABS: "Terminal"; else "Agent").
   var ASLEEP_SHELL_LINE = "The agent is asleep. It wakes on your next message in ";
+  // Found down when MindFlock started (sleeping.reason "shutdown"): it gave
+  // no memory back, so it says it stopped; "Asleep" is kept for a session
+  // put to sleep for room (word d). setStatus says this in ASLEEP_LINE's
+  // place for such a session, so every place that says ASLEEP_LINE agrees.
+  var RESTART_LINE = "Stopped when MindFlock restarted · wakes on your next message";
+  var RESTART_SHELL_LINE = "Stopped when MindFlock restarted · it wakes on your next message in ";
+  function stoppedAtRestart(title) {
+    var inst = title ? instByTitle(title) : null;
+    return !!(inst && inst.sleeping && inst.sleeping.reason === "shutdown");
+  }
 
   // --- terminal bootstrap --------------------------------------------------
   function buildTerm() {
@@ -577,6 +587,7 @@
     if (statusFlashTimer) { clearTimeout(statusFlashTimer); statusFlashTimer = null; }
     if (flock.on && flock.state.screen === "session") flockToast(msg);
     if (!msg) { statusEl.classList.add("hidden"); statusEl.textContent = ""; return; }
+    if (msg === ASLEEP_LINE && stoppedAtRestart(current)) msg = RESTART_LINE;
     // The toast lives inside whichever panel is on screen — parked in the
     // terminal wrap it would be display:none along with it under the Diff tab,
     // which is exactly where "pushed" / "merge failed" needs to be readable.
@@ -617,7 +628,7 @@
     var inst = title ? instByTitle(title) : null;
     if (!inst || !inst.sleeping || inst.status === "paused") return "";
     if (tab !== "shell" || view === "diff") return ASLEEP_LINE;
-    return ASLEEP_SHELL_LINE + (flock.v1 ? "Terminal" : "Agent");
+    return (stoppedAtRestart(title) ? RESTART_SHELL_LINE : ASLEEP_SHELL_LINE) + (flock.v1 ? "Terminal" : "Agent");
   }
   // A sleeping session's AGENT tab waits for your next message (ASLEEP_LINE).
   function agentAsleep(title) {
@@ -1988,12 +1999,11 @@
     if (inst.sleeping && inst.ready_to_check && inst.ready_to_check.card && !(typeof pastReviewOf === "function" && pastReviewOf(inst)))
       return st("idle", { label: "Ready to review · asleep", tone: "neutral",
                           hint: "Finished: its work waits in Needs you › To check — your next message wakes it" });
+    if (inst.sleeping && inst.sleeping.reason === "shutdown")
+      return st("idle", { label: "Stopped at restart", tone: "muted", hint: RESTART_LINE });
     if (inst.sleeping)
       return st("idle", { label: "Asleep" /*w:state.asleep*/, tone: "muted",
-                          hint: (inst.sleeping.reason === "shutdown"
-                                  ? "Asleep since the computer was turned off"
-                                  : "Asleep to free memory") +
-                                " — your next message wakes it" });
+                          hint: "Asleep to free memory — your next message wakes it" });
     // Held back until its card in Needs you is answered (backend
     // core/setup_trust; lib/sessionState.ts approvalOf the same).
     var asked = (inst.approval && inst.approval.id) ||
@@ -5104,7 +5114,8 @@
   // Never throws: it runs in the poll, ahead of the reads it arms.
   function shellAsleepLineSync() {
     var t = String((statusEl && statusEl.textContent) || "");
-    if (t.indexOf(ASLEEP_SHELL_LINE) === 0 && !asleepLineFor(current)) setStatus("");
+    var ours = t.indexOf(ASLEEP_SHELL_LINE) === 0 || t.indexOf(RESTART_SHELL_LINE) === 0 || t === RESTART_LINE;
+    if (ours && !asleepLineFor(current)) setStatus("");
   }
   function attachWhenReady() {
     if (!awaitingReady) return;
@@ -18686,7 +18697,9 @@
       quiet: quiet,
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
-      detail: workSaid ? flockClip(work.line, 90) : cardSaid ? flockClip(cardWord, 90) : r.needs ? flockClip(flockLine(r), 90) : "",
+      // Found down when MindFlock started: it says it stopped (word d).
+      detail: workSaid ? flockClip(work.line, 90) : cardSaid ? flockClip(cardWord, 90) : r.needs ? flockClip(flockLine(r), 90) :
+        state === "asleep" && stoppedAtRestart(inst.title) ? "Stopped when MindFlock restarted" : "",
       // The card's words take the task line's place, as on the desktop's
       // row (rowStatus `line`): what it waits on comes first.
       line: quiet ? FL.heardLine(inst) : workSaid ? flockClip(work.line + (inst.sleeping ? " · asleep" : ""), 90) : cardSaid ? flockClip(cardWord, 90) : flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),

@@ -794,7 +794,7 @@ def test_a_first_open_says_work_happens_in_a_project_folder():
     ]
     assert (
         run("T.FIRST_WHERE")
-        == "Work happens in a project folder: New session \u2192 Pick a project."
+        == "Choose a folder to start: New session \u2192 Pick a project \u2192 Choose a folder\u2026"
     )
 
 

@@ -27,6 +27,7 @@ import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
 import { isShown, type FlightRow } from "../../lib/flights";
 import type { TileStatus } from "../../lib/tileState";
+import { RESTART_STOPPED_LABEL, RESTART_STOPPED_LINE } from "../../lib/sessionState";
 import { sendPrompt } from "../../lib/sendPrompt";
 import { wakeSession } from "../../lib/wake";
 import { focusWhenAwake } from "../../lib/wakeFocus";
@@ -187,7 +188,7 @@ export function PaneStatusBody({ title, status, hidden }: { title: string; statu
       <div className={cls} role="status">
         <Empty
           icon={review ? "st-review" : "st-waiting"}
-          title={review ? "Ready to review" : "Asleep"}
+          title={review ? "Ready to review" : status.sentence === RESTART_STOPPED_LINE ? RESTART_STOPPED_LABEL : "Asleep"}
           action={
             <div className="tile-wake">
               <WakeBox title={title} />
