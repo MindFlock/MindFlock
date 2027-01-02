@@ -196,6 +196,9 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
         # the person likes their rail, not a machine fact.
         "auto_close_children",
         "auto_close_grace_minutes",
+        # How long a finished card waits in Needs you (core.needs_you_expiry):
+        # how the person likes their list.
+        "needs_you_expire_days",
         # Stepping down a model when one runs out (core.model_downshift).
         "model_downshift",
     ),
@@ -521,6 +524,7 @@ LABELS: Dict[str, str] = {
     "general.workers_decide": "Workers: the agent decides",
     "general.auto_close_children": "Close finished sub-sessions automatically",
     "general.auto_close_grace_minutes": "Finished sub-sessions: minutes before closing",
+    "general.needs_you_expire_days": "Needs you: days before finished cards are put away",
     "general.model_downshift": "Switch to the next model when one runs out",
     "notifications.muted_rules": "Muted notifications",
     "notifications.enabled_rules": "Enabled notifications",

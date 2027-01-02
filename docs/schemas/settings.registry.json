@@ -329,6 +329,34 @@
       "storage_format": ""
     },
     {
+      "id": "general.needs_you_expire_days",
+      "section": "general",
+      "card": "Sessions",
+      "label": "Put away finished cards after",
+      "help": "Days a finished card waits untouched. 0 is never · Default: 3",
+      "control": "number",
+      "default": 3,
+      "scope": "synced",
+      "aliases": [
+        "expire",
+        "old cards",
+        "needs you"
+      ],
+      "fold": false,
+      "editor_surface": "settings",
+      "env_override": null,
+      "options": null,
+      "min": 0,
+      "max": null,
+      "unit": "days",
+      "secret": false,
+      "file_only": true,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "general.default_folder",
       "section": "general",
       "card": "Start-up",

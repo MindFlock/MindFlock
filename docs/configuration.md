@@ -2375,6 +2375,14 @@ Settable from the Settings page (the gear) and persisted server-side:
   that model resets, every new launch on the same account starts on the next
   one down (`--model opus`; kept in `~/.mindflock/model-spent.json`). Unset
   reads as ON; `false` turns it off. Synced.
+- **Finished cards leave Needs you** (`general.needs_you_expire_days`; JSON /
+  `PUT /api/settings`): a finished card (Ready to check; changed, not
+  committed) that nobody touched for this many days leaves Needs you by
+  itself, and any card whose session is closed leaves at once. A permission,
+  a question, a failure or a to-do never leaves while its session lives.
+  Touched is any button pressed on the card (Open session too). Nothing else
+  changes: the work stays, and a Ready to check card stays not reviewed. Unset
+  = 3; `0` turns it off. Checked every 5 minutes. Synced.
 - **Shell tab scrollback** (`general.shell_history_lines`; JSON /
   `PUT /api/settings`): how many lines of history tmux keeps for a session's
   shell tab. Unset = 20,000 (it was a fixed 100,000); held within
