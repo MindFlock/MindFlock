@@ -177,6 +177,110 @@ def _multiplexer_asked_afresh():
     muxchoice.reset()
 
 
+#: The person's folders no launch a test builds may name: MindFlock's and
+#: Claude Code's state under the real home. The checkout under test and its
+#: interpreter may sit under one of them (a MindFlock worktree is under
+#: ~/.mindflock/worktrees), so those are allowed first.
+_REAL_STATE = tuple(
+    os.path.join(_REAL_HOME, n)
+    for n in (
+        ".mindflock-assistant",
+        ".mindflock",
+        "MindFlock",
+        ".claude.json",
+        ".claude",
+    )
+)
+_ALLOWED_UNDER = tuple(
+    sorted(
+        {
+            os.path.realpath(str(Path(__file__).resolve().parents[1])),
+            str(Path(__file__).resolve().parents[1]),
+            os.path.realpath(sys.prefix),
+            sys.prefix,
+            os.path.dirname(os.path.realpath(sys.executable)),
+            os.path.dirname(sys.executable),
+        },
+        key=len,
+        reverse=True,
+    )
+)
+
+
+def names_real_folder(text: str) -> str:
+    """The person's real MindFlock or Claude folder that ``text`` (a launch
+    line or script) names, or "". Paths in the checkout under test and its
+    interpreter are allowed."""
+    for ok in _ALLOWED_UNDER:
+        text = text.replace(ok, "<allowed>")
+    for real in _REAL_STATE:
+        i = text.find(real)
+        while i != -1:
+            after = text[i + len(real) : i + len(real) + 1]
+            if after in ("", "/", "'", '"', " ", ";", "\n", ":", ")"):
+                return real
+            i = text.find(real, i + 1)
+    return ""
+
+
+#: What :func:`_launches_name_no_real_folder` found in the running test.
+_LAUNCH_HITS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _launches_name_no_real_folder(monkeypatch):
+    """A test fails when a launch it builds names one of the person's real
+    MindFlock or Claude folders (:func:`names_real_folder`): the line tmux
+    runs (``terminal._wrap_launch_cmd``, also where modules imported it by
+    name) and the script a provisioned launch writes
+    (``provisioned.write_launcher``). A test's real agent once ran
+    ``rm -f ~/.mindflock-assistant/.exit-markers/…`` in the person's home."""
+    bad = _LAUNCH_HITS
+    bad.clear()
+    try:
+        from backend.web.core import terminal as _terminal
+        from backend.session import provisioned as _provisioned
+    except Exception:  # noqa: BLE001 — nothing to guard without them
+        yield
+        return
+    wrap = _terminal._wrap_launch_cmd
+    write = _provisioned.write_launcher
+
+    def _wrap(cmd, session_name, *a, **k):
+        line = wrap(cmd, session_name, *a, **k)
+        hit = names_real_folder(str(line))
+        if hit:
+            bad.append("launch line of %s names %s: %s" % (session_name, hit, line))
+        return line
+
+    def _write(*a, **k):
+        path = write(*a, **k)
+        try:
+            body = Path(path).read_text(errors="replace")
+        except OSError:
+            body = ""
+        hit = names_real_folder(body)
+        if hit:
+            bad.append("launcher %s names %s" % (path, hit))
+        return path
+
+    # Every module that bound either by name (the server re-exports
+    # ``_wrap_launch_cmd``, and test_server_reexports checks it is the same
+    # object as terminal's) gets the guarded one too.
+    for name, m in list(sys.modules.items()):
+        if m is None or not (name == "backend" or name.startswith("backend.")):
+            continue
+        for attr, real, guarded in (
+            ("_wrap_launch_cmd", wrap, _wrap),
+            ("write_launcher", write, _write),
+        ):
+            if getattr(m, attr, None) is real:
+                monkeypatch.setattr(m, attr, guarded)
+    yield
+    if bad:
+        pytest.fail("\n".join(bad[:5]), pytrace=False)
+
+
 @pytest.fixture(autouse=True)
 def _redirect_tempfiles(tmp_path, monkeypatch):
     """Keep every test's real filesystem writes inside pytest's ``tmp_path``.
@@ -215,6 +319,20 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         monkeypatch.setattr(
             _assistant, "ASSIST_USER_MD", _adir / "user_instructions.md"
         )
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
+    # Exit markers (core.terminal): the launch line of every session runs
+    # ``rm -f <marker>; …; echo $? > <marker>``, and the folder is fixed at
+    # import from the REAL home (~/.mindflock-assistant/.exit-markers), not
+    # from MINDFLOCK_ASSISTANT_DIR: every test that built a launch named the
+    # person's real folder, and a real agent a test started wrote there. A
+    # test that points it elsewhere itself still wins.
+    _markers = tmp_path / "assistant" / ".exit-markers"
+    monkeypatch.setenv("MINDFLOCK_EXIT_MARKER_DIR", str(_markers))
+    try:
+        from backend.web.core import terminal as _terminal
+
+        monkeypatch.setattr(_terminal, "_EXIT_MARKER_DIR", _markers)
     except Exception:  # noqa: BLE001 — import is best-effort here
         pass
     # Point Claude pre-trust seeding (providers.claude.pre_trust_workdir, F2)
