@@ -61,6 +61,20 @@ describe("after Yes, the next card is the next of the same group (SPEC §6.3, wa
     expect(press).toBeLessThan(src.indexOf("const { state } = send(card, op, text, revive, line, word);"));
     expect(src).toContain("nextAfterAnswer(queue, cardsRef.current");
   });
+
+  it("the next card is chosen at the press, and the card in flight stays on top until it has gone (u10)", () => {
+    // The flash: the answered card's session dropped it mid-flight and the
+    // deck's own first card, another group's, showed for a moment.
+    const src = code("components/decisions/DecisionsView.tsx");
+    const chosen = src.indexOf("const atPress = keep ? null : nextAfterAnswer(queue, cardsRef.current");
+    expect(chosen).toBeGreaterThan(0);
+    expect(chosen).toBeLessThan(src.indexOf('flyOff(card, dir || (cmd === "approve"'));
+    expect(src).toContain("startCard.current = atPress;\n        setStartKey(atPress.key);");
+    expect(src).toContain("flying ? [flying, ...natural.filter((c) => c.key !== flying.key)]");
+    const fly = src.slice(src.indexOf("const flyOff = "), src.indexOf("const decide = useCallback("));
+    expect(fly).toContain("setFlying(card);");
+    expect(fly).toContain("setFlying(null);");
+  });
 });
 
 describe("one toast per answer, updated to the real outcome (SPEC §6.3, walk item 5)", () => {

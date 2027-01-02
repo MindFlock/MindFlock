@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from backend.web.core import projects_facts as F
 
@@ -576,7 +576,9 @@ def people_from(text: str) -> List[dict]:
     "tell Sam", "Sam asked for", "requested by Sam (support)" →
     ``[{"name": "Sam", "role": "support"}]``. Only those plain forms; a
     capitalised word that is not a name (a weekday, "Fix", "Support") never
-    counts. At most 5."""
+    counts. At most 5. None from a line MindFlock wrote."""
+    if system_line(text):
+        return []
     text = clean(text, 4000)
     out: List[dict] = []
     seen = set()
@@ -723,8 +725,37 @@ def offer_why(reasons: List[str], devices: int) -> str:
 # --------------------------------------------------------------------------- #
 # The finish line, proposed
 # --------------------------------------------------------------------------- #
+#: A first prompt MindFlock wrote itself ("[Files from MindFlock: session
+#: …", "[Handoff from MindFlock: …", "[MindFlock message …"): none of it is
+#: the person's words, so no name, finish line or person comes from it.
+_SYSTEM_LINE_RX = re.compile(r"^\s*\[[^\]\n]{0,40}\bMindFlock\b")
+
+#: A folder named by MindFlock, not by a person: a received transfer
+#: (``20270102-101500-9f3a2b1c``), a bare hex id or a UUID.
+_ID_FOLDER_RX = re.compile(
+    r"^(?:\d{8}-\d{6}-[0-9a-f]{8}|[0-9a-f]{12,}"
+    r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+    re.I,
+)
+
+
+def system_line(text: Any) -> bool:
+    """Whether ``text`` starts with a line MindFlock wrote, not a person."""
+    return bool(_SYSTEM_LINE_RX.match(str(text or "")))
+
+
+def folder_name(name: Any) -> str:
+    """``name`` when a person would recognise it as a folder's name, else
+    "" (an id MindFlock made up names nothing anyone knows)."""
+    name = clean(name, 80)
+    return "" if _ID_FOLDER_RX.match(name) else name
+
+
 def gist(prompt: str, limit: int = STATEMENT_CHARS) -> str:
-    """The first sentence of a prompt, cleaned: the template statement."""
+    """The first sentence of a prompt, cleaned: the template statement.
+    Nothing from a prompt MindFlock wrote (:func:`system_line`)."""
+    if system_line(prompt):
+        return ""
     text = clean(prompt, 2000)
     first = _SENTENCE_RX.split(text, 1)[0] if text else ""
     first = first.strip().rstrip(".!?:;,")
@@ -906,7 +937,9 @@ def name_from(prompt: str, repo: str = "") -> str:
     """A project name from a prompt: the short noun phrase of a plain order
     ("Fix the login redirect on mobile" -> "Login redirect"), else the
     repository plus the prompt's first words, whole words only, never
-    ending on a small word ("shop: Find out why the dashboard test")."""
+    ending on a small word ("shop: Find out why the dashboard test"). A
+    repository named by an id is no name (:func:`folder_name`)."""
+    repo = folder_name(repo)
     text = gist(prompt, 200)
     if not text:
         return clean(repo, NAME_CHARS)

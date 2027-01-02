@@ -1822,3 +1822,23 @@ def test_with_no_diff_hook_the_open_files_have_no_such_row():
         _OPEN_FILES + "  done({ row: !!row });",
     )
     assert got == {"row": False}
+
+
+def test_back_names_the_screen_under_the_cards():
+    # u10's walk: "‹ Home" over the sessions list (Home is the thread page).
+    got = stack(
+        "['home', 'projects', 'routes', 'notdone', 'list', 'away', ''].map(S.backName)"
+    )
+    assert got == [
+        "Sessions",
+        "Projects",
+        "On a route",
+        "Not done yet",
+        "Your list",
+        "While you were away",
+        "Sessions",
+    ]
+    src = STACK.read_text()
+    # Home stepped aside for the cards: back is Home.
+    assert 'if (T && typeof T.away === "function" && T.away()) return "Home";' in src
+    assert 'S.els.backText.nodeValue = " " + backWhere();' in src

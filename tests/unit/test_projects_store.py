@@ -525,6 +525,89 @@ def test_agreed_after_its_session_did_the_work_it_offers_to_ship_it(rows):
     assert P.project_view(pid)["state"]["whose_move"]["move"] == "send"
 
 
+INBOX = "/home/ada/.mindflock/inbox/work-pc/20270102-101500-9f3a2b1c"
+ARRIVAL = (
+    '[Files from MindFlock: session "release-notes" on device "work-pc" sent 2'
+    " files (3 KB) to %s on this device. MindFlock wrote this, not your user.]" % INBOX
+)
+
+
+def test_received_files_and_general_sessions_are_never_offered(rows):
+    # The owner saw offers named after a transfer id plus "[Files from
+    # MindFlock": those sessions are left to sort by hand.
+    import time
+
+    now = time.time()
+    rows += [
+        row(
+            "r1",
+            "release-notes",
+            repo=INBOX,
+            path=INBOX,
+            task=ARRIVAL,
+            created_at=now - 50,
+        ),
+        # The same, on the other computer: its paths are that computer's.
+        row(
+            "r2",
+            "work-pc::notes",
+            repo=INBOX.replace("ada", "bo"),
+            path=INBOX.replace("ada", "bo"),
+            device="work-pc",
+            created_at=now - 45,
+        ),
+        # Sent to a session in a real repository: the prompt still says so.
+        row(
+            "r3", "fixes", repo="/home/ada/code/shop", task=ARRIVAL, created_at=now - 40
+        ),
+        row(
+            "g1",
+            "plan-offsite",
+            repo="/home/ada/.mindflock/general/plan-offsite",
+            path="/home/ada/.mindflock/general/plan-offsite",
+            task="Plan the offsite agenda",
+            created_at=now - 30,
+        ),
+        row(
+            "l1",
+            "export",
+            repo="/home/ada/code/shop",
+            task="Add the invoice CSV export",
+            created_at=now - 20,
+        ),
+        row("w1", "w1", parent="plan-offsite", created_at=now - 10),
+    ]
+    offers = P.offers(rows, now=now)
+    offered = {s["lineage_id"] for o in offers for s in o["sessions"]}
+    assert "l1" in offered
+    assert not offered & {"r1", "r2", "r3", "g1"}
+    for o in offers:
+        assert "20270102" not in o["name"] and "MindFlock" not in o["name"], o
+    assert [P._place(r) for r in rows] == [
+        "received",
+        "received",
+        "received",
+        "general",
+        "",
+        "",
+    ]
+
+
+def test_a_project_made_from_received_files_is_named_for_the_place(rows):
+    rows += [
+        row("r1", "release-notes", repo=INBOX, path=INBOX, task=ARRIVAL),
+        row("g1", "plan-offsite", repo="/home/ada/.mindflock/general/plan-offsite"),
+    ]
+    pid = P.make(sessions=["r1"])
+    assert _raw()["projects"][pid]["name"] == "Received files"
+    assert _raw()["projects"][pid]["finish"]["statements"] == []
+    pid = P.make(sessions=["g1"])
+    assert _raw()["projects"][pid]["name"] == "General"
+    with pytest.raises(P.ProjectError):
+        P.make(sessions=["r1", "g1"])  # two places: the person names it
+    assert P.make(name="Notes from work-pc", sessions=["r1"])
+
+
 def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows):
     import time
 
@@ -577,3 +660,102 @@ def test_a_prompt_no_plain_rule_turns_asks_what_done_looks_like(rows):
         person=True,
     )
     assert "ask" not in P.project_view(pid)["finish_line"]
+
+
+def _sync_threads(monkeypatch):
+    """``_on_event`` notes an ended session on a thread: run it at once."""
+
+    class Now:
+        def __init__(self, target, args=(), daemon=None):
+            self.target, self.args = target, args
+
+        def start(self):
+            self.target(*self.args)
+
+    monkeypatch.setattr(P.threading, "Thread", Now)
+
+
+def test_a_deleted_member_says_so_not_that_a_computer_is_off(rows, monkeypatch):
+    # u10's phone walk: after a Delete the page said "Not open on any
+    # computer that answers", which reads as a computer that is off.
+    _sync_threads(monkeypatch)
+    rows += [
+        row("l1", "invoice-csv"),
+        row("l2", "invoice-pdf"),
+        row("l3", "invoice-ui"),
+    ]
+    pid = P.make(
+        name="Invoice export", sessions=["l1", "l2", "l3"], from_prompt="Fix it"
+    )
+    P.project_view(pid)  # the board has seen them
+    rows.clear()
+    P._on_event({"event": "session.deleted", "session": "invoice-csv"})
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-pdf", "data": {"closed": True}}
+    )
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-ui", "data": {"cleaned": True}}
+    )
+    P._bump()
+    lines = {w["title"]: w["line"] for w in P.project_view(pid)["work"]}
+    assert lines == {
+        "invoice-csv": "Deleted: its folder is in Left over",
+        "invoice-pdf": "Closed: Recently closed can reopen it",
+        # A scrub (the /cleanup route) moves the folder to Left over too.
+        "invoice-ui": "Deleted: its folder is in Left over",
+    }
+
+
+def test_a_member_that_joined_by_itself_is_found_by_its_last_seen_name(rows):
+    # A member joined from a prompt holds no name: the delete event names
+    # only the title, after its row is gone.
+    rows += [row("l1", "invoice-csv")]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix it")
+
+    def forget(d):
+        d["members"][pid]["l1"].pop("title", None)
+
+    P._mutate(forget)
+    P._bump()
+    P.project_view(pid)
+    P._STATE["board"] = None  # a read rebuilt the board after the row went
+    rows.clear()
+    assert P.note_ended("invoice-csv", "deleted") == [pid]
+    P._bump()
+    work = P.project_view(pid)["work"]
+    assert work[0]["title"] == "invoice-csv"
+    assert work[0]["line"] == "Deleted: its folder is in Left over"
+
+
+def test_reopened_the_member_reads_its_live_line_again(rows, monkeypatch):
+    _sync_threads(monkeypatch)
+    rows += [row("l1", "invoice-csv")]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix it")
+    P.project_view(pid)
+    rows.clear()
+    P._on_event(
+        {"event": "session.deleted", "session": "invoice-csv", "data": {"closed": True}}
+    )
+    assert _raw()["members"][pid]["l1"]["ended"] == "closed"
+    rows += [row("l1", "invoice-csv")]
+    P._on_event({"event": "session.created", "session": "invoice-csv"})
+    assert "ended" not in _raw()["members"][pid]["l1"]
+    P._bump()
+    assert (
+        P.project_view(pid)["work"][0]["line"]
+        != "Closed: Recently closed can reopen it"
+    )
+
+
+def test_a_member_going_away_changes_the_fingerprint_so_pages_hear_of_it(rows):
+    # The walk: the Delete landed back on the page, which showed "Idle" until
+    # you left: the state word did not move, so no projects.changed went out.
+    rows += [row("l1", "invoice-csv"), row("l2", "invoice-pdf", activity="running")]
+    pid = P.make(name="Invoice export", sessions=["l1", "l2"], from_prompt="Fix it")
+    P._bump()
+    before = P._fingerprint(P._board()["projects"][pid])
+    rows[:] = [r for r in rows if r["lineage_id"] != "l1"]
+    P._bump()
+    after = P._board()["projects"][pid]
+    assert after["state"]["word"] == P._board()["projects"][pid]["state"]["word"]
+    assert P._fingerprint(after) != before

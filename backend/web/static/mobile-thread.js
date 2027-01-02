@@ -163,9 +163,17 @@ var MindFlockThread = (function () {
     return !!(leg.start && leg.start.step === "started" && leg.start.stalled);
   }
   function wellLine(leg) {
+    if (leg.state === "undone") return goneWords(leg);
     var where = leg.session ? leg.session + (leg.computer ? " on " + computerWords(leg.computer) : "") : legPlace(leg);
     var state = (sessionWord(leg.session_state) || legMoving(leg)).toLowerCase();
     return state ? where + " · " + state : where;
+  }
+  /** A part taken back says what became of it, in the server's words, as the
+   * desktop's thread does (HomeThread "gone"): "Back in the box: it never
+   * went anywhere." (u10: the phone read "Kept as an idea · taken back" for
+   * words that went nowhere and were back in the field). */
+  function goneWords(leg) {
+    return (leg.undo && leg.undo.words) || "Taken back.";
   }
   /** A held part's places, best first: at most four, each with its reason. */
   function heldChoices(leg) {
@@ -179,8 +187,9 @@ var MindFlockThread = (function () {
   function legActions(leg) {
     var out = [];
     if (leg.state === "held") {
-      // Its places are the buttons; its Undo drops it (it goes nowhere yet).
-      if (leg.undo && leg.undo.can) out.push({ id: "undo", label: "Drop it" });
+      // Its places are the buttons; its Undo puts the words back in the box
+      // (it goes nowhere yet).
+      if (leg.undo && leg.undo.can) out.push({ id: "undo", label: "Take it back" });
       return out;
     }
     if (leg.state === "waiting" && leg.undo && leg.undo.can) out.push({ id: "undo", label: "Undo" });
@@ -798,7 +807,7 @@ var MindFlockThread = (function () {
     var clip = button("hth-round", "", function () { pick.click(); });
     clip.setAttribute("aria-label", "Add a photo or file");
     clip.title = "A photo or file: it goes to Shared files, and the agent gets its path";
-    clip.appendChild(icon("shared", 18));
+    clip.appendChild(icon("attach", 18));   // u10: a paper clip, not the Shared files folder
     row.appendChild(clip);
     var micBtn = null;
     if (canSpeak()) {
@@ -835,6 +844,8 @@ var MindFlockThread = (function () {
     var head = el("div", "hth-leg-head");
     if (leg.state === "held") {
       head.appendChild(el("b", "hth-attn", "Not sure where this goes"));
+    } else if (leg.state === "undone") {
+      head.appendChild(el("span", "hth-why", goneWords(leg)));
     } else {
       head.appendChild(el("b", "", (leg.state === "waiting" ? "→ " : "") + legPlace(leg)));
       var w = sessionWord(leg.session_state) || legMoving(leg);
@@ -1003,7 +1014,18 @@ var MindFlockThread = (function () {
     var n = el("div", "hth-first");
     n.appendChild(el("b", "", "Say what you want done"));
     n.appendChild(el("p", "", "Type it below. Home finds the session that already has it, on any of your computers, or starts one. What you typed stays here, with where it went and what came of it."));
+    if (firstOpen()) n.appendChild(el("p", "hth-first-where", FIRST_WHERE));
     return n;
+  }
+  // No session and no project yet: nothing said work needs a project folder
+  // (u10's phone walk, a first open). Both counts known and 0; else nothing.
+  var FIRST_WHERE = "Work happens in a project folder: New session \u2192 Pick a project.";
+  function firstOpen() {
+    var W = typeof window !== "undefined" ? window : {};
+    var H = W.MindFlockHome, PJ = W.MindFlockProjects;
+    var s = H && typeof H.sessionCount === "function" ? H.sessionCount() : null;
+    var p = PJ && typeof PJ.pill === "function" ? PJ.pill().n : null;
+    return s === 0 && p === 0;
   }
 
   // The away strip again only when what it says changed (mobile-home.js
@@ -1048,13 +1070,14 @@ var MindFlockThread = (function () {
     if (counting && T.open) T.tick = setTimeout(paint, 1000);
     // Everything the log is drawn from (legNode … firstDay read these), and
     // the second while something counts.
-    var logSig = JSON.stringify([p.entries, T.pending, T.busy, T.abTarget, !!T.abHost, T.answering, T.current, T.how, T.files.map(function (f) { return f.name; }), !T.needCount, counting ? Math.floor(Date.now() / 1000) : 0]);
+    var logSig = JSON.stringify([p.entries, T.pending, T.busy, T.abTarget, !!T.abHost, T.answering, T.current, T.how, T.files.map(function (f) { return f.name; }), !T.needCount, firstOpen(), counting ? Math.floor(Date.now() / 1000) : 0]);
     if (T.painted && logSig === T.logSig) { inlineCard(); paintField(); return; }
     T.logSig = logSig;
     var log = T.els.log;
     var atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     var top = log.scrollTop;
     log.textContent = "";
+    T.firstShown = firstOpen();
     if (!p.entries.length && !T.pending.length && !T.needCount) log.appendChild(firstDay());
     p.entries.forEach(function (e) { log.appendChild(entryNode(e)); });
     T.pending.forEach(function (x) { log.appendChild(pendingNode(x)); });
@@ -1206,7 +1229,9 @@ var MindFlockThread = (function () {
     connect();
     // What needs you follows the list mobile-home.js reads (its own clock).
     clearInterval(T.needsTimer);
-    T.needsTimer = setInterval(function () { if (T.open && !document.hidden) { var was = T.needsDrawn; paintNeeds(); if (was !== T.needsDrawn) paint(); } }, NEEDS_MS);
+    // The first-open line waits on Home's and Projects' counts: drawn once
+    // both have come (their reads are on their own clocks).
+    T.needsTimer = setInterval(function () { if (T.open && !document.hidden) { var was = T.needsDrawn; paintNeeds(); if (was !== T.needsDrawn || firstOpen() !== T.firstShown) paint(); } }, NEEDS_MS);
     return true;
   }
   // Opened by a press on the list (its bar, its +): Home holds one history
@@ -1417,6 +1442,7 @@ var MindFlockThread = (function () {
     applyChanges: applyChanges, projectWaits: projectWaits, projectWord: projectWord, repoChoices: repoChoices,
     computerChoices: computerChoices, cleanName: cleanName, sendFiles: sendFiles, answerTarget: answerTarget, legWords: legWords,
     needsWords: needsWords, needsRows: needsRows, needsYou: needsYou, mergeEntries: mergeEntries, applyLive: applyLive, stampEntry: stampEntry,
+    firstOpen: firstOpen, FIRST_WHERE: FIRST_WHERE, goneWords: goneWords,
     computerWords: computerWords, legPlace: legPlace, sessionWord: sessionWord, legMoving: legMoving, legWell: legWell, startStalled: startStalled, wellLine: wellLine,
     heldChoices: heldChoices, askingWords: askingWords, legActions: legActions, confirmButton: confirmButton,
     isHomeHash: isHomeHash, codeParts: codeParts, replyOpen: replyOpen, elapsedWords: elapsedWords, replyLine: replyLine, tookWords: tookWords, sendsNow: sendsNow,

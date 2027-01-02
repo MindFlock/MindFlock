@@ -856,3 +856,20 @@ def test_the_home_list_draws_that_line_on_the_row():
     home = (ROOT / "backend" / "web" / "static" / "mobile-home.js").read_text()
     assert "var rows = withWorkLines(m.rows || [], m.insts);" in home
     assert "FL.busyLine(by[r.title], r.state)" in home
+
+
+def test_a_finished_session_opens_on_the_reader():
+    # u10's phone walk: a finished session opened on Terminal. Its work to
+    # check (or merged) is what to read; Terminal stays the default.
+    rows = [{"title": "done-one", "done": True}, {"title": "busy-one"}]
+    home = run("F.start()")
+
+    def first(title, pref):
+        act = {"type": "open", "title": title, "pref": pref}
+        return run(
+            f"F.nav({json.dumps(home)}, {json.dumps(act)}, {json.dumps(rows)}).view"
+        )
+
+    assert first("done-one", "agent") == "chat"
+    assert first("busy-one", "agent") == "agent"
+    assert first("busy-one", "chat") == "chat"

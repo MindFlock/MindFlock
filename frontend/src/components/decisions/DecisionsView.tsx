@@ -452,6 +452,10 @@ function Deck({
   const [later, setLater] = useState<string[]>([]);
   const [done, setDone] = useState<Map<string, number>>(new Map());
   const [exit, setExit] = useState<{ key: string; dir: Dir } | null>(null);
+  // The card in flight stays on top until it has gone (u10: its session's
+  // list dropped it mid-flight and the deck's own first card, another
+  // group's, showed for a moment before the next one came up).
+  const [flying, setFlying] = useState<DecisionCard | null>(null);
   // The card being shown is held on top (lib/deckHold): a more urgent card
   // that arrives queues behind it and is announced, it never replaces it.
   const [held, setHeld] = useState<Held | null>(null);
@@ -550,14 +554,14 @@ function Deck({
   // The rest of the top card's group comes next (lib/oneList groupNext): the
   // "Next:" line, Not now and an answer agree on the card after this one.
   const deck = useMemo(() => {
-    const d = staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey);
+    const d = staleNow ? [staleNow, ...natural] : flying ? [flying, ...natural.filter((c) => c.key !== flying.key)] : holdTop(natural, holdKey);
     const byKey = new Map(cards.map((c) => [c.key, c] as const));
     const g = (k: string) => {
       const c = byKey.get(k);
       return c ? String(groupFor(c) || "") : "";
     };
     return groupNext(d, cards, g, new Set(later));
-  }, [natural, holdKey, staleNow, cards, groupFor, later]);
+  }, [natural, holdKey, staleNow, flying, cards, groupFor, later]);
   const deckRef = useRef(deck);
   deckRef.current = deck;
   const laterRef = useRef(later);
@@ -850,8 +854,10 @@ function Deck({
   const flyOff = (card: DecisionCard, dir: Dir, then: () => void) => {
     if (reducedMotion()) return then();
     setExit({ key: card.key, dir });
+    setFlying(card);
     window.setTimeout(() => {
       setExit(null);
+      setFlying(null);
       then();
     }, EXIT_MS);
   };
@@ -913,13 +919,29 @@ function Deck({
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
       toast(line, { id: answerToastId(card.title || card.key), press: true, ...tellItOpts(card, op, text) });
+      // The next card is chosen now, at the press (the lead's ruling: a
+      // person never sees another group's card flash): whatever the lists do
+      // during the flight, the deck's first card after this one is it.
+      const atPress = keep ? null : nextAfterAnswer(queue, cardsRef.current, (k) => doneSetRef.current.has(k));
+      if (atPress) {
+        startCard.current = atPress;
+        setStartKey(atPress.key);
+      }
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
-        if (state.failed) return; // refused before the flight ended: it stays
-        setHeld(null); // decided: the deck's own first card comes up
+        if (state.failed) {
+          // Refused before the flight ended: it stays, on top.
+          if (atPress) {
+            startCard.current = { key: card.key, title: card.title };
+            setStartKey(card.key);
+          }
+          return;
+        }
+        setHeld(null); // decided: the next card comes up
         // Words that do not settle the card (Please fix it on a failed
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-        const nxt = nextAfterAnswer(queue, cardsRef.current, (k) => doneSetRef.current.has(k));
+        // Again at the end: the one chosen at the press, unless it went.
+        const nxt = nextAfterAnswer(atPress ? [...queue.filter((c) => c.key === atPress.key), ...queue] : queue, cardsRef.current, (k) => doneSetRef.current.has(k));
         if (nxt) {
           startCard.current = nxt;
           setStartKey(nxt.key);

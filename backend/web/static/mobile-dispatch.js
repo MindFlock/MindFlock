@@ -1052,7 +1052,7 @@ var MindFlockDispatch = (function () {
     var clip = button("dsp-round dsp-attach", "", function () { file.click(); });
     clip.setAttribute("aria-label", "Add a photo or file to Shared files and put it in your message");
     clip.title = "Attach from Shared files: the agent gets its path";
-    clip.appendChild(icon("shared", 18));
+    clip.appendChild(icon("attach", 18));   // u10: a paper clip, not the Shared files folder
     row.appendChild(clip);
     var mic = null;
     if (canSpeak()) {

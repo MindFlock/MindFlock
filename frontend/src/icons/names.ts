@@ -18,7 +18,7 @@ export const ICON_FAMILIES = {
     "st-landed",
   ],
   "Git and shipping": ["branch", "commit", "push", "pr", "merge", "ci", "diff"],
-  Places: ["plus", "incoming", "send", "idea", "schedule", "shared", "gear", "help", "bell", "mic", "folder"],
+  Places: ["plus", "incoming", "send", "idea", "schedule", "shared", "attach", "gear", "help", "bell", "mic", "folder"],
   Actions: [
     "agent",
     "terminal",

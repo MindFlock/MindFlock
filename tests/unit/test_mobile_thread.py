@@ -584,7 +584,7 @@ def test_after_a_card_a_sheet_or_a_question_opened_from_home_the_person_is_back_
 
 
 # --------------------------------------------------------------------------- #
-# Home's agent's answer, live, on the phone; Send now; Drop it
+# Home's agent's answer, live, on the phone; Send now; Take it back
 # --------------------------------------------------------------------------- #
 @needs_node
 def test_an_open_answer_shows_what_the_agent_does_now_and_the_time_so_far():
@@ -632,7 +632,7 @@ def test_the_phone_draws_the_live_line_stop_and_how_it_got_this():
 
 
 @needs_node
-def test_a_waiting_part_offers_undo_and_send_now_and_a_held_one_drop_it():
+def test_a_waiting_part_offers_undo_and_send_now_and_a_held_one_take_it_back():
     waiting = leg(
         state="waiting", batch="b1", seconds_left=4, undo={"can": True, "words": ""}
     )
@@ -642,7 +642,7 @@ def test_a_waiting_part_offers_undo_and_send_now_and_a_held_one_drop_it():
         "[%s, %s, %s].map(function (l) { return T.legActions(l).map(function (a) { return a.label; }); })"
         % (json.dumps(waiting), json.dumps(held), json.dumps(group))
     )
-    assert got == [["Undo", "Send now", "Open"], ["Drop it"], ["Undo", "Open"]]
+    assert got == [["Undo", "Send now", "Open"], ["Take it back"], ["Undo", "Open"]]
     src = THREAD.read_text()
     assert 'else if (a.id === "now") legAct(entry, leg, { act: "now" });' in src
     assert '(leg.state === "waiting" ? "→ " : "") + legPlace(leg)' in src
@@ -747,3 +747,60 @@ def test_home_opened_from_the_list_holds_a_history_entry_back_closes():
     assert "else show();" in first
     bar = (STATIC / "mobile-dispatch.js").read_text()
     assert "(T.open || T.show)(mode)" in bar
+
+
+@needs_node
+def test_a_part_taken_back_says_what_became_of_it_in_the_servers_words():
+    # u10: a held part taken back read "Kept as an idea · taken back" (its
+    # kind, idea) though its words were back in the box; the desktop shows
+    # the server's undo words (HomeThread "gone").
+    back = leg(
+        state="undone",
+        kind="idea",
+        session="",
+        undo={"can": False, "words": "Back in the box: it never went anywhere."},
+    )
+    bare = leg(state="undone", kind="idea", session="", undo=None)
+    assert run(
+        "[T.wellLine(%s), T.wellLine(%s)]" % (json.dumps(back), json.dumps(bare))
+    ) == [
+        "Back in the box: it never went anywhere.",
+        "Taken back.",
+    ]
+    src = THREAD.read_text()
+    assert (
+        '} else if (leg.state === "undone") {\n      head.appendChild(el("span", "hth-why", goneWords(leg)));'
+        in src
+    )
+
+
+@needs_node
+def test_a_first_open_says_work_happens_in_a_project_folder():
+    # u10's walk: 0 projects, 0 sessions, and nothing said work needs a
+    # project folder. Only when both counts are known and 0.
+    def first(sessions, projects):
+        return run(
+            "(function () { global.window = { MindFlockHome: { sessionCount: function () { return %s; } },"
+            " MindFlockProjects: { pill: function () { return { n: %s }; } } };"
+            " return T.firstOpen(); })()" % (json.dumps(sessions), json.dumps(projects))
+        )
+
+    assert [first(0, 0), first(1, 0), first(0, 1), first(None, 0), first(0, None)] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert (
+        run("T.FIRST_WHERE")
+        == "Work happens in a project folder: New session \u2192 Pick a project."
+    )
+
+
+def test_the_attach_buttons_show_a_paper_clip_not_the_shared_files_folder():
+    # u10's walk: the attach button looked like a folder.
+    for name in ("mobile-thread.js", "mobile-dispatch.js"):
+        src = (THREAD.parent / name).read_text()
+        assert 'clip.appendChild(icon("attach", 18));' in src
+        assert 'clip.appendChild(icon("shared", 18));' not in src

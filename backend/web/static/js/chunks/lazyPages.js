@@ -48509,9 +48509,9 @@ function LegActs({ entry, leg }) {
 			size: "sm",
 			variant: "quiet",
 			disabled: busy,
-			title: leg.undo?.words || (held ? "Drop it: it goes nowhere" : "Take it back"),
+			title: leg.undo?.words || (held ? "Take it back into the box: it goes nowhere" : "Take it back"),
 			onClick: undo,
-			children: held ? "Drop it" : "Undo"
+			children: held ? "Take it back" : "Undo"
 		}, "undo"));
 	}
 	if (sendsNow(leg) && !leg.start) buttons.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
