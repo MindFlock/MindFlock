@@ -248,7 +248,12 @@ def fix(prompt, role):
     if n >= len(fixes):
         return ["I read the note but have no fix to make."]
     f = fixes[n]
-    time.sleep(float(role.get("fix_wait") or 0))
+    # Hold the fix until the test has seen every place say it is being
+    # fixed (it drops fix-go/<n>), or fix_wait at the most.
+    go = os.path.join(SCRATCH, "fix-go", str(n + 1))
+    deadline = time.time() + float(role.get("fix_wait") or 0)
+    while time.time() < deadline and not os.path.exists(go):
+        time.sleep(0.2)
     rc, sha, branch = commit(f.get("files") or {}, f.get("commit") or "Fix it")
     st["fixes"] = n + 1
     save_state(st)

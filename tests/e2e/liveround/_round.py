@@ -60,7 +60,10 @@ def role(
     task_words: str = WORDS,
     second_failure: bool = False,
     check_wait: float = 0,
-    fix_wait: float = 40,  # long enough for every place to say Being fixed
+    # The most a fix is held: long enough for every place to say Being
+    # fixed. A test that has seen them say it lets it go at once
+    # (LiveSandbox.let_fix_go); one that restarts mid-fix does not.
+    fix_wait: float = 40,
 ) -> Dict[str, Any]:
     first = ("Show the opening days in the banner", "Open 5 days a week")
     wrong = ("Fix the banner's opening days", "Open 7 days")
@@ -246,6 +249,14 @@ class LiveSandbox(Sandbox):
         return [
             p.read_text() for p in sorted(d.iterdir()) if p.name.startswith(safe + "-")
         ]
+
+    def let_fix_go(self, n: int) -> None:
+        """Let the stand-in commit fix ``n`` now, instead of at the end of
+        its ``fix_wait``: call it once every place was seen saying the
+        session is being fixed."""
+        d = self.scratch / "fix-go"
+        d.mkdir(exist_ok=True)
+        (d / str(n)).write_text("go\n")
 
     def agent_log(self) -> str:
         try:
