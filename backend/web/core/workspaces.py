@@ -581,7 +581,9 @@ def recent_rows(sizes: bool = False) -> dict:
         # words as /api/recently-closed, and it leaves the list on the same
         # age rule.
         why_not = _recently_closed.reopen_check(e, back or in_trash, now)
-        if why_not and _recently_closed.stale_unreopenable(e, now):
+        if why_not == _recently_closed.NOTHING_TO_REOPEN and (
+            _recently_closed.stale_unreopenable(e, now)
+        ):
             stale.append(e.get("id"))
             continue
         data = e.get("data") if isinstance(e.get("data"), dict) else {}

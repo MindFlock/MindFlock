@@ -553,8 +553,22 @@ def test_the_list_routes_carry_reason_and_branch_exists(home, tmp_path, monkeypa
     rows = c.get("/api/recent").json()["rows"]
     row = next(e for e in rows if e.get("title") == "gone")
     assert row["reason"] == "workspace missing" and row["branch_exists"] is True
-    # Not reopenable: the folder is gone.
-    assert c.post("/api/recently-closed/%s/reopen" % row["id"]).status_code == 410
+    # Reopen makes the gone folder again from its branch (the owner's
+    # ruling, 2027-01-02): a worktree on feature/kept at its old path.
+    monkeypatch.setattr(server, "_ensure_agent_session", lambda i, t: (t, None))
+    monkeypatch.setattr(server.ENGINE, "save", lambda: None)
+    try:
+        r = c.post("/api/recently-closed/%s/reopen" % row["id"])
+    finally:
+        server.ENGINE.instances.pop("gone", None)
+    assert r.status_code == 200, r.text
+    assert r.json()["rebuilt"]["path"] == str(tmp_path / "x")
+    head = subprocess.run(
+        ["git", "-C", str(tmp_path / "x"), "rev-parse", "--abbrev-ref", "HEAD"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert head == "feature/kept"
 
 
 def test_branch_exists_is_false_without_a_repo(tmp_path):

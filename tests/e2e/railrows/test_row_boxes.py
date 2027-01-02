@@ -114,7 +114,33 @@ def _away(page):
     page.mouse.move(1000, 880)
 
 
+#: Until the row's CSS transitions have ended → the frames it took (-1: still
+#: running after 20). Reduce motion makes every transition 0.01 ms, but a
+#: transition still ends on a frame, and headless Chrome draws few (7-12 in
+#: 500 ms measured): read straight after the pointer left the row, its ⋯ and
+#: ✕ were still fading out at time 0 (opacity 1: "drawn at rest"), and 60 ms
+#: into the hover the fade back in had not ticked (opacity 0: "goes on
+#: hover") — CI, 220 px folded orchestrator, the fold click having just
+#: hovered the row. What a person sees under reduce motion is each end state.
+SETTLE = r"""async (title) => {
+  const li = document.querySelector('#sidebar li.inst[data-title="' + CSS.escape(title) + '"]');
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  for (let i = 0; i < 20; i++) {
+    await frame();
+    const moving = li ? li.getAnimations({ subtree: true })
+      .filter((a) => a instanceof CSSTransition && a.playState === 'running') : [];
+    if (!moving.length) { await frame(); return i; }
+  }
+  return -1;
+}"""
+
+
+def _settle(page, title):
+    return page.evaluate(SETTLE, title)
+
+
 def _measure(page, title):
+    _settle(page, title)
     return page.evaluate(MEASURE, title)
 
 

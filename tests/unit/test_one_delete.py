@@ -113,6 +113,7 @@ ALLOWED = {
     "backend/web/core/removals.py::_tree.clear": "the door's tree delete, reached only from remove()",
     "backend/web/core/removals.py::drop_state": "one of MindFlock's own state files, by where it lies (never a folder)",
     "backend/web/core/removals.py::forget": "git's note of a worktree whose folder is gone (its admin folder only)",
+    "backend/web/core/removals.py::_forget_stand_in": "git's note (its admin folder in .git/worktrees, found by its gitdir file) of a worktree whose folder is now something else with no .git: never that folder",
     # The engine.
     "backend/session/git/worktree_ops.py::_hold": "rmdir: a folder with nothing in it (rmdir refuses any other)",
     "backend/session/git/diff.py::scratch_index_env": "its own private temp index folder (mkdtemp)",

@@ -310,9 +310,31 @@ def test_the_swift_tests_use_the_contract_vectors_as_they_are_now():
     assert v["aead_key_hex"] in notes
 
 
+def _relay_config():
+    """The relay's config module, loaded from its file: ``relay`` is a
+    namespace package, so what ``import relay`` finds depends on sys.path
+    (tests/unit/relay is a package too), and on what ran before."""
+    import importlib.util
+    import sys
+
+    name = "_ios_test_relay_config"
+    spec = importlib.util.spec_from_file_location(
+        name, ROOT / "relay" / "mindflock_relay" / "config.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    # Its dataclasses look their module up while it runs: listed for that
+    # moment only, so nothing of this load is left for another test.
+    sys.modules[name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(name, None)
+    return mod
+
+
 def test_the_app_knows_every_card_kind_the_relay_sends():
     # One notification category per kind, with that id (CONTRACT.md §4.3).
-    from relay.mindflock_relay import config as relay_config
+    relay_config = _relay_config()
 
     # The relay delivers open-only kinds too (the phone decrypts them and
     # shows "Open in MindFlock"); only the answered ones get Yes / No.
