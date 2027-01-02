@@ -305,21 +305,57 @@ var MindFlockHome = (function () {
     };
   }
 
-  // The two reads the Home makes, each at its own pace; paint follows.
+  // The reads the Home makes, each at its own pace; paint follows.
   // The count and its groups: when their mark moved (MindFlockMarks), every
   // DECISIONS_MS from a server without marks, or now (`force`: a
   // decisions.changed event, the Home's own forced refresh).
   function readDecisions(force) {
-    if (H.decisionsBusy || !(force || MindFlockMarks.due("decisions", H.decisionsAt, DECISIONS_MS))) return;
+    if (!(force || MindFlockMarks.due("decisions", H.decisionsAt, DECISIONS_MS))) return;
+    share(force);
+  }
+
+  // ---- the one read of GET /api/decisions -----------------------------------
+  // Home, the stack (mobile-stack.js) and the session's card (mobile-work.js)
+  // each ask on their own clock; the phone makes ONE read for all of them:
+  // one in flight at a time, an answer younger than SHARE_FRESH_MS serves the
+  // next clock too, and every answer goes to take() and then to each reader
+  // that listen()s. A read that fails waits 2 → 4 → 8 → 30 s before the next
+  // (the server is down or the phone is off the network: three readers on
+  // fixed clocks were battery and server load); the first answer ends it.
+  // `force` (an answer just given, a decisions.changed event) skips the wait
+  // and the freshness, and a forced ask while one is in flight reads again
+  // right after it, so what the person just did is never answered by the
+  // older read.
+  var SHARE_FRESH_MS = 2000, SHARE_BACKOFF_MS = [2000, 4000, 8000, 30000];
+  H.decisionsFails = 0;
+  H.decisionsNext = 0;
+  H.decisionsListen = [];
+  function share(force) {
+    var now = Date.now();
+    if (H.decisionsBusy) { if (force) H.decisionsAgain = true; return; }
+    if (!force && (now < H.decisionsNext || now - (H.decisionsAt || 0) < SHARE_FRESH_MS)) return;
     H.decisionsBusy = true;
+    H.decisionsAgain = false;
     var under = MindFlockMarks.mark("decisions");
     read("/api/decisions", function (body) {
       H.decisionsBusy = false;
-      H.decisionsAt = Date.now();
-      if (!body) return;
-      MindFlockMarks.saw("decisions", under);
-      take(body);
+      var ok = !!(body && typeof body === "object" && Array.isArray(body.cards));
+      if (ok) {
+        H.decisionsFails = 0;
+        H.decisionsNext = 0;
+        MindFlockMarks.saw("decisions", under);
+        take(body);
+        H.decisionsListen.slice().forEach(function (f) { try { f(body); } catch (e) {} });
+      } else {
+        H.decisionsFails += 1;
+        H.decisionsNext = Date.now() + SHARE_BACKOFF_MS[Math.min(H.decisionsFails, SHARE_BACKOFF_MS.length) - 1];
+      }
+      if (H.decisionsAgain) share(true);
     });
+  }
+  // A reader of the shared answer: f(body), the server's list as it came.
+  function listen(f) {
+    if (typeof f === "function" && H.decisionsListen.indexOf(f) < 0) H.decisionsListen.push(f);
   }
   function refresh(force) {
     var now = Date.now();
@@ -1219,6 +1255,7 @@ var MindFlockHome = (function () {
   return {
     awayStrip: function () { var a = away(); return a ? awayStrip(a) : null; },
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions, answered: answered, readDecisions: readDecisions,
+    share: share, listen: listen, SHARE_FRESH_MS: SHARE_FRESH_MS, SHARE_BACKOFF_MS: SHARE_BACKOFF_MS,
     withoutAnswered: withoutAnswered,
     // How many sessions the list holds, once it has loaded (null before).
     sessionCount: function () { return H.model && H.model.loaded ? (H.model.insts || []).length : null; },

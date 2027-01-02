@@ -53,6 +53,7 @@ import {
   whenText,
   whenTitle,
   type RecentData,
+  removedNoticeText,
   type RecentRow,
   branchStaysLine,
   closedRisks,
@@ -176,6 +177,9 @@ export function RecentDialog() {
   // server's list has never heard of them, so the join happens here.
   const aliases = useUi((s) => s.aliases);
   const [data, setData] = useState<RecentData | null>(null);
+  // The removed-rows notice, once: gone at Dismiss (the sizes pass that lands a
+  // moment later must not bring it back before the server has heard).
+  const [noticeSeen, setNoticeSeen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -683,6 +687,21 @@ export function RecentDialog() {
       purpose="Closed sessions and what they left on disk. Reopen one to carry on, or put its folder away: it waits in Left over."
       onCancel={closeDialog}
     >
+      {!noticeSeen && removedNoticeText(data?.removed_notice) && (
+        <div className="recent-notice" role="status">
+          <span>{removedNoticeText(data?.removed_notice)}</span>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            onClick={() => {
+              setNoticeSeen(true);
+              void api("/api/recently-closed/removed-notice/seen", { method: "POST" }).catch(() => {});
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="dlg-filter-row">
         <SelectAllCheck
           state={sel.allState}
