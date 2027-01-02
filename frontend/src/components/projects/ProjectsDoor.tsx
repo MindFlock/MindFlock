@@ -59,7 +59,9 @@ registerBarItem({
   foldAs: { step: FOLD.viewLabels, to: "short" },
 });
 
-// ---- Projects' middle: All 7 · Numbers ----------------------------------------------------
+// ---- Numbers' middle: All 7 · Numbers (the way back to the list) ---------------------------
+// Under Projects nothing shows here: a lone "All" said nothing, and Numbers
+// is a quiet button in the list's head (ProjectsList).
 
 export function ProjectsPagesItem({ ctx }: BarItemProps) {
   const list = useProjectsList().data;
@@ -99,7 +101,7 @@ registerBarItem({
   zone: "middle",
   order: 10,
   label: "All projects or Numbers",
-  view: ["projects", "reports"],
+  view: ["reports"],
   render: ProjectsPagesItem,
   foldAs: { step: FOLD.lowerMiddle, to: "menu" },
   menuEntry: pagesMenuEntry,

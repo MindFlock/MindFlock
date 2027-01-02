@@ -11,32 +11,40 @@ import { btnClass } from "../ui/Button";
 import { openProjects, useProjectsAt } from "./address";
 import { useHiddenProjects } from "./pendingDelete";
 import { useProjectPage, useProjectsList, errorWords, type ListRow } from "./projectsApi";
-import { countWords, stateLabel } from "./projectWords";
 import { ProjectsList, StateMark } from "./ProjectsList";
 import { ProjectView } from "./ProjectView";
 import { TellDialog } from "./TellDialog";
 import "./projects.css";
 
+/** The rail, for switching: names only, one line each, the dot and the
+ * number when it needs the person. The status sentence is on the list and
+ * in the page's header. */
 function Rail({ rows, on }: { rows: readonly ListRow[]; on: string }) {
   return (
     <nav className="pj-rail" aria-label="Projects">
       <button type="button" className={btnClass("quiet", "sm") + " pj-rail-head"} onClick={() => openProjects({ id: "" })}>
-        Projects <span className="pj-quiet">{rows.length}</span>
+        <Icon name="chev-l" size={12} />
+        All projects
       </button>
       <ul>
-        {rows.map((r) => (
-          <li key={r.id}>
-            <button type="button" className={"pj-rail-row" + (r.id === on ? " is-on" : "")} aria-current={r.id === on ? "page" : undefined} onClick={() => openProjects({ id: r.id })}>
-              <StateMark word={r.state.word} />
-              <span className="pj-rail-words">
+        {rows.filter((r) => !r.folded || r.id === on).map((r) => {
+          const n = r.needs_you || 0;
+          return (
+            <li key={r.id}>
+              <button
+                type="button"
+                className={"pj-rail-row" + (r.id === on ? " is-on" : "")}
+                aria-current={r.id === on ? "page" : undefined}
+                aria-label={n ? `${r.name}: needs you: ${n}` : r.name}
+                title={r.status || r.state?.label || r.name}
+                onClick={() => openProjects({ id: r.id })}>
+                <StateMark needs={n} />
                 <span className="pj-rail-name">{r.name}</span>
-                <span className="pj-quiet">
-                  {stateLabel(r.state)} · {countWords(r.count).replace(/ true$| proposed points$/, "")}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
+                {n > 0 && <span className="pj-rail-n">{n}</span>}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

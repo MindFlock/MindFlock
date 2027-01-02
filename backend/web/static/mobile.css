@@ -5207,8 +5207,43 @@ html.v1 #home-menu.v1-has-dot::after {
 .v1-pj-wait, .v1-pj-track { color: var(--muted); }
 .v1-pj-mark.v1-pj-wait { background: transparent; border: 1.5px dashed var(--muted); }
 .v1-pj-mark.v1-pj-track { background: transparent; border: 1.5px solid var(--muted); }
-.v1-pj-offer { margin: 8px 16px; padding: 12px; border: 1px dashed var(--border); border-radius: var(--radius-md); }
-.v1-pj-offer-head { margin: 0 0 4px; }
+/* w200: the project's group mark (waiting on you, working, idle, done), its
+   steps to done, "needs you: N", the two lines on arrival and its cards. */
+.v1-pj-mark.v1-pj-g-you { background: var(--attn); }
+.v1-pj-mark.v1-pj-g-working { background: var(--accent); }
+.v1-pj-mark.v1-pj-g-done { background: var(--done); }
+.v1-pj-mark.v1-pj-g-idle { background: transparent; border: 1.5px solid var(--muted); }
+.v1-pj-steps { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 13px; }
+.v1-pj-step-done { color: var(--text); }
+.v1-pj-step-now { color: var(--accent-text, var(--accent)); font-weight: 500; }
+.v1-pj-mark.v1-pj-g-none { background: transparent; }
+.v1-pj-needs-n { color: var(--attn-text); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.v1-pj-grow { flex: 1 1 auto; }
+.v1-pj-row-top .v1-pj-name { flex: 0 1 auto; }
+.v1-pj-moving { margin: 6px 16px 0; font-size: 15px; line-height: 1.45; }
+.v1-pj-h { margin: 18px 16px 6px; font-size: 16px; font-weight: 600; color: var(--text); }
+.v1-pj-away .v1-pj-name { color: var(--muted); }
+.v1-pj-step-skip { text-decoration: line-through; }
+.v1-pj-foot { flex-wrap: wrap; }
+.v1-pj-needs { display: block; min-height: 44px; margin: -10px 16px 0 32px; padding: 0; border: 0; background: transparent; color: var(--attn-text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; }
+.v1-pj-fold { margin: 8px 16px; }
+.v1-pj-fold summary { color: var(--muted); font-size: 14px; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.v1-pj-fold > p { margin: 4px 0; font-size: 14px; }
+.v1-pj-tied { margin: 4px 16px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.v1-pj-link { color: var(--text); }
+.v1-pj-link-done { color: var(--muted); }
+.v1-pj-now { margin: 14px 16px 2px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.v1-pj-now b { margin-right: 4px; }
+.v1-pj-now-waiting b { color: var(--attn-text); }
+.v1-pj-now-stuck b { color: var(--danger-text); }
+.v1-pj-now-done b { color: var(--done-text); }
+.v1-pj-since { margin: 0 16px 4px; }
+.v1-pj-now ~ .v1-pj-steps { margin: 2px 16px 0; }
+.v1-pj-go { margin: 10px 16px 0; }
+.v1-pj-waiting, .v1-pj-left { margin: 12px 0; }
+.v1-pj-card { margin: 8px 16px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); border-left: 3px solid var(--attn); border-radius: var(--radius-md); }
+.v1-pj-card p { margin: 0 0 4px; line-height: 1.45; overflow-wrap: anywhere; }
+.v1-pj-left ul { margin: 4px 16px; padding-left: 18px; line-height: 1.5; }
 .v1-pj-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .v1-pj-btn {
   min-height: 36px;

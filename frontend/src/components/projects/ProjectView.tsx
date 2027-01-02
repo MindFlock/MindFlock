@@ -1,64 +1,109 @@
-/** One project's page (PROJECTS-DESIGN §3), top to bottom:
+/** One project's page (w200): the place you come back to. Arriving, two
+ * lines say where it stands (THE MEASURE): what it is doing now, and what
+ * finished since you last looked. Top to bottom:
  *
- *   1. name, state word, last touched, who it is for · Tell … · ⋯
- *   2. the lede: three sentences to read out loud, each opening its evidence,
- *      then when it will be done (the estimate with its basis)
- *   2½. how far it goes by itself (./Limit), one line
- *   3. three boxes: In the way (whose move, the answer right there, and what
- *      happens if you don't answer) · Happening now · Next
- *   4. the finish line with its proof (./FinishLine)
- *   5. who waits for it
- *   6. what was decided (when anything was)
- *   7. work in it, each row with Move…
+ *   1. its name, "needs you: N", ⋯ (rename, reports to, merge, a ticket, a
+ *      finish line, the resume command, not a project); one line under it:
+ *      the last change, who it reports to, what it is tied to (PRs, tickets)
+ *   2. Now, ending in the page's one filled button ("Open billing-export");
+ *      what moves meanwhile; Since you last looked; the steps
+ *   3. Needs you: its cards answered in place (./CardInPlace)
+ *   4. its sessions: a press goes to one; ⋯ moves it or splits it off
+ *   5. what is left before it is done (and its finish line when it has one)
+ *   6. History, folded
  *
- * Everything is the server's words; what it does not know it says, in
- * italics (`unknown`), never a blank. */
+ * Every word is the server's (core.project_rows): the same row the list,
+ * Home and the phone show. Nothing is asked first; every change is a menu
+ * entry, afterwards. */
 
-import { useState } from "react";
+import { Picker } from "../ui/Picker";
+import { useEffect, useState } from "react";
 import { Icon, type IconName } from "../../icons";
 import { btnClass } from "../ui/Button";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { toast } from "../../lib/toast";
-import { copyText } from "../../lib/clipboard";
 import { openReports } from "../reports/address";
-import { openHash, openProjects, openTell } from "./address";
-import { selectSession } from "../../lib/sessionActions";
-import { useUi } from "../../state/store";
+import { openProjects, openTell } from "./address";
 import { FinishLine } from "./FinishLine";
 import { LimitLine } from "./Limit";
-import { openFact, opens } from "./openFact";
-import { deleteWithUndo } from "./pendingDelete";
-import { andList, stateLabel, toneOf, touchedWords, ifNoAnswerWords } from "./projectWords";
-import { errorWords, moveSession, renameProject, type ListRow, type Person, type ProjectPage, type WorkRow } from "./projectsApi";
-import { StateMark } from "./ProjectsList";
+import { openFact } from "./openFact";
+import { andList, nowWord } from "./projectWords";
+import { CardInPlace } from "./CardInPlace";
+import { STATES, type StateId } from "../../words";
+import { Steps, StateMark } from "./ProjectsList";
+import { copyText } from "../../lib/clipboard";
+import {
+  addTicket,
+  errorWords,
+  markLooked,
+  mergeProject,
+  moveSession,
+  notAProject,
+  renameProject,
+  setReportsTo,
+  splitOut,
+  type Delivered,
+  type ListRow,
+  type ProjectPage,
+  type Row,
+  type WorkRow,
+} from "./projectsApi";
+
+type Other = Pick<ListRow, "id" | "name">;
+
+/** The row, from the page (an older server's page has none: the few words
+ * it had stand in). */
+export function rowOf(page: ProjectPage): Row {
+  if (page.row) return page.row;
+  return {
+    id: page.id,
+    name: page.name,
+    hash: "#projects/" + page.id,
+    kept: page.kept !== false,
+    sessions: page.work.length,
+    status: page.state?.label || "",
+    steps: [],
+    step: "",
+    needs_you: 0,
+    needs_you_hash: "",
+    cards: [],
+    reports_to: page.people.map((p) => p.name),
+    touched_at: page.touched_at,
+    touched_words: page.touched_words || "",
+    group: "idle",
+    done_at: 0,
+    folded: false,
+    live: true,
+    now: { text: page.now?.text || "", kind: "idle" },
+    since: { since_at: 0, since_words: "", text: "", count: 0, items: [] },
+  };
+}
+
+/** Open a session's tile by lineage id (the grid; Projects is its own view). */
+function openSessionOf(lineage_id: string, work: readonly WorkRow[]) {
+  openFact({ id: "", kind: "session", text: "", at: 0, age_s: 0, device: null, open: { session: lineage_id } }, work);
+}
 
 // ---- 1. the head -------------------------------------------------------------------
 
-function NameEdit({ page, onDone }: { page: ProjectPage; onDone(): void }) {
-  const [name, setName] = useState(page.name);
-  const save = async () => {
-    const n = name.trim();
-    if (!n || n === page.name) return onDone();
-    try {
-      await renameProject(page.id, n);
-      onDone();
-    } catch (e) {
-      toast(errorWords(e, "Couldn't rename it."), { error: true });
-    }
-  };
+function InlineForm({ label, start, button, onSave, onDone }: { label: string; start: string; button: string; onSave(v: string): Promise<void>; onDone(): void }) {
+  const [v, setV] = useState(start);
   return (
     <form
       className="pj-rename"
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        const t = v.trim();
+        if (t === start.trim()) return onDone();
+        void onSave(t).then(onDone, (err) => toast(errorWords(err, "Couldn't save it."), { error: true }));
       }}>
       <input
         className="ui-field-input pj-rename-input"
-        aria-label="The project's name"
-        value={name}
+        aria-label={label}
+        placeholder={label}
+        value={v}
         autoFocus
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -67,7 +112,7 @@ function NameEdit({ page, onDone }: { page: ProjectPage; onDone(): void }) {
         }}
       />
       <button type="submit" className={btnClass("primary", "sm")}>
-        Rename
+        {button}
       </button>
       <button type="button" className={btnClass("ghost", "sm")} onClick={onDone}>
         Cancel
@@ -76,15 +121,96 @@ function NameEdit({ page, onDone }: { page: ProjectPage; onDone(): void }) {
   );
 }
 
-function MoreMenu({ page, onRename }: { page: ProjectPage; onRename(): void }) {
+function MergeForm({ page, projects, onDone }: { page: ProjectPage; projects: readonly Other[]; onDone(): void }) {
+  const others = projects.filter((p) => p.id !== page.id);
+  const [to, setTo] = useState(others[0]?.id || "");
+  if (!others.length) {
+    return (
+      <p className="pj-quiet pj-form">
+        There is no other project to merge it into.{" "}
+        <button type="button" className={btnClass("ghost", "sm")} onClick={onDone}>
+          Close
+        </button>
+      </p>
+    );
+  }
+  const go = async () => {
+    const target = others.find((p) => p.id === to);
+    if (!target) return;
+    try {
+      const p = await mergeProject(page.id, target.id);
+      toast(`Merged ${page.name} into ${target.name}.`);
+      openProjects({ id: p.id });
+    } catch (e) {
+      toast(errorWords(e, "Couldn't merge them."), { error: true });
+    }
+  };
+  return (
+    <form
+      className="pj-rename pj-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}>
+      <span className="pj-quiet">Merge {page.name} into</span>
+      <Picker
+        id="pj-merge-to"
+        label="Project"
+        value={to}
+        onChange={setTo}
+        items={others.map((p) => ({ id: p.id, label: p.name }))}
+      />
+      <button type="submit" className={btnClass("primary", "sm")}>
+        Merge
+      </button>
+      <button type="button" className={btnClass("ghost", "sm")} onClick={onDone}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+type Form = "" | "rename" | "reports" | "merge" | "finish" | "limit" | "ticket";
+
+function MoreMenu({ page, row, onForm }: { page: ProjectPage; row: Row; onForm(f: Form): void }) {
   const m = useMenuTrigger();
+  const tellWho = row.reports_to[0] || "";
   const entries: MenuEntry[] = [
-    { id: "rename", label: "Rename", icon: "edit", onSelect: onRename },
+    { id: "rename", label: "Rename", icon: "edit", onSelect: () => onForm("rename") },
+    { id: "reports", label: row.reports_to.length ? "Change who it reports to" : "Reports to…", icon: "account", onSelect: () => onForm("reports") },
+    { id: "merge", label: "Merge into…", icon: "merge", onSelect: () => onForm("merge") },
+    { id: "ticket", label: "Add a ticket…", icon: "stop-ticket", onSelect: () => onForm("ticket") },
+    ...(page.statements.length ? [] : [{ id: "finish", label: "Add a finish line", icon: "check" as IconName, onSelect: () => onForm("finish") }]),
+    ...(page.limit ? [{ id: "limit", label: "How far it goes by itself", icon: "route" as IconName, onSelect: () => onForm("limit") }] : []),
+    ...(tellWho ? [{ id: "tell", label: `Tell ${tellWho} what changed`, icon: "send" as IconName, onSelect: () => openTell(tellWho) }] : []),
+    ...(page.go?.resume
+      ? [
+          {
+            id: "resume",
+            label: "Copy resume command",
+            icon: "copy" as IconName,
+            detail: page.go.title,
+            onSelect: () => void copyText(page.go!.resume!).then((ok) => toast(ok ? "Resume command copied" : "Couldn't copy")),
+          },
+        ]
+      : []),
     { id: "numbers", label: "Numbers", icon: "queue", detail: "merged, sent back, time", onSelect: () => openReports() },
-    { id: "delete", label: "Delete project", icon: "trash", danger: true, sub: "Its sessions stay; only the project goes.", onSelect: () => {
-      deleteWithUndo(page.id, page.name);
-      openProjects({ id: "" });
-    } },
+    { kind: "group" },
+    {
+      id: "not",
+      label: "Not a project",
+      icon: "x",
+      danger: true,
+      sub: "Its sessions stay; it is not shown here again.",
+      onSelect: () =>
+        void notAProject(page.id).then(
+          () => {
+            toast(`${page.name} is not shown as a project any more.`);
+            openProjects({ id: "" });
+          },
+          (e) => toast(errorWords(e, "Couldn't do that."), { error: true })
+        ),
+    },
   ];
   return (
     <>
@@ -96,248 +222,170 @@ function MoreMenu({ page, onRename }: { page: ProjectPage; onRename(): void }) {
   );
 }
 
-/** The person Tell opens for: the first who cares about something that
- * changed, else the first named. */
-function tellTarget(people: readonly Person[]): string {
-  return people[0]?.name || "";
+export function TiedTo({ page }: { page: ProjectPage }) {
+  const t = page.tied_to;
+  const prs = t?.prs || [];
+  const tickets = t?.tickets || [];
+  if (!prs.length && !tickets.length) return null;
+  return (
+    <span className="pj-tied">
+      {prs.map((p) => (
+        <a key={p.url} className="pj-link" href={p.url} target="_blank" rel="noopener noreferrer">
+          <Icon name="pr" size={12} />
+          {p.number ? `PR #${p.number}` : "pull request"}
+          {p.merged ? " (merged)" : ""}
+        </a>
+      ))}
+      {tickets.map((k) => {
+        const words = (
+          <>
+            <Icon name={k.done ? "check" : "stop-ticket"} size={12} />
+            {k.name && k.name !== k.id ? `${k.id.toUpperCase()} ${k.name}` : k.id.toUpperCase()}
+          </>
+        );
+        return k.url ? (
+          <a key={k.id} className={"pj-link" + (k.done ? " is-done" : "")} href={k.url} target="_blank" rel="noopener noreferrer">
+            {words}
+          </a>
+        ) : (
+          <span key={k.id} className={"pj-link" + (k.done ? " is-done" : "")}>
+            {words}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
-function Head({ page }: { page: ProjectPage }) {
-  const [renaming, setRenaming] = useState(false);
-  const who = page.people.map((p) => p.name);
-  const target = tellTarget(page.people);
-  const touched = touchedWords(page);
+function Head({ page, row, projects, needs }: { page: ProjectPage; row: Row; projects: readonly Other[]; needs: number }) {
+  const [form, setForm] = useState<Form>("");
+  const done = () => setForm("");
   return (
-    <header className="pj-page-head">
-      {renaming ? (
-        <NameEdit page={page} onDone={() => setRenaming(false)} />
-      ) : (
-        <h1 className="pj-page-title" onDoubleClick={() => setRenaming(true)}>
+    <>
+      <header className="pj-page-head">
+        <StateMark needs={needs} />
+        <h1 className="pj-page-title" onDoubleClick={() => setForm("rename")}>
           {page.name}
         </h1>
+        {needs > 0 && <span className="pj-needs-n">needs you: {needs}</span>}
+        <span className="pj-grow" />
+        <span className="pj-head-acts">
+          <MoreMenu page={page} row={row} onForm={setForm} />
+        </span>
+      </header>
+      {/* One line: when it last changed, who it reports to, and what it is
+          tied to (its pull requests, tickets). Its sessions are counted
+          once, on their own heading. */}
+      <p className="pj-page-meta">
+        {row.touched_words && <span className="pj-quiet">last change {row.touched_words}</span>}
+        {row.reports_to.length > 0 && <span className="pj-quiet">reports to {andList(row.reports_to)}</span>}
+        <TiedTo page={page} />
+      </p>
+      {form === "ticket" && (
+        <InlineForm label="The ticket's id, like SC-123" start="" button="Add" onSave={(v) => (v ? addTicket(page.id, v).then(() => undefined) : Promise.resolve())} onDone={done} />
       )}
-      <span className={"pj-word is-" + toneOf(page.state.word)}>
-        <StateMark word={page.state.word} />
-        {stateLabel(page.state)}
-      </span>
-      <span className="pj-quiet pj-page-meta">
-        {touched && <>last touched {touched}</>}
-        {touched && " · "}
-        {who.length ? <>for {andList(who)}</> : <em className="pj-unknown">nobody named as waiting for it</em>}
-      </span>
-      <span className="pj-grow" />
-      <span className="pj-head-acts">
-        <button type="button" className={btnClass("secondary", "sm")} id="pj-tell" onClick={() => openTell(target)}>
-          <Icon name="send" size={12} />
-          {target ? `Tell ${target}…` : "Tell someone…"}
-        </button>
-        <MoreMenu page={page} onRename={() => setRenaming(true)} />
-      </span>
-    </header>
+      {form === "rename" && <InlineForm label="The project's name" start={page.name} button="Rename" onSave={(v) => renameProject(page.id, v).then(() => undefined)} onDone={done} />}
+      {form === "reports" && (
+        <InlineForm
+          label="Reports to (names, with commas)"
+          start={row.reports_to.join(", ")}
+          button="Save"
+          onSave={(v) =>
+            setReportsTo(
+              page.id,
+              v
+                .split(",")
+                .map((x) => x.trim())
+                .filter(Boolean)
+            ).then(() => undefined)
+          }
+          onDone={done}
+        />
+      )}
+      {form === "merge" && <MergeForm page={page} projects={projects} onDone={done} />}
+      {form === "limit" && <LimitLine page={page} />}
+      {form === "finish" && <FinishLine page={page} editing onEditing={(on) => !on && done()} />}
+    </>
   );
 }
 
-// ---- 2. the lede -------------------------------------------------------------------
+// ---- 2. now · since you last looked --------------------------------------------------
 
-function Lede({ page, onPropose }: { page: ProjectPage; onPropose?(): void }) {
-  const l = page.lede;
-  // No finish line yet: the lede says so, with the one press that sets it
-  // (fault 13); the When line ("no finish line to measure against") goes.
-  const none = !page.statements.length;
-  const text = l.sentences.map((s) => s.text).join(" ");
-  // Only what a reader needs from the foot: how old it is when a computer
-  // is not answering ("as of 3 h ago (mac-mini is off)").
-  const foot = (l.foot || "").split(" · ").find((p) => p.startsWith("as of")) || "";
+function DeliveredList({ items }: { items: readonly Delivered[] }) {
+  if (!items.length) return null;
   return (
-    <div className="pj-lede-wrap">
-      <p className="pj-lede">
-        {l.sentences.map((s, i) =>
-          opens(s.opens) ? (
-            // A span, not a button: a sentence must wrap like the text it is.
-            <span
-              key={i}
-              role="link"
-              tabIndex={0}
-              className="pj-sentence"
-              onClick={() => openFact(s.opens, page.work)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openFact(s.opens, page.work);
-                }
-              }}>
-              {s.text}
-            </span>
+    <ul className="pj-delivered">
+      {items.map((d, i) => (
+        <li key={i}>
+          {d.link ? (
+            <a className="pj-link" href={d.link} target="_blank" rel="noopener noreferrer">
+              {d.text}
+            </a>
           ) : (
-            <span key={i}>{s.text}</span>
-          )
-        ).flatMap((el, i) => (i ? [" ", el] : [el]))}
-      </p>
-      {page.estimate && !(none && page.estimate.kind === "no_finish") && (
-        <p className={"pj-estimate is-" + page.estimate.kind}>
-          <span className="pj-estimate-head">When:</span> <b>{page.estimate.short}</b>: {page.estimate.basis}.
-        </p>
-      )}
-      <p className="pj-lede-foot pj-quiet">
-        <span>{foot && foot[0].toUpperCase() + foot.slice(1) + "."}</span>
-        {none && onPropose && (
-          <button type="button" className={btnClass("primary", "sm")} id="pj-propose" onClick={onPropose}>
-            Propose a finish line
+            <span>{d.text}</span>
+          )}
+          {d.age_words && <span className="pj-quiet"> · {d.age_words}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The two lines on arrival (THE MEASURE): the person's move, or what
+ * moves, with the one filled button at its end ("Open billing-export");
+ * then what changed since they last looked; then the steps. */
+export function Arrival({ row, go, work = [] }: { row: Row; go?: ProjectPage["go"]; work?: readonly WorkRow[] }) {
+  // With cards the line is their count ("3 things need you"): the first
+  // card, open right under it, says what it is, so it is said once.
+  const n = row.cards.length;
+  const word = n ? "" : nowWord(row.now.kind) || "Now";
+  const text = n ? (n === 1 ? "1 thing needs you" : `${n} things need you`) : row.now.text || row.status;
+  return (
+    <section className="pj-arrive" aria-label="Where it stands">
+      <p className={"pj-now is-" + row.now.kind}>
+        {word && <span className="pj-now-word">{word}</span>}
+        <span className="pj-now-text">{text}</span>
+        {go && (
+          <button type="button" className={btnClass("primary", "sm") + " pj-go"} id="pj-go" onClick={() => openSessionOf(go.lineage_id, work)}>
+            Open {go.title}
+            <Icon name="chev-r" size={12} />
           </button>
         )}
-        <button type="button" className={btnClass("secondary", "sm")} onClick={() => void copyText(text).then((ok) => toast(ok ? "Copied." : "Couldn't copy: select the words instead."))}>
-          <Icon name="copy" size={12} />
-          Copy
-        </button>
       </p>
-      {page.unknown
-        .filter((u) => !/^Nobody named|^No finish line/.test(u))
-        .map((u) => (
-          <p key={u} className="pj-unknown-line">
-            <em className="pj-unknown">{u}.</em>
-          </p>
-        ))}
-    </div>
-  );
-}
-
-// ---- 3. the three boxes ----------------------------------------------------------------
-
-/** The server's action for the box, when it sent a usable one. */
-export function wayAct(w: ProjectPage["in_the_way"]): { label: string; hash: string; ship?: string } | null {
-  const a = w.act;
-  if (!a || typeof a.label !== "string" || typeof a.hash !== "string") return null;
-  const label = a.label.trim();
-  const ship = typeof a.ship === "string" && a.ship.trim() ? { ship: a.ship.trim() } : {};
-  return label && a.hash.startsWith("#") ? { label, hash: a.hash, ...ship } : null;
-}
-
-/** The box's button: a session's work waiting to ship opens its diff, where
- * it ships (the top box's "ship X" does the same); else its address. */
-function doAct(act: { hash: string; ship?: string }) {
-  if (act.ship) {
-    // Projects is a view of its own: the session's tile is on the grid.
-    useUi.getState().setView("grid");
-    selectSession(act.ship, { open: true });
-    useUi.getState().openDiff(act.ship);
-    return;
-  }
-  openHash(act.hash);
-}
-
-export function InTheWay({ page }: { page: ProjectPage }) {
-  const w = page.in_the_way;
-  const act = wayAct(w);
-  const who = w.whose_move?.who;
-  const head = who === "you" ? "In the way · your move" : who ? `In the way · ${who}’s move` : "In the way · nobody’s move";
-  const reminder = who && who !== "you" ? w.whose_move.reminder || "" : "";
-  return (
-    <div className={"pj-box is-way" + (who === "you" ? " is-you" : "")}>
-      <p className="pj-box-head">{head}</p>
-      <p className="pj-box-text">{w.text || <em className="pj-unknown">Nothing is in the way that MindFlock knows of.</em>}</p>
-      {w.card && (
-        <>
-          <p className="pj-quiet">{ifNoAnswerWords(w.card.if_no_answer)}</p>
-          <button type="button" className={btnClass("primary", "sm")} onClick={() => openHash(w.card!.hash)}>
-            Answer
-          </button>
-        </>
-      )}
-      {act && (
-        // The box's primary; with an Answer beside it, the second choice.
-        <button type="button" className={btnClass(w.card ? "secondary" : "primary", "sm")} id="pj-way-act" onClick={() => doAct(act)}>
-          {act.label}
-        </button>
-      )}
-      {reminder && (
-        <button type="button" className={btnClass("secondary", "sm")} onClick={() => void copyText(reminder).then((ok) => toast(ok ? `Copied a reminder for ${who}.` : "Couldn't copy."))}>
-          <Icon name="copy" size={12} />
-          Copy a reminder
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Boxes({ page }: { page: ProjectPage }) {
-  return (
-    <div className="pj-boxes">
-      <InTheWay page={page} />
-      <div className="pj-box">
-        <p className="pj-box-head">Happening now</p>
-        <p className="pj-box-text">{page.now.text || <em className="pj-unknown">Nothing is working on it right now.</em>}</p>
-      </div>
-      <div className="pj-box">
-        <p className="pj-box-head">Next</p>
-        <p className="pj-box-text">{page.next.text || <em className="pj-unknown">Not known yet.</em>}</p>
-      </div>
-    </div>
-  );
-}
-
-// ---- 5. who waits for it -----------------------------------------------------------------
-
-function People({ page }: { page: ProjectPage }) {
-  return (
-    <section className="pj-section" aria-labelledby="pj-people-h">
-      <div className="pj-section-head">
-        <h2 id="pj-people-h">Who waits for it</h2>
-        <span className="pj-quiet">MindFlock never writes to them.</span>
-      </div>
-      {page.people.length ? (
-        <ul className="pj-people">
-          {page.people.map((p) => (
-            <li key={p.name} className="pj-person">
-              <span className="pj-avatar" aria-hidden="true">
-                {p.name.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="pj-person-words">
-                <b>{p.name}</b>
-                {p.role && <span className="pj-quiet"> · {p.role}</span>}
-                {p.from && <span className="pj-quiet"> · from {p.from === "you" ? "you" : "the " + p.from}</span>}
-              </span>
-              <span className="pj-quiet pj-person-told">{p.told_words ? `told ${p.told_words}` : p.told_at ? "told before" : "not told yet"}</span>
-              <button type="button" className={btnClass("ghost", "sm")} onClick={() => openTell(p.name)}>
-                What changed since you told {p.name}
-                <Icon name="chev-r" size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>
-          <em className="pj-unknown">Nobody named as waiting for it.</em>{" "}
-          <button type="button" className={btnClass("quiet", "sm")} onClick={() => openTell("")}>
-            Tell someone…
-          </button>
-        </p>
-      )}
+      {row.now.moving && <p className="pj-moving">{row.now.moving}</p>}
+      <p className="pj-since">
+        <span className="pj-quiet">{row.since.text}</span>
+      </p>
+      <p className="pj-status">
+        <Steps steps={row.steps} />
+      </p>
     </section>
   );
 }
 
-// ---- 6. decisions --------------------------------------------------------------------------
+// ---- 3. needs you ----------------------------------------------------------------------------
 
-function Decisions({ page }: { page: ProjectPage }) {
-  if (!page.decisions.length) return null;
+/** Its Needs you cards, answered in place (./CardInPlace): one a session,
+ * the first one's button the only filled one. */
+function NeedsYouCards({ row }: { row: Row }) {
+  if (!row.cards.length) return null;
+  const seen = new Set<string>();
+  const cards = row.cards.filter((c) => {
+    const k = c.title || c.id;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   return (
-    <section className="pj-section" aria-labelledby="pj-dec-h">
+    <section className="pj-section" aria-labelledby="pj-wait-h">
       <div className="pj-section-head">
-        <h2 id="pj-dec-h">What was decided</h2>
+        <h2 id="pj-wait-h">Needs you</h2>
+        <span className="pj-quiet">{row.cards.length}</span>
       </div>
-      <ul className="pj-decisions">
-        {page.decisions.map((d, i) => (
-          <li key={d.id || i}>
-            {d.asked && <p className="pj-quiet">{d.asked}</p>}
-            <p>
-              {d.said || d.text}
-              <span className="pj-quiet">
-                {" · "}
-                {[d.by === "default" ? "nobody answered, so the default" : "you", d.at_words, d.statement ? `point ${d.statement.n}` : ""].filter(Boolean).join(" · ")}
-              </span>
-            </p>
-            {d.why && <p className="pj-quiet">Why: {d.why}</p>}
-            {d.others?.length ? <p className="pj-quiet">Also possible: {d.others.join("; ")}.</p> : null}
+      <ul className="pj-cards">
+        {cards.map((c, i) => (
+          <li key={c.id || c.hash}>
+            <CardInPlace card={c} first={i === 0} />
           </li>
         ))}
       </ul>
@@ -345,131 +393,155 @@ function Decisions({ page }: { page: ProjectPage }) {
   );
 }
 
-// ---- 7. work in it ----------------------------------------------------------------------------
+// ---- 4. its sessions -----------------------------------------------------------------------
 
-const ICON: Record<string, IconName> = {
-  working: "st-working",
-  asks: "st-asks",
-  needs_input: "st-asks",
-  review: "st-review",
-  paused: "st-paused",
-  failed: "st-failed",
-  offline: "st-offline",
-  waiting: "st-waiting",
-  landed: "st-landed",
-  done: "st-landed",
+/** A session's mark: the same marks the sessions list uses (words STATES). */
+const STATE_OF: Record<string, StateId> = {
+  working: "working",
+  running: "working",
+  asks: "asks",
+  waiting: "asks",
+  paused: "paused",
+  failed: "failed",
+  offline: "offline",
+  gone: "offline",
+  closed: "idle",
+  landed: "landed",
+  done: "landed",
+  idle: "idle",
 };
 
-function workIcon(s: string): IconName {
-  return ICON[s] || "st-idle";
-}
-
-function isDone(r: WorkRow): boolean {
-  return ["closed", "gone", "deleted", "landed", "done"].includes(r.state_icon);
-}
-
-function MoveMenu({ page, row, projects }: { page: ProjectPage; row: WorkRow; projects: readonly Pick<ListRow, "id" | "name">[] }) {
+function SessionMenu({ page, row, projects }: { page: ProjectPage; row: WorkRow; projects: readonly Other[] }) {
   const m = useMenuTrigger();
   const name = row.title || "this session";
-  const go = async (to: Pick<ListRow, "id" | "name"> | null) => {
+  const move = async (to: Other | null) => {
     try {
       await moveSession(page.id, row.lineage_id, to ? to.id : null);
-      toast(to ? `Moved ${name} to ${to.name}.` : `${name} is no longer in ${page.name}.`, to ? { link: { label: "Open " + to.name, onClick: () => openProjects({ id: to.id }) } } : undefined);
+      toast(to ? `Moved ${name} to ${to.name}.` : `${name} is no longer in ${page.name}.`);
     } catch (e) {
       toast(errorWords(e, "Couldn't move it."), { error: true });
     }
   };
+  const split = async () => {
+    try {
+      const p = await splitOut(page.id, row.lineage_id);
+      toast(`${name} is a project of its own now.`, { link: { label: "Open it", onClick: () => openProjects({ id: p.id }) } });
+    } catch (e) {
+      toast(errorWords(e, "Couldn't split it off."), { error: true });
+    }
+  };
   const others = projects.filter((p) => p.id !== page.id);
   const entries: MenuEntry[] = [
-    ...others.map((p) => ({ id: p.id, label: p.name, onSelect: () => void go(p) })),
+    ...(page.work.length > 1 ? [{ id: "split", label: "Make it a project of its own", onSelect: () => void split() }] : []),
+    ...others.map((p) => ({ id: p.id, label: "Move to " + p.name, onSelect: () => void move(p) })),
     ...(others.length ? [{ kind: "group" as const }] : []),
-    { id: "out", label: "Out of this project", onSelect: () => void go(null) },
+    { id: "out", label: "Out of this project", onSelect: () => void move(null) },
   ];
   return (
     <>
       <button type="button" className={btnClass("quiet", "sm")} {...m.triggerProps} aria-label={"Move " + name + "…"}>
-        Move…
+        <Icon name="more" size={12} />
       </button>
-      {m.open && <Menu {...m.menuProps} label={"Move " + name} entries={entries} />}
+      {m.open && <Menu {...m.menuProps} label={name} entries={entries} />}
     </>
   );
 }
 
-function KeepLink({ page, row }: { page: ProjectPage; row: WorkRow }) {
-  return (
-    <button
-      type="button"
-      className={btnClass("quiet", "sm")}
-      onClick={() =>
-        void moveSession(page.id, row.lineage_id, page.id).then(
-          () => toast(`Kept ${row.title || "it"} in ${page.name}.`),
-          (e) => toast(errorWords(e, "Couldn't keep it."), { error: true })
-        )
-      }>
-      Keep
-    </button>
-  );
-}
-
-function WorkLine({ page, row, projects }: { page: ProjectPage; row: WorkRow; projects: readonly Pick<ListRow, "id" | "name">[] }) {
-  const title = row.title || <em className="pj-unknown">a session no computer lists now</em>;
-  return (
-    <li className="pj-work-row" data-session={row.lineage_id}>
-      <Icon name={workIcon(row.state_icon)} size={14} />
-      {row.title ? (
-        <button type="button" className={btnClass("quiet", "sm") + " pj-work-title"} onClick={() => openFact({ id: "", kind: "session", text: "", at: 0, age_s: 0, device: null, open: { session: row.lineage_id } }, page.work)}>
-          {title}
-        </button>
-      ) : (
-        <span className="pj-work-title">{title}</span>
-      )}
-      <span className="pj-work-line">
-        {row.why ? row.why : row.line}
-        {row.also_in?.length ? <span className="pj-quiet"> · also in {row.also_in.map((a) => a.name).join(", ")}</span> : null}
-      </span>
-      <span className="pj-work-acts">
-        {row.why && <KeepLink page={page} row={row} />}
-        <MoveMenu page={page} row={row} projects={projects} />
-      </span>
-      <span className="pj-quiet pj-work-device">{row.device || "this computer"}</span>
-    </li>
-  );
-}
-
-function Work({ page, projects }: { page: ProjectPage; projects: readonly Pick<ListRow, "id" | "name">[] }) {
-  const [all, setAll] = useState(false);
-  const live = page.work.filter((r) => !isDone(r));
-  const done = page.work.filter(isDone);
-  const fold = done.length > 0 && page.work.length > 5 && !all;
-  const shown = fold ? live : page.work;
-  const devices = new Set(page.work.map((r) => r.device || "this computer"));
+function Sessions({ page, projects }: { page: ProjectPage; projects: readonly Other[] }) {
+  if (!page.work.length) {
+    return (
+      <section className="pj-section" aria-labelledby="pj-work-h">
+        <div className="pj-section-head">
+          <h2 id="pj-work-h">Sessions</h2>
+        </div>
+        <p className="pj-quiet">No session is open in it now.</p>
+      </section>
+    );
+  }
   return (
     <section className="pj-section" aria-labelledby="pj-work-h">
       <div className="pj-section-head">
-        <h2 id="pj-work-h">Work in it</h2>
-        <span className="pj-quiet">
-          {page.work.length} {page.work.length === 1 ? "session" : "sessions"}
-          {devices.size > 1 ? ` on ${devices.size} computers` : ""}
-        </span>
+        <h2 id="pj-work-h">Sessions</h2>
+        <span className="pj-quiet">{page.work.length}</span>
       </div>
-      {page.work.length ? (
-        <ul className="pj-work">
-          {shown.map((r) => (
-            <WorkLine key={r.lineage_id} page={page} row={r} projects={projects} />
-          ))}
-          {fold && (
-            <li className="pj-work-row is-fold">
-              <button type="button" className={btnClass("quiet", "sm")} onClick={() => setAll(true)}>
-                <Icon name="chev-r" size={12} />
-                {done.length} more, done
+      {/* Pressing a row goes to that session (its name's button stretches
+          over the row); the ⋯ keeps the rest. */}
+      <ul className="pj-work">
+        {page.work.map((r) => (
+          <li key={r.lineage_id} className={"pj-work-row" + (r.title ? " is-open" : "")} data-session={r.lineage_id}>
+            <Icon name={STATES[STATE_OF[r.state_icon] || "idle"].icon as IconName} size={16} />
+            {r.title ? (
+              <button type="button" className="pj-work-title pj-work-open" onClick={() => openSessionOf(r.lineage_id, page.work)}>
+                {r.title}
               </button>
-            </li>
-          )}
+            ) : (
+              <span className="pj-work-title pj-quiet">a session no computer lists now</span>
+            )}
+            <span className="pj-work-line">{r.line}</span>
+            <span className="pj-quiet pj-work-device">{r.device ? "on " + r.device : ""}</span>
+            <span className="pj-work-acts">
+              <SessionMenu page={page} row={r} projects={projects} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---- 5. what is left --------------------------------------------------------------------------
+
+function Left({ page }: { page: ProjectPage }) {
+  const left = page.left || [];
+  const held = (page.limit?.held?.length || 0) + (page.limit?.alone?.length || 0) > 0;
+  if (!left.length && !page.statements.length && !held) return null;
+  return (
+    <section className="pj-section" aria-labelledby="pj-left-h">
+      <div className="pj-section-head">
+        <h2 id="pj-left-h">Left before it is done</h2>
+      </div>
+      {left.length > 0 ? (
+        <ul className="pj-left">
+          {left.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
         </ul>
       ) : (
-        <p>
-          <em className="pj-unknown">No session is in it now.</em>
-        </p>
+        <p className="pj-quiet">Nothing: it is done.</p>
+      )}
+      {page.statements.length > 0 && <FinishLine page={page} onEditing={() => undefined} />}
+      {held && <LimitLine page={page} />}
+    </section>
+  );
+}
+
+// ---- 6. history -------------------------------------------------------------------------------
+
+function History({ page }: { page: ProjectPage }) {
+  const [open, setOpen] = useState(false);
+  const items = page.history || [];
+  if (!items.length && !page.decisions.length) return null;
+  return (
+    <section className="pj-section pj-history" aria-label="History">
+      <button type="button" className={btnClass("quiet", "sm") + " pj-fold-head"} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "chev-d" : "chev-r"} size={12} />
+        History · {items.length + page.decisions.length}
+      </button>
+      {open && (
+        <>
+          <DeliveredList items={items} />
+          {page.decisions.length > 0 && (
+            <ul className="pj-decisions">
+              {page.decisions.map((d, i) => (
+                <li key={d.id || i}>
+                  {d.asked && <span className="pj-quiet">{d.asked} </span>}
+                  {d.said || d.text}
+                  {d.at_words && <span className="pj-quiet"> · {d.at_words}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );
@@ -477,18 +549,20 @@ function Work({ page, projects }: { page: ProjectPage; projects: readonly Pick<L
 
 // ---- the page ------------------------------------------------------------------------------
 
-export function ProjectView({ page, projects }: { page: ProjectPage; projects: readonly Pick<ListRow, "id" | "name">[] }) {
-  const [proposing, setProposing] = useState(false);
+export function ProjectView({ page, projects }: { page: ProjectPage; projects: readonly Other[] }) {
+  const row = rowOf(page);
+  const n = row.needs_you;
+  // "Since you last looked" counts from when the person leaves the page:
+  // what they read here stays on screen while they are on it.
+  useEffect(() => () => markLooked(page.id), [page.id]);
   return (
-    <article className="pj-page" data-project={page.id} data-word={page.state.word} aria-label={page.name}>
-      <Head page={page} />
-      <Lede page={page} onPropose={proposing ? undefined : () => setProposing(true)} />
-      <LimitLine page={page} />
-      <Boxes page={page} />
-      <FinishLine page={page} editing={proposing} onEditing={setProposing} />
-      <People page={page} />
-      <Decisions page={page} />
-      <Work page={page} projects={projects} />
+    <article className="pj-page" data-project={page.id} data-group={row.group} aria-label={page.name}>
+      <Head page={page} row={row} projects={projects} needs={n} />
+      <Arrival row={row} go={page.go} work={page.work} />
+      <NeedsYouCards row={row} />
+      <Sessions page={page} projects={projects} />
+      <Left page={page} />
+      <History page={page} />
     </article>
   );
 }

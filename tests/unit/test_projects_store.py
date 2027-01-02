@@ -262,17 +262,20 @@ def test_what_a_person_moved_is_never_moved_back(rows):
     assert P.on_session_created("l2", parent="lead") is None
 
 
-def test_not_one_is_never_offered_again(rows):
+def test_not_a_project_is_never_shown_again(rows):
+    """w200: what was an offer's "Not one" is a derived project's "Not a
+    project"; the same ids, so an older "Not one" still holds."""
     rows += [
         row("l1", "a", branch="alex/invoice-export", created_at=1.0),
         row("l2", "b", branch="sam/invoice-export-2", created_at=2.0),
     ]
-    offers = P.offers(rows)
-    assert len(offers) == 1 and offers[0]["why"] == "Same branch name"
-    P.not_one(offers[0]["offer_id"])
-    assert P.offers(rows) == []
+    got = P.derive(rows)
+    assert len(got) == 1 and got[0]["why"] == "Same branch name"
+    assert got[0]["name"] == "acme-app"  # its repository's one effort
+    P.not_a_project(got[0]["offer_id"])
+    assert P.derive(rows) == []
     rows += [row("l3", "c", branch="kim/invoice-export-3", created_at=3.0)]
-    assert P.offers(rows) == []  # the same group, grown: still not offered
+    assert P.derive(rows) == []  # the same group, grown: still out
 
 
 def test_a_renamed_or_moved_session_keeps_its_project(rows):
@@ -324,7 +327,9 @@ def test_a_rename_moves_every_title_the_store_holds(rows):
     assert os.stat(P.store_path()).st_mtime_ns == before
 
 
-def test_offers_group_by_certain_links_and_single_prompts(rows):
+def test_projects_sort_themselves_by_repository_and_effort(rows):
+    """w200: one repository + one effort = one project; the repository's
+    lone sessions are one more, named after it; no name twice."""
     import time
 
     now = time.time()
@@ -340,18 +345,95 @@ def test_offers_group_by_certain_links_and_single_prompts(rows):
             device_label="mini",
         ),
         row("l8", "alone", created_at=now - 20, task="Write the release notes"),
+        row("l9", "other", created_at=now - 10, repo="acme-web"),
     ]
-    offers = P.offers(rows, now=now)
-    assert offers[0]["name"] == "Invoice CSV export"
-    assert [s["lineage_id"] for s in offers[0]["sessions"]] == ["l1", "l2", "l3"]
-    assert offers[0]["why"] == "One worker tree, 2 computers"
-    assert offers[0]["proposed_statement"] == "The invoice CSV export is added"
-    assert offers[1]["why"] == "Started from your prompt; no project fits it"
-    assert [
-        o["name"]
-        for o in P.offers(rows, now=now, singles=0, limit=0)
-        if [x["lineage_id"] for x in o["sessions"]] == ["l8"]
-    ] == ["Release notes"]
+    got = P.derive(rows, now=now)
+    assert [(d["name"], [s["lineage_id"] for s in d["sessions"]]) for d in got] == [
+        ("acme-app: Invoice CSV export", ["l1", "l2", "l3"]),
+        ("acme-app", ["l8"]),
+        ("acme-web", ["l9"]),
+    ]
+    assert got[0]["why"] == "One worker tree, 2 computers"
+    # Nothing is proposed: no finish line, no offer to keep.
+    assert "proposed_statement" not in got[0]
+    # A kept project with the repository's name: the derived one steps aside.
+    P.make(name="acme-web", sessions=[], propose=False)
+    names = [d["name"] for d in P.derive(rows, now=now)]
+    assert names == [
+        "acme-app: Invoice CSV export",
+        "acme-app",
+        "acme-web: other sessions",
+    ]
+
+
+def test_the_list_carries_derived_projects_with_one_status_sentence(rows):
+    """w200: GET /api/projects has every project, kept or derived, each with
+    its status sentence and steps, and no offers."""
+    import time
+
+    now = time.time()
+    rows += [
+        row(
+            "l1",
+            "lead",
+            created_at=now - 50,
+            task="Add the invoice CSV export",
+            activity="working",
+        ),
+        row("l2", "w1", parent="lead", created_at=now - 40),
+    ]
+    got = P.board_list()
+    assert got["offers"] == []  # an older page still reads it; never filled
+    (r,) = got["projects"]
+    assert r["id"].startswith("o-") and r["kept"] is False
+    assert r["name"] == "acme-app" and r["sessions"] == 2
+    assert r["status"] == "1 working · nothing built yet"
+    assert [s["state"] for s in r["steps"]] == ["now", "todo", "todo", "todo"]
+    assert r["group"] == "working" and r["needs_you"] == 0
+    assert P.now_lines()["projects"][0]["status"] == r["status"]
+    # Its page reads as a kept one's does.
+    page = P.project_view(r["id"])
+    assert page["row"]["status"] == r["status"] and page["kept"] is False
+    assert [w["lineage_id"] for w in page["work"]] == ["l1", "l2"]
+
+
+def test_a_persons_change_keeps_a_derived_project_as_it_was(rows):
+    """w200: the first rename (or reports to, merge, split) stores the
+    derived project with its name and sessions and proposes nothing."""
+    import time
+
+    now = time.time()
+    rows += [
+        row("l1", "lead", created_at=now - 50, task="Add the invoice CSV export"),
+        row("l2", "w1", parent="lead", created_at=now - 40),
+        row("l8", "alone", created_at=now - 20, repo="acme-web"),
+    ]
+    oid = next(d["offer_id"] for d in P.derive(rows) if d["repo"] == "acme-app")
+    pid = P.kept_id(oid)
+    assert pid.startswith("p-")
+    P.rename(pid, "Invoices")
+    raw = _raw()["projects"][pid]
+    assert raw["name"] == "Invoices"
+    assert raw["finish"]["statements"] == [] and raw["people"] == []
+    assert sorted(_raw()["members"][pid]) == ["l1", "l2"]
+    assert [d["name"] for d in P.derive(rows)] == ["acme-web"]
+    # Split one session off, then merge it back.
+    new = P.split(pid, "l2")
+    assert P.memberships(rows)[new].keys() == {"l2"}
+    assert "l2" not in P.memberships(rows)[pid]
+    P._bump()
+    assert P.merge(new, pid) == pid
+    assert new not in P.projects()
+    assert set(P.memberships(rows)[pid]) == {"l1", "l2"}
+    # A repository's own project, kept: its later lone sessions sit in it.
+    web = P.kept_id(
+        next(d["offer_id"] for d in P.derive(rows) if d["repo"] == "acme-web")
+    )
+    rows += [row("l9", "later", created_at=now, repo="acme-web")]
+    P._bump()
+    page = P.project_view(web)
+    assert {w["lineage_id"] for w in page["work"]} == {"l8", "l9"}
+    assert P.derive(rows) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -532,9 +614,9 @@ ARRIVAL = (
 )
 
 
-def test_received_files_and_general_sessions_are_never_offered(rows):
+def test_received_files_and_general_sessions_are_in_no_derived_project(rows):
     # The owner saw offers named after a transfer id plus "[Files from
-    # MindFlock": those sessions are left to sort by hand.
+    # MindFlock": those sessions have no repository and sit in no project.
     import time
 
     now = time.time()
@@ -577,7 +659,7 @@ def test_received_files_and_general_sessions_are_never_offered(rows):
         ),
         row("w1", "w1", parent="plan-offsite", created_at=now - 10),
     ]
-    offers = P.offers(rows, now=now)
+    offers = P.derive(rows, now=now)
     offered = {s["lineage_id"] for o in offers for s in o["sessions"]}
     assert "l1" in offered
     assert not offered & {"r1", "r2", "r3", "g1"}
@@ -593,9 +675,7 @@ def test_received_files_and_general_sessions_are_never_offered(rows):
     ]
 
 
-def test_real_repository_sessions_are_still_offered_under_the_repository_name(
-    rows, monkeypatch
-):
+def test_real_repository_sessions_sort_under_the_repository_name(rows, monkeypatch):
     """The laptop saw one offer on a fleet of nine: the place rule must never
     leave out a session in a real checkout or in a MindFlock worktree of one.
     A row's ``repo`` is the repository's bare name (core.snapshot), and it
@@ -637,17 +717,16 @@ def test_real_repository_sessions_are_still_offered_under_the_repository_name(
         row("w2", "w2", repo="shop", parent="lead", created_at=now - 5),
     ]
     assert [P._place(r) for r in rows] == [""] * 6
-    offers = P.offers(rows, now=now)
+    offers = P.derive(rows, now=now)
     offered = {s["lineage_id"] for o in offers for s in o["sessions"]}
-    assert {"c1", "l1", "w1", "w2"} <= offered
+    assert offered == {"a1", "a2", "c1", "l1", "w1", "w2"}
     tree = next(o for o in offers if len(o["sessions"]) == 3)
-    assert tree["name"] and "worker tree" in tree["why"]
-    assert (
-        next(o for o in offers if o["sessions"][0]["lineage_id"] == "c1")["name"]
-        == "shop"
-    )
-    # Sessions with no prompt of their own are offered only when linked.
-    assert not offered & {"a1", "a2"}
+    assert tree["name"] == "shop: Invoices page" and "worker tree" in tree["why"]
+    # w200: a lone session (a prompt of its own or none) is a line in its
+    # repository's project.
+    lone = next(o for o in offers if o["sessions"][0]["lineage_id"] == "a1")
+    assert lone["name"] == "shop"
+    assert [x["lineage_id"] for x in lone["sessions"]] == ["a1", "a2", "c1"]
 
 
 def test_a_project_made_from_received_files_is_named_for_the_place(rows):
@@ -665,7 +744,7 @@ def test_a_project_made_from_received_files_is_named_for_the_place(rows):
     assert P.make(name="Notes from work-pc", sessions=["r1"])
 
 
-def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows):
+def test_lone_sessions_of_one_repository_are_one_project(rows):
     import time
 
     now = time.time()
@@ -675,13 +754,8 @@ def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows
         )
         for i in range(6)
     ]
-    offers = P.offers(rows, now=now)
-    assert len(offers) == P.MAX_SINGLE_OFFERS
-    assert [
-        o["name"]
-        for o in P.offers(rows, now=now, singles=0, limit=0)
-        if [x["lineage_id"] for x in o["sessions"]] == ["l5"]
-    ] == ["acme-app"]
+    (one,) = P.derive(rows, now=now)
+    assert one["name"] == "acme-app" and len(one["sessions"]) == 6
 
 
 def test_a_moved_session_keeps_its_name_after_it_closes(rows):
@@ -920,3 +994,78 @@ def test_a_closed_session_with_unmerged_work_still_holds_the_point(rows, monkeyp
     }
     st, word = point()
     assert st["state"] == "true"
+
+
+def test_looking_at_a_project_moves_its_since_mark(rows):
+    """THE MEASURE: arriving says what changed since you last looked; the
+    mark is this computer's own and is never synced."""
+    import time
+
+    now = time.time()
+    rows += [row("l1", "csv", created_at=now - 50, pr_merged=True)]
+    (r,) = P.board_list()["projects"]
+    assert r["since"]["since_at"] == 0 and r["since"]["text"].startswith(
+        "1 thing finished so far: csv"
+    )
+    P.looked(r["id"])
+    (again,) = P.board_list()["projects"]
+    assert again["since"]["text"] == "Nothing new since you last looked"
+    assert not any("looked" in k for k in P.sync_list())
+    with pytest.raises(P.ProjectError):
+        P.looked("nonsense")
+
+
+def test_the_page_says_what_it_is_tied_to_and_where_to_go(rows):
+    rows += [
+        row(
+            "l1",
+            "csv",
+            pr_url="https://github.com/acme/app/pull/41",
+            activity="working",
+        ),
+        row("l2", "w1", parent="csv"),
+    ]
+    (r,) = P.board_list()["projects"]
+    page = P.project_view(r["id"])
+    assert page["tied_to"]["prs"] == [
+        {"url": "https://github.com/acme/app/pull/41", "number": 41, "merged": False}
+    ]
+    assert page["go"] == {"lineage_id": "l1", "title": "csv"}
+
+
+def test_the_list_counts_what_needs_you_outside_every_project():
+    """The judge: the nav said Needs you 9 while the rows summed to 8. The
+    rows plus ``not_in_project`` add up to the Needs you count (every card
+    in a band, core.needs_you); a card a project holds is not counted
+    twice."""
+    from backend.web.core import projects as _p
+
+    rows = [{"cards": [{"id": "a"}]}, {"cards": []}]
+    cards = [
+        {"id": "a", "band": "blocked"},
+        {"id": "b", "band": "trouble"},
+        {"id": "c", "band": "not-a-band"},
+    ]
+    assert _p._not_in_project(cards, rows) == 1
+    assert _p._not_in_project([], rows) == 0
+
+
+def test_a_project_made_before_the_list_caught_up_names_its_session(monkeypatch):
+    # The e2e: a session made, then a project with it, before the published
+    # session list had it. The page said "a session no computer lists now"
+    # until some other event came; the list catching up is enough.
+    from backend.web.core import events as E
+
+    monkeypatch.setattr(P, "_cards", lambda: [])
+    monkeypatch.setattr(P, "_work_items", lambda: {})
+    monkeypatch.setattr(P, "_schedule", lambda: None)
+    E.set_sessions_snapshot([])
+    P.watch()
+    try:
+        pid = P.make(name="Footer link names", sessions=["l1"], from_prompt="Name them")
+        assert [w["title"] for w in P.project_view(pid)["work"]] == [None]
+        E.set_sessions_snapshot([row("l1", "footer-names")])
+        assert [w["title"] for w in P.project_view(pid)["work"]] == ["footer-names"]
+    finally:
+        P.unwatch()
+        E.set_sessions_snapshot([])

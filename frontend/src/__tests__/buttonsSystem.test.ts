@@ -56,6 +56,7 @@ const ALLOWED: Record<string, string> = {
   "rv-row": "a Ready to check row: the whole row picks it",
   "pj-row-main": "a project's row on Projects (projects/ProjectsList): its mark, name, state word, one line and count; the whole row opens it",
   "pj-rail-row": "a project in the Projects page's left rail (projects/ProjectsPage): the whole row opens it",
+  "pj-work-open": "a session's row on a project's page (projects/ProjectView): its name stretches over the row, which opens the session",
   "rv-x": "icon ×: the check card's close",
   "set-nav-item": "Settings' side navigation, one entry per screen",
   "set-nav-back": "Settings page nav's first row: ← Back to your flock",

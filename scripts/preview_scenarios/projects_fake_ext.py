@@ -333,8 +333,74 @@ def _state(p: dict) -> dict:
     return {"word": p["word"], "label": p["label"], "reason": p["reason"], "since": time.time() - p["age"], "age_s": p["age"], "whose_move": p["who"], "fact": _fact(p["reason"], p["age"])}
 
 
+_GROUP = {"you": "you", "track": "working", "done": "done"}
+_NOW = {"you": "waiting", "stuck": "stuck", "track": "moving", "done": "done"}
+_STEPS = (("built", "built"), ("checked", "checked"), ("merged", "merged"), ("shipped", "shipped"))
+
+
+def _ago(s: float) -> str:
+    s = max(0, int(s))
+    if s < 60:
+        return "just now"
+    if s < H:
+        return "%d min ago" % (s // 60)
+    if s < D:
+        return "%d h ago" % (s // H)
+    return "%d d ago" % (s // D)
+
+
+def _steps(p: dict) -> List[dict]:
+    """built · checked · merged · shipped, from the points' proof (the real
+    server reads them from the sessions: core.project_rows.steps)."""
+    kinds = {x["kind"] for s in p["statements"] for x in s["proof"]}
+    need = {k for s in p["statements"] if s["state"] != "true" for k in (s.get("missing") or [])}
+    reached = {
+        "built": bool(p["work"]) or bool(kinds),
+        "checked": bool(kinds & {"test", "checked_live", "you_said"}),
+        "merged": "merged" in kinds and "merged" not in need,
+        "shipped": "deployed" in kinds and not need & {"merged", "deployed"},
+    }
+    out, current = [], False
+    for key, label in _STEPS:
+        if reached[key]:
+            state = "done"
+        elif key == "shipped" and p["word"] == "done":
+            state = "skip"
+        elif not current:
+            state, current = "now", True
+        else:
+            state = "todo"
+        out.append({"key": key, "label": label, "state": state})
+    return out
+
+
+def _w200(p: dict) -> dict:
+    """The row every surface reads (core.project_rows.row), stood in for."""
+    steps = _steps(p)
+    card = p.get("card")
+    first = p["work"][0]["title"] if p["work"] else ""
+    cards = (
+        [{"id": card["id"], "hash": card["hash"], "kind": "ask", "text": p["in_the_way"], "title": first, "since": time.time() - p["age"], "age_words": _ago(p["age"])}]
+        if card else []
+    )
+    proofs = [x for s in p["statements"] if s["state"] == "true" for x in s["proof"]]
+    latest = proofs[-1]["fact"]["text"] if proofs else ""
+    return {
+        "kept": True, "sessions": len(p["work"]), "status": p["reason"],
+        "now": {"kind": _NOW.get(p["word"], "idle"), "text": p["reason"] if p["word"] == "done" else p["in_the_way"] or p["now"] or p["reason"]},
+        "since": {"text": "1 thing finished so far: " + latest if latest else "", "count": 0},
+        "steps": steps, "step": next((x["key"] for x in steps if x["state"] == "now"), ""),
+        "needs_you": len(cards), "needs_you_hash": cards[0]["hash"] if cards else "", "cards": cards,
+        "reports_to": [x["name"] for x in p.get("people", [])],
+        "touched_words": _ago(p["age"]), "group": _GROUP.get(p["word"], "idle"),
+        "done_at": time.time() - p["age"] if p["word"] == "done" else None,
+        "folded": False, "live": True, "hash": "#projects/" + p["id"],
+    }
+
+
 def _row(p: dict) -> dict:
     return {
+        **_w200(p),
         "id": p["id"], "name": p["name"], "state": _state(p), "count": _count(p),
         "statements_dots": [s["state"] for s in p["statements"]],
         "who_waits": [x["name"] for x in p.get("people", [])], "owed": p.get("owed"),
@@ -343,12 +409,15 @@ def _row(p: dict) -> dict:
 
 
 def _list() -> dict:
-    rows = sorted(ST.projects.values(), key=lambda p: (WORDS.index(p["word"]), -p["age"] if p["word"] == "you" else p["age"]))
-    summary = {"stuck": 0, "you": 0, "no_finish": 0, "other": 0, "track": 0, "done_week": 0}
-    for p in rows:
-        summary["done_week" if p["word"] == "done" else p["word"]] += 1
+    from backend.web.core.project_rows import sort_key
+
+    rows = sorted((_row(p) for p in ST.projects.values()), key=sort_key)
+    summary = {"you": 0, "working": 0, "idle": 0, "done": 0}
+    for r in rows:
+        summary[r["group"]] += 1
     return {
-        "projects": [_row(p) for p in rows], "summary": summary, "offers": ST.offers,
+        "projects": rows, "summary": summary, "offers": [], "quiet": 0,
+        "needs_you": sum(r["needs_you"] for r in rows),
         "done_earlier": ST.done_earlier, "as_of": time.time(), "oldest_fact_age_s": 0,
         "devices_quiet": [], "knows": {"waiting_on_people": True},
     }
@@ -385,6 +454,11 @@ def _page(p: dict) -> dict:
                         "proposed_by": {"session": (p["work"][0]["title"] if p["work"] else None), "from": ["prompt", "report"]}, "edits": []},
         "people": p.get("people", []), "decisions": p.get("decisions", []), "work": p["work"],
         "unknown": [] if p.get("people") else ["Nobody named as waiting for it"],
+        "kept": True, "row": _row(p),
+        "left": [s["text"] for s in p["statements"] if s["state"] != "true"],
+        "tied_to": {"prs": [], "tickets": []},
+        "go": {"lineage_id": p["work"][0]["lineage_id"], "title": p["work"][0]["title"], "why": "open"} if p["work"] else None,
+        "history": [],
     }
     if p.get("card"):
         out["in_the_way"]["card"] = p["card"]
@@ -565,7 +639,23 @@ def told(pid: str, person: object, undo: object = None) -> dict:
     return {"told_at": known["told_at"], "undo": dict(prev, now=known["told_at"])}
 
 
-_STOOD_IN = ("board_list", "project_view", "make", "not_one", "move", "edit_statements", "rename", "set_people", "delete", "tell", "told")
+def kept_id(pid: str) -> str:
+    """Every stand-in project is kept already (core.projects.kept_id turns a
+    derived one into a kept one before a person's change)."""
+    return _get(pid)["id"]
+
+
+def now_lines() -> List[dict]:
+    from backend.web.core.project_rows import now_line
+
+    return [now_line(r) for r in _list()["projects"]]
+
+
+def looked(pid: str) -> None:
+    _get(pid)
+
+
+_STOOD_IN = ("board_list", "project_view", "make", "not_one", "move", "edit_statements", "rename", "set_people", "delete", "tell", "told", "kept_id", "now_lines", "looked")
 
 
 def _stand_in() -> str:
