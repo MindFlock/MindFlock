@@ -21,6 +21,7 @@ within ``max_checks`` / ``until``). The tests drive them with a fixed clock.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import json
 import os
 import threading
@@ -253,6 +254,13 @@ def norm(raw: dict) -> dict:
 # --------------------------------------------------------------------------- #
 # The transaction
 # --------------------------------------------------------------------------- #
+#: Set (by the routes) while a call comes from an agent or a script, not
+#: the person's page. asyncio.to_thread copies it into the store's thread.
+BY_AGENT: contextvars.ContextVar = contextvars.ContextVar(
+    "followup_by_agent", default=False
+)
+
+
 class _Tx:
     """One read-modify-write: the list (read strictly) and what to do once
     the lock is released (``effects``: events, the To-do bridge)."""
@@ -262,6 +270,10 @@ class _Tx:
         self.rows: List[dict] = _read(strict=True)
         self.dirty = False
         self.effects: List[Callable[[], None]] = []
+        #: The change is the person's answer (their page), not an agent's
+        #: call or a check: only then does leaving needs_you close the
+        #: person's to-do (:func:`_transition_effects`).
+        self.person = not BY_AGENT.get()
 
     def find(self, fid: str) -> Optional[dict]:
         return next((r for r in self.rows if r["id"] == fid), None)
@@ -710,7 +722,13 @@ def _transition_effects(tx: _Tx, before: str, row: dict) -> None:
         )
     elif before == "needs_you":
         key = todo_key(row["id"])
-        tx.effects.append(lambda: _todo_close(key))
+        if tx.person:
+            tx.effects.append(lambda: _todo_close(key))
+        else:
+            # Not the person's answer (its own check, an agent's close):
+            # the person's to-do stays, marked "the agent thinks this is
+            # done" for them to confirm (day-two audit).
+            tx.effects.append(lambda: _todo_mark(key))
     if after == "closed" and before != "closed" and closed_by_check(row):
         # A check said it worked and closed it on its own (auto_close): say
         # so, or the person never learns it happened. No push.
@@ -743,6 +761,12 @@ def _todo_upsert(entry: dict) -> None:
     from backend.web.addons.todo import store as _todo
 
     _todo.add_items([_todo.clean_new(entry)])
+
+
+def _todo_mark(key: str) -> None:
+    from backend.web.addons.todo import store as _todo
+
+    _todo.mark_agent_done([key])
 
 
 def _todo_close(key: str) -> None:
@@ -919,7 +943,9 @@ def delete(fid: str, now: Optional[float] = None) -> bool:
         tx.effects.append(lambda: _emit("addon.followup.changed", data))
         if row["status"] == "needs_you":
             key = todo_key(fid)
-            tx.effects.append(lambda: _todo_close(key))
+            tx.effects.append(
+                (lambda: _todo_close(key)) if tx.person else (lambda: _todo_mark(key))
+            )
         return True
 
     return _transact(fn, now)
@@ -1009,6 +1035,7 @@ def record_check(fid: str, check: dict, now: Optional[float] = None) -> Optional
             evidence=check.get("evidence"),
         )
         apply_verdict(row, entry, tx.now, next_times)
+        tx.person = False  # a check's report, never the person's answer
         return "checked"
 
     return _mutate(fid, fn, now)
@@ -1047,6 +1074,7 @@ def record_server_verdict(
             evidence=evidence,
         )
         apply_verdict(row, entry, tx.now, [])
+        tx.person = False  # the scheduler's own verdict
         return "checked"
 
     return _mutate(fid, fn, now)

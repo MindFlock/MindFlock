@@ -189,8 +189,12 @@ push), so the activity feed still says it happened.
 - While needs_you, a To-do item with key `followup:<id>` (kind `needs_you`,
   source `agent` for agent verdicts, `you` otherwise; session = the check
   session or the origin; text `Follow-up: <title> — <verdict in words>`;
-  details = question + summary) is open; leaving needs_you closes it
-  (`auto_closed`). Checking it off in the To-do list does NOT close the
+  details = question + summary) is open. Leaving needs_you by the person's
+  answer (Close, Snooze, an edit, Check now or Remove from their page) closes
+  it (`auto_closed`); leaving it any other way (its own next check, an
+  agent's `update_followup`, marked `X-MindFlock-Agent`) keeps it open,
+  marked `agent_done` ("the agent thinks this is done") for the person to
+  confirm. Checking it off in the To-do list does NOT close the
   follow-up — its card in the To-do window is where you decide.
 
 ## MCP tools

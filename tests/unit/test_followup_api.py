@@ -8,6 +8,7 @@ reaches the engine."""
 
 from __future__ import annotations
 
+import json
 import tempfile
 import pytest
 from fastapi import FastAPI
@@ -359,3 +360,40 @@ def test_the_notify_rule_pushes_needs_you():
     }
     assert N._fill(rule["title"], env) == "Follow-up"
     assert N._fill(rule["body"], env) == "Deploy v2 — it worked: p95 -30%"
+
+
+def _todo_of(fid):
+    items = json.loads(A.ASSIST_TODOS.read_text(encoding="utf-8"))
+    if isinstance(items, dict):
+        items = items.get("items") or []
+    return next(i for i in items if i.get("key") == "followup:%s" % fid)
+
+
+def test_only_the_persons_answer_closes_a_followups_todo(client):
+    """Day-two audit: a follow-up leaving needs_you closed the person's
+    to-do whatever moved it (an agent's close, its own next check). Now
+    only the person's answer closes it; otherwise it stays, marked "the
+    agent thinks this is done"."""
+    agent = {"X-MindFlock-Agent": "session"}
+    worked = {"verdict": "worked", "summary": "p95 -30%", "evidence": "x"}
+    rows = [add(client, auto_close=False, title="T%d" % i) for i in range(3)]
+    for row in rows:
+        r = client.post("/api/followups/%s/checks" % row["id"], json=worked)
+        assert r.json()["followup"]["status"] == "needs_you"
+        assert _todo_of(row["id"])["done"] is False
+    a, b, c = (row["id"] for row in rows)
+    # An agent closes one: the to-do stays, marked.
+    r = client.post(
+        "/api/followups/%s/close" % a, json={"outcome": "worked"}, headers=agent
+    )
+    assert r.status_code == 200 and r.json()["followup"]["status"] == "closed"
+    todo = _todo_of(a)
+    assert todo["done"] is False and isinstance(todo["agent_done"], dict)
+    # A later check moves one on: the same.
+    later = {"verdict": "not_yet", "summary": "rolling out", "next_check": "in 2h"}
+    r = client.post("/api/followups/%s/checks" % b, json=later)
+    assert r.json()["followup"]["status"] != "needs_you"
+    assert _todo_of(b)["done"] is False and _todo_of(b)["agent_done"]
+    # The person closes one from their page: its to-do closes.
+    r = client.post("/api/followups/%s/close" % c, json={"outcome": "worked"})
+    assert r.status_code == 200 and _todo_of(c)["done"] is True

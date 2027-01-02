@@ -327,3 +327,30 @@ def test_badge_must_be_an_api_path():
     for bad in ("https://evil.example/badge", "/extensions/todo/badge", ""):
         problems = validate_extension_spec("todo", dataclasses.replace(spec, badge=bad))
         assert any("badge" in p for p in problems), bad
+
+
+AGENT = {"X-MindFlock-Agent": "session"}
+
+
+def test_an_agent_cannot_tick_off_what_only_the_person_can_do(client, files):
+    """Day-two audit: an agent's update_todo(done=true) checked off a
+    needs_you to-do. It becomes "the agent thinks this is done": the item
+    stays open until the person confirms; a task is still the agent's to
+    tick off."""
+    files.write(
+        [
+            {"id": "a", "text": "Sign in to the store", "kind": "needs_you"},
+            {"id": "b", "text": "Rename the job", "done": False},
+        ]
+    )
+    url = "/api/todo/items/%s"
+    got = client.patch(url % "a", json={"done": True, "from": "w1"}, headers=AGENT)
+    todo = got.json()["todo"]
+    assert got.status_code == 200 and todo["done"] is False
+    assert todo["agent_done"]["from"] == "w1" and todo["agent_done"]["at"] > 0
+    got = client.patch(url % "b", json={"done": True}, headers=AGENT)
+    assert got.json()["todo"]["done"] is True
+    # The person's tick (their page sends no agent mark) confirms it.
+    todo = client.patch(url % "a", json={"done": True}).json()["todo"]
+    assert todo["done"] is True and "agent_done" not in todo
+    assert {i["id"]: i for i in files.read()}["a"]["done"] is True

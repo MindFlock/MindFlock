@@ -126,6 +126,17 @@ def _quiet_todos(items) -> None:
         pass
 
 
+def _from_agent(request: Request) -> bool:
+    """An agent's MindFlock tools made the request (``X-MindFlock-Agent``,
+    ``core.home_agent``)."""
+    try:
+        from backend.web.core import home_agent as _home_agent
+
+        return _home_agent.from_agent(request.scope)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 async def _is_person(request: Request) -> bool:
     """The request looks like the person's own page (the same advisory test
     as :func:`_agent_refused`)."""
@@ -317,8 +328,17 @@ class TodoAddon(Addon):
                 answer = store.clean_answer(body)
             except ValueError as err:
                 return _error(400, str(err))
+            # An agent's MindFlock tools (the MCP update_todo; they mark
+            # every request): it can't check off what only the person can
+            # do. A positive mark, so the person's own page on plain http
+            # (a phone on the LAN, no Sec-Fetch-Site) still ticks it off.
+            agent = None
+            if changes.get("done") is True and _from_agent(request):
+                agent = str(body.get("from") or "") if isinstance(body, dict) else ""
             try:
-                item, err = await _run(store.patch_item, todo_id, changes, answer)
+                item, err = await _run(
+                    store.patch_item, todo_id, changes, answer, agent
+                )
             except store.StepConflict as conflict:
                 return _error(409, str(conflict))
             except ValueError as bad:  # a PR wait with no PR to read
