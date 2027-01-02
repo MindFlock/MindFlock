@@ -624,8 +624,10 @@ def target_why(device: str, program: str = "") -> str:
                 )
         if (rep.get("power") or {}).get("on_battery"):
             return "it is on battery"
-        if (rep.get("headroom") or {}).get("room_for") == 0:
-            return "it has no room"
+        h = rep.get("headroom") or {}
+        if h.get("room_for") == 0:
+            why = str(h.get("room_words") or "").strip()
+            return "it has no room" + (": " + why if why else "")
     except Exception:  # noqa: BLE001
         return ""
     return ""

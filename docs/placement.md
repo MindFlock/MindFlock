@@ -1214,7 +1214,12 @@ that fails is the computer's reason in the candidates list):
    (Can take sessions is off)". Off for every computer until you turn it on.
 2. Its memory reads **ok**: "its memory is low", "its memory is critically
    low", "its memory can't be read".
-3. It has **room** for another session: "has no room for another session".
+3. It has **room** for another session: "has no room for another session",
+   followed by why in that computer's plain words (the report's
+   `headroom.room_words`, from `launch_gate.room_words`): "… : one more
+   agent needs about 2 GB; 6 GB is free, but 5 GB is held back: 3 GB kept
+   free for the system, 2 GB for agents still starting". A move that waits
+   for room says the same after "it has no room".
 4. It is **not on battery**: "is on battery".
 5. The session's agent has an account with **room in its pool** there (the
    report's `pools`): "has no Claude account with room: every account is at
@@ -1519,7 +1524,7 @@ the launch gate. Placement owns which computer. The agreed contract:
 
 | Direction | Call | Shape |
 |---|---|---|
-| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60, util_pct}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
+| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60, util_pct}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, room_words, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
 | fair-share → placement (admission) | `placement.where(task)` from `launch_gate.gate_auto`, only when an automatic start would queue here, outside the gate's lock, never for a person's start | `None` = queue here. `{device, reason}` = placement took the start and launches it there. |
 | fair-share → placement (offload) | `placement.offer_offload(candidates)`, at most once per 60 s | candidates `{title, cores, weight, since, background, turn_idle, why}` → the proposals and moves made |
 | both → one log | `fair_share.log_decision(source, action, title, reason, **extra)` | placement writes `source="placement"` through `placement_log.record` |

@@ -1295,6 +1295,7 @@ def headroom(*, fresh: bool = False) -> dict:
                 "available_mb": None,
             },
             "room_for": 0,
+            "room_words": "",
             "session_mb": None,
             "heavy": [],
             "offload": [],
@@ -1333,6 +1334,8 @@ def headroom(*, fresh: bool = False) -> dict:
             }
             room = b.get("room")
             out["room_for"] = int(room) if isinstance(room, int) else 0
+            # Why there is none, said plainly for the computer that asks.
+            out["room_words"] = launch_gate.room_words(b) if room == 0 else ""
             cost = a.get("cost") or {}
             out["session_mb"] = (
                 cost.get("mb") if isinstance(cost.get("mb"), int) else None

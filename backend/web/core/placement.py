@@ -297,7 +297,8 @@ def auto_target_refusal(task: Dict[str, Any], c: Dict[str, Any]) -> str:
     if lvl != "ok":
         return _MEMORY_WORDS.get(lvl, "its memory can't be read")
     if h.get("room_for") == 0:
-        return "has no room for another session"
+        why = str(h.get("room_words") or "").strip()
+        return "has no room for another session" + (": " + why if why else "")
     if (rep.get("power") or {}).get("on_battery"):
         return "is on battery"
     prog = str(task.get("program") or "")

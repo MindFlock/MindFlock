@@ -659,10 +659,12 @@ def test_headroom_has_the_contract_shape(monkeypatch):
         "available_mb": 9000,
     }
     assert h["room_for"] == 4 and h["session_mb"] == 290
+    assert h["room_words"] == ""  # room: nothing to explain
     assert set(h) == {
         "cpu",
         "memory",
         "room_for",
+        "room_words",
         "session_mb",
         "heavy",
         "offload",
