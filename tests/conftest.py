@@ -229,53 +229,68 @@ _LAUNCH_HITS: list = []
 
 @pytest.fixture(autouse=True)
 def _launches_name_no_real_folder(monkeypatch):
-    """A test fails when a launch it builds names one of the person's real
-    MindFlock or Claude folders (:func:`names_real_folder`): the line tmux
-    runs (``terminal._wrap_launch_cmd``, also where modules imported it by
-    name) and the script a provisioned launch writes
-    (``provisioned.write_launcher``). A test's real agent once ran
-    ``rm -f ~/.mindflock-assistant/.exit-markers/…`` in the person's home."""
+    """A test fails when a launch it starts names one of the person's real
+    MindFlock or Claude folders (:func:`names_real_folder`). A test's real
+    agent once ran ``rm -f ~/.mindflock-assistant/.exit-markers/…`` in the
+    person's home.
+
+    Checked at the one door each kind goes through, whoever built it and
+    under whatever name it was imported (no name is rebound):
+
+    * a line tmux is given: every tmux argv passes ``mux._check`` (``mux.run``
+      and ``mux.popen``, so ``proc.run_capped``, the command executor and the
+      Windows session host too), or ``osflags.tmux_run`` / ``tmux_exec``,
+      which run tmux without the session engine on POSIX (the heavy slot,
+      the ticket pipeline's PR runner);
+    * the script a provisioned launch writes: ``scratch.write`` of the
+      launcher file (``provisioned.write_launcher``'s one write).
+
+    Such a launch is refused there (it never runs, the script is never
+    written) and the test fails at its end."""
     bad = _LAUNCH_HITS
     bad.clear()
     try:
-        from backend.web.core import terminal as _terminal
+        from backend import osflags as _osflags
+        from backend.session import mux as _mux
         from backend.session import provisioned as _provisioned
+        from backend.session import scratch as _scratch
     except Exception:  # noqa: BLE001 — nothing to guard without them
         yield
         return
-    wrap = _terminal._wrap_launch_cmd
-    write = _provisioned.write_launcher
+    check = _mux._check
+    write = _scratch.write
+    launcher = _provisioned.LAUNCHER_BASENAME
 
-    def _wrap(cmd, session_name, *a, **k):
-        line = wrap(cmd, session_name, *a, **k)
-        hit = names_real_folder(str(line))
+    def _check(argv):
+        check(argv)
+        line = " ".join(str(a) for a in argv)
+        hit = names_real_folder(line)
         if hit:
-            bad.append("launch line of %s names %s: %s" % (session_name, hit, line))
-        return line
+            bad.append("tmux was given %s: %s" % (hit, line))
+            raise RuntimeError("test isolation: tmux was given " + hit)
 
-    def _write(*a, **k):
-        path = write(*a, **k)
-        try:
-            body = Path(path).read_text(errors="replace")
-        except OSError:
-            body = ""
-        hit = names_real_folder(body)
-        if hit:
-            bad.append("launcher %s names %s" % (path, hit))
-        return path
+    def _write(path, text, *a, **k):
+        if Path(path).name == launcher:
+            hit = names_real_folder(str(text))
+            if hit:
+                bad.append("launcher %s names %s" % (path, hit))
+                raise RuntimeError("test isolation: a launcher names " + hit)
+        return write(path, text, *a, **k)
 
-    # Every module that bound either by name (the server re-exports
-    # ``_wrap_launch_cmd``, and test_server_reexports checks it is the same
-    # object as terminal's) gets the guarded one too.
-    for name, m in list(sys.modules.items()):
-        if m is None or not (name == "backend" or name.startswith("backend.")):
-            continue
-        for attr, real, guarded in (
-            ("_wrap_launch_cmd", wrap, _wrap),
-            ("write_launcher", write, _write),
-        ):
-            if getattr(m, attr, None) is real:
-                monkeypatch.setattr(m, attr, guarded)
+    tmux_run, tmux_exec = _osflags.tmux_run, _osflags.tmux_exec
+
+    def _tmux_run(argv, *a, **k):
+        _check(list(argv))
+        return tmux_run(argv, *a, **k)
+
+    async def _tmux_exec(*argv, **k):
+        _check(list(argv))
+        return await tmux_exec(*argv, **k)
+
+    monkeypatch.setattr(_mux, "_check", _check)
+    monkeypatch.setattr(_osflags, "tmux_run", _tmux_run)
+    monkeypatch.setattr(_osflags, "tmux_exec", _tmux_exec)
+    monkeypatch.setattr(_scratch, "write", _write)
     yield
     if bad:
         pytest.fail("\n".join(bad[:5]), pytrace=False)

@@ -45,21 +45,110 @@ def test_the_guard_sees_the_real_folders():
     assert names_real_folder("%s/backend/x.py %s" % (here, sys.executable)) == ""
 
 
-def test_the_guard_catches_a_launch_naming_a_real_folder(tmp_path, monkeypatch):
-    """Both doors a launch line is built through: the module's name, and the
-    name agent_sessions bound at import."""
-    from backend.web.core import agent_sessions
-
+def _real(monkeypatch, tmp_path):
+    """A stand-in for the person's real assistant folder, named by the
+    exit markers: every launch line then names it."""
     real = tmp_path / "home" / ".mindflock-assistant"
     monkeypatch.setattr(conftest, "_REAL_STATE", (str(real),))
     monkeypatch.setattr(terminal, "_EXIT_MARKER_DIR", real / ".exit-markers")
-    terminal._wrap_launch_cmd("true", "mindflock_one")
-    agent_sessions._wrap_launch_cmd("true", "mindflock_two")
+    return real
+
+
+def _taken_hits():
     hits = list(conftest._LAUNCH_HITS)
     conftest._LAUNCH_HITS.clear()  # else this test fails at its teardown
-    assert len(hits) == 2, hits
-    assert "mindflock_one" in hits[0] and "mindflock_two" in hits[1]
+    return hits
+
+
+def test_the_guard_refuses_such_a_line_at_the_tmux_door(tmp_path, monkeypatch):
+    """Built under any name (the module's, the one agent_sessions bound at
+    import), a line naming a real folder is stopped at mux's door, before
+    tmux runs: through mux.run, mux.popen and proc.run_capped alike."""
+    import subprocess as _sp
+
+    from backend.session import mux
+    from backend.web.core import agent_sessions
+    from backend.web.core import proc
+
+    real = _real(monkeypatch, tmp_path)
+    ran = []
+    monkeypatch.setattr(_sp, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(_sp, "Popen", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(mux, "uses_host", lambda: False)
+    one = terminal._wrap_launch_cmd("true", "mindflock_one")
+    two = agent_sessions._wrap_launch_cmd("true", "mindflock_two")
+    for door, line in (
+        (mux.run, one),
+        (mux.popen, two),
+        (lambda argv: proc.run_capped(argv, timeout=5), one),
+    ):
+        with pytest.raises(RuntimeError, match="test isolation"):
+            door(["tmux", "new-session", "-d", "-s", "x", line])
+    hits = _taken_hits()
+    assert ran == [], "tmux ran it"
+    assert len(hits) == 3, hits
     assert all(str(real) in h for h in hits)
+    assert "mindflock_one" in hits[0] and "mindflock_two" in hits[1]
+
+
+def test_the_guard_refuses_it_where_tmux_runs_without_the_engine(tmp_path, monkeypatch):
+    """osflags.tmux_run and tmux_exec run tmux on POSIX without mux (the
+    heavy slot, the PR runner's new-session): the same check, before."""
+    import asyncio
+    import subprocess as _sp
+
+    from backend import osflags
+
+    real = _real(monkeypatch, tmp_path)
+    ran = []
+    monkeypatch.setattr(_sp, "run", lambda *a, **k: ran.append(a))
+
+    async def _exec(*a, **k):
+        ran.append(a)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _exec)
+    line = terminal._wrap_launch_cmd("true", "mindflock_three")
+    with pytest.raises(RuntimeError, match="test isolation"):
+        osflags.tmux_run(["tmux", "new-session", "-d", "-s", "x", line])
+    with pytest.raises(RuntimeError, match="test isolation"):
+        asyncio.run(osflags.tmux_exec("tmux", "new-session", "-d", "-s", "y", line))
+    hits = _taken_hits()
+    assert ran == [] and len(hits) == 2 and all(str(real) in h for h in hits)
+    # A line of the test's own runs as before.
+    monkeypatch.setattr(terminal, "_EXIT_MARKER_DIR", tmp_path / "own")
+    osflags.tmux_run(["tmux", "new-session", "-d", "-s", "z", "true"])
+    assert len(ran) == 1 and conftest._LAUNCH_HITS == []
+
+
+def test_the_guard_leaves_a_line_of_the_tests_own(monkeypatch):
+    import subprocess as _sp
+
+    from backend.session import mux
+
+    ran = []
+    monkeypatch.setattr(_sp, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(mux, "uses_host", lambda: False)
+    line = terminal._wrap_launch_cmd("true", "mindflock_own")
+    mux.run(["tmux", "new-session", "-d", "-s", "x", line])
+    assert len(ran) == 1 and conftest._LAUNCH_HITS == []
+
+
+def test_the_guard_refuses_a_launcher_naming_a_real_folder(tmp_path, monkeypatch):
+    """The script a provisioned launch writes, stopped at its one write:
+    nothing is written."""
+    from backend.session import provisioned, scratch
+
+    real = _real(monkeypatch, tmp_path)
+    keep = tmp_path / "keep"
+    keep.mkdir()
+    path = keep / provisioned.LAUNCHER_BASENAME
+    with pytest.raises(RuntimeError, match="test isolation"):
+        scratch.write(path, "#!/bin/sh\nrm -f %s/.exit-markers/x.code\n" % real)
+    assert not path.exists()
+    # Another scratch file may name it (a prompt quoting a path).
+    scratch.write(keep / "prompt.md", "see %s" % real)
+    hits = _taken_hits()
+    assert len(hits) == 1 and str(real) in hits[0], hits
 
 
 def _tmux_env():
